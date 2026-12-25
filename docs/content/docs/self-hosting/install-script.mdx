@@ -1,0 +1,135 @@
+---
+title: Install script
+description: Install WalnutCMS on a Linux server with one script, using Docker Compose or a native systemd service.
+icon: Terminal
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+
+The install script is the quickest way to run WalnutCMS in production. It sets
+up either [Docker Compose](/docs/self-hosting/docker-compose) or a
+[native systemd service](/docs/self-hosting/linux) on Debian or Ubuntu, and can
+configure Caddy for HTTPS.
+
+## Install
+
+Run this on the target server:
+
+```bash
+curl -fsSL https://get.walnutcms.com/install.sh | sudo bash
+```
+
+To read the script first, download it and run it yourself:
+
+```bash
+curl -fsSLO https://get.walnutcms.com/install.sh
+less install.sh
+sudo bash install.sh install
+```
+
+It prompts for Compose or native mode, an existing or local PostgreSQL database,
+and the public URL. Secrets are generated independently and stored with
+restrictive permissions. Caddy can be configured automatically.
+
+Both modes include [updates from the dashboard](/docs/self-hosting/updates). In
+Compose mode this adds a service that
+[controls Docker](/docs/self-hosting/docker-compose#updates-from-the-dashboard).
+
+<Callout type="warn">
+Keep a copy of the environment file somewhere else: `/opt/walnutcms/.env` for
+Compose or `/etc/walnutcms/walnutcms.env` for native. It holds the keys that
+decrypt your data and the backup saved before each update.
+</Callout>
+
+## Claim the instance
+
+At the end, the installer prints a one-time setup token and `/setup` URL. Open
+the URL and paste the token to create the owner account. The token expires in one
+hour. See [Claim the instance](/docs/self-hosting/first-owner).
+
+## If an install is interrupted
+
+If a Compose or native install is interrupted before the owner is claimed, run
+`install` again. The resume path reuses the existing environment, database
+credentials, and secrets instead of generating replacements. Native recovery
+also completes the binary, systemd, and configured Caddy setup idempotently.
+
+## Commands
+
+<Callout type="warn">
+The `install` command verifies and skips completed phases after initialization;
+it does not upgrade the selected release. Use `upgrade` to change versions and
+`repair` to reconcile runtime files or services.
+</Callout>
+
+| Command | What it does |
+|---|---|
+| `sudo bash install.sh install` | Install, or resume an interrupted install |
+| `sudo bash install.sh status` | Show the install mode, service state, and whether the owner is claimed |
+| `sudo bash install.sh upgrade` | Move to a newer release |
+| `sudo bash install.sh repair` | Restore runtime files and services |
+| `sudo bash install.sh uninstall` | Remove the services, keeping data and secrets |
+
+The commands work without a downloaded copy too:
+`curl -fsSL https://get.walnutcms.com/install.sh | sudo bash -s -- status`.
+
+## Settings
+
+| Variable | Purpose |
+|---|---|
+| `WALNUTCMS_VERSION` | Install or upgrade to this release, for example `v1.2.3` |
+| `WALNUTCMS_CHANNEL` | `stable` (default) or `beta`. Upgrades of a beta follow `beta` by default |
+| `WALNUTCMS_IMAGE` | Container image for Compose, `registry.walnutcms.com/walnutcms` by default |
+| `WALNUTCMS_UPDATE_URL` | Release service, `https://updates.walnutcms.com` by default. A mirror must keep the same layout |
+
+Until the first stable release is published, the installer uses the newest beta
+and says so.
+
+## Uninstall
+
+Compose uninstall removes the running containers while preserving `.env`, the
+deployment manifests, named volumes, and reinstall metadata. Run `install`
+again to recreate the deployment with the same database credentials and
+encryption keys. Native uninstall preserves its environment, state, PostgreSQL,
+Caddy, and reinstall metadata; rerunning `install` restores the binary and
+systemd units without generating new secrets.
+
+## Upgrade
+
+`upgrade` is available only after the installer has reached its complete
+checkpoint. If `install-state` is `incomplete` or `uninstalled`, rerun
+`install`; the installer resumes or restores the preserved deployment before a
+new release can be selected.
+
+Compose and native upgrades resolve and checkpoint one immutable release.
+Compose uses that release temporarily for pulling, migration, and rollout,
+then saves it to `/opt/walnutcms/.env` only after every service is healthy.
+Native upgrades preserve the earlier binary, migrate with the pinned target,
+and commit the installed version only after both systemd readiness endpoints
+respond successfully. Rerunning an interrupted upgrade resumes the same target
+at its first unfinished phase; `install`, `repair`, and `uninstall` refuse to
+cross a pending upgrade. The Compose migration image runs `migrate --drain` and
+aborts the upgrade if old API or worker work cannot drain safely.
+
+The installer downloads manifests, checksums, and native binaries from that
+same tag. Compose and native installs and upgrades persist the selected release
+and atomic phase checkpoints. A rerun verifies and skips completed phases,
+retries the first incomplete phase safely, and preserves completed
+configuration, database choices, credentials, and encryption keys. It never
+changes an interrupted operation to a newer release implicitly. Pin an explicit
+release with:
+
+```bash
+sudo env WALNUTCMS_VERSION=v1.2.3 bash install.sh upgrade
+```
+
+Without a pinned release, `upgrade` never selects a version older than the
+installed one.
+
+If installation was interrupted after the token was printed, rerunning
+`install` prints a new token and invalidates the old one. A claimed token can
+never be reused.
+
+For in-place upgrades and rollback from the dashboard, see
+[Updates and rollback](/docs/self-hosting/updates).

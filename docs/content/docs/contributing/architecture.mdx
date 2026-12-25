@@ -1,0 +1,254 @@
+---
+title: System overview
+description: High-level architecture of WalnutCMS.
+icon: Map
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+One Go binary serves the React dashboard and HTTP API and runs background jobs. The API and worker can run together or as [separate processes](/docs/self-hosting/scaling). They share PostgreSQL and each site's media storage.
+
+<SystemOverviewDiagram />
+
+An external [plugin runner](/docs/plugins/runner) calls `/api/runner/v1` to pick up work and download packages. An embedded runner does this in process. In both modes, each sandboxed plugin calls `/api/plugin/v1` with its own run token.
+
+## Backend architecture
+
+The Go backend follows a layered architecture built on top of [Chi v5](https://go-chi.io/) for routing and [GORM](https://gorm.io/) for database access.
+
+### Middleware chain
+
+Every request passes through the same middleware chain before it reaches a handler. Client IP resolution never trusts `X-Forwarded-For` unless a trusted proxy is configured.
+
+<RequestPipelineDiagram />
+
+Route groups then add the checks they need:
+
+- **Device-bound JWT authentication** validates the `cms_auth_token` cookie or API-client bearer token together with a signed P-256 request proof (`X-CMS-Device-Proof`).
+- **Permissions** enforce role-based access per route group.
+- **Site access** verifies that the user has a role on the requested site.
+- **Active public site** returns an identical `404` for inactive and nonexistent sites on `/api/v1/{site}/...`.
+- **API keys** authenticate public content and GraphQL consumers. Keys are stored hashed.
+- **Rate limits** use process-local fixed-window counters on authentication, setup, forms, GraphQL, OAuth, MCP, and the plugin API. See [Rate limits](/docs/api/rate-limits).
+
+### Handler organization
+
+Handlers are split into five packages by API surface, with shared request
+decoding in `internal/handlers/request` and response envelopes in
+`internal/handlers/response`:
+
+| Package | Base Path | Auth | Purpose |
+|---|---|---|---|
+| `internal/handlers/admin/` | `/api/admin/*`, `/api/auth/*`, `/api/setup/*`, `/api/settings/public` | Device-bound JWT (except login, registration, setup, and public settings) | Content management, asset upload, user management, settings, plugin configuration, authentication |
+| `internal/handlers/public/` | `/api/v1/*` | API key or open | Headless content delivery and standalone form submissions |
+| `internal/handlers/plugin/` | `/api/plugin/v1/*` | Run-scoped `cmsp_` plugin token | Sidecar run context, heartbeat, job control, content import, and egress authorization |
+| `internal/handlers/runner/` | `/api/runner/v1/*` | `PLUGIN_RUNNER_SECRET` | Plugin runner sync and package download |
+| `internal/handlers/oauth/` | `/oauth/*`, `/.well-known/oauth-*` | OAuth clients | Sign-in and tokens for AI apps |
+
+The GraphQL endpoint is served by `internal/graphqlapi`, and the MCP endpoint for
+AI apps, `/mcp`, by `internal/mcpserver`.
+
+Each handler package exposes a `Handler` type, and its handlers are methods on
+it. `router.New` receives the database and builds every handler (and the
+GraphQL resolver) from it, so handlers never reach for a process-global
+connection. Tests and alternative entry points pass their own database.
+
+Services report errors the client can fix with the `internal/apperror` kinds
+(invalid, forbidden, conflict). Handlers send those messages as `400`, `403`, or
+`409` through `response.ServiceError`; any other error is logged with the
+request ID and answered with a generic `500`.
+
+<Callout type="info" title="Clear separation">
+The admin API handles editorial writes and workflows, the plugin API accepts scoped machine imports, and the public API is optimized for read-heavy delivery to frontends, mobile apps, and external consumers. Its only writes are form submissions.
+</Callout>
+
+### Services layer
+
+Business logic lives in `internal/services/` rather than in handlers. This keeps handlers thin (parse request, call service, return response) and makes the logic reusable across multiple handlers. Key services include content versioning, workflow transitions, slug generation, email delivery, audit logging, and storage management.
+
+---
+
+## Frontend architecture
+
+The admin dashboard is a React 19 single-page application scaffolded with Vite.
+
+### Core libraries
+
+| Library | Role |
+|---|---|
+| **React Router** | Client-side routing with nested layouts |
+| **TanStack Query** | Server state management, caching, and background refetching |
+| **TipTap** | Rich text editor for content authoring |
+| **shadcn/ui** | Component primitives built on Radix UI |
+| **Tailwind CSS v4** | Utility-first styling with CSS-driven configuration |
+
+### Theme support
+
+The frontend supports light, dark, and system modes via a `ThemeContext`. Theme preference is stored locally under `cms_theme` and applied across the dashboard shell.
+
+### Session handling
+
+The admin UI does not poll its session. The server checks the session on every
+request, and the UI re-reads `GET /api/auth/me` only when a response shows that
+what it displays is out of date: `401 unauthorized`, `401 device_proof_invalid`,
+`403 forbidden`, `403 password_change_required`, or
+`403 two_factor_setup_required`. A `401` from that read clears the local device
+session and returns the UI to its signed-out state. Credential errors such as
+`invalid_password` do not trigger a read.
+
+Tabs in one browser share the session, so a tab that signs in, signs out, or
+stages or confirms a password change tells the other tabs over a
+`BroadcastChannel`, and each re-reads the session once.
+
+### Startup
+
+On a fresh load, `web/src/main.tsx` calls `preloadRoute`, which starts
+downloading the code and text of the page in the address bar while the session
+is still being checked. The sign-in page does the same for the page that
+follows it. Code needed only later, such as the rich text editor and the
+re-authentication dialog, is wrapped in `onDemand` and downloads on first use.
+The rich text editor downloads only for content types with a rich text field.
+
+### Data loading
+
+The dashboard home requests `GET /api/admin/{site}/dashboard` once for content
+totals, counts by workflow stage, the five most recent entries, and the current
+user's six most recent edits, so the number of requests does not grow with the
+number of content types. Content mutations invalidate that query. The content
+list's badges use one aggregate `stats` request.
+
+In the editor, version history loads summaries a page at a time without document
+bodies, and comparisons fetch only the two selected versions. Media options load
+when their control opens. Typing re-renders only the writing column: the action
+bar, cover image, and settings panel are memoized. The media library loads
+50-item pages and loads the image variant editor only when needed. Variants and
+upload thumbnails are rendered in a Web Worker (`src/lib/imageRendition/`) using
+the same output plan as the server. Saving alt text or a caption updates the
+loaded pages in place instead of requesting them again; only search results are
+refetched, because the search also matches alt text. The `/two-factor-setup` and `/setup` screens
+share the onboarding shell in `web/src/components/onboarding/`.
+
+---
+
+## Deployment model
+
+The project is designed around a single-binary deployment strategy.
+
+### Development
+
+In development, the Go backend and the Vite dev server run as separate processes.
+
+<DevelopmentFlowDiagram />
+
+The Vite dev server proxies `/api`, `/mcp`, and the OAuth routes for AI apps to the Go backend at `localhost:8080`. This gives you hot module replacement for the frontend while the Go server handles API requests.
+
+### Production
+
+In production, `make build` compiles the React frontend into static assets and embeds them into the Go binary with Go's `embed` package.
+
+<ProductionFlowDiagram />
+
+The Go server handles API routes and serves the embedded admin frontend without
+a Node.js runtime. The supported production deployments place a reverse proxy or
+ingress in front for HTTPS. PostgreSQL stores application data; assets use R2,
+S3-compatible storage, or a local directory. Backup workers also need `restic`, `pg_dump`, and `pg_restore`.
+The Astro documentation site in `docs/` is separate from the embedded dashboard.
+
+### Webhook event pipeline
+
+Matching domain events are inserted into a transactional PostgreSQL outbox beside the content, workflow, schema, or asset mutation. A dispatcher converts each event into immutable endpoint-specific delivery snapshots. Lease-based workers then perform network I/O outside database transactions and record bounded attempt evidence. The dispatcher and workers use `FOR UPDATE SKIP LOCKED`, so this pipeline is safe across multiple application instances.
+
+### Background work
+
+The scheduler reads due entries in batches of 100, ordered by scheduled time and
+ID, with a 30-second work budget per polling pass. Unprocessed entries stay
+scheduled for the next pass. Publication is transactional and invalidates public
+responses after commit. Publishing, housekeeping, asset retries, and image
+variant retries run in separate bounded loops so a publishing backlog does not
+block other jobs. Expired device-proof replay rows are removed in bounded batches
+by the elected worker every minute rather than during API requests.
+
+### Restore and maintenance
+
+After restoring and migrating an older snapshot, the elected worker reruns the
+same database-locked initialization used at startup: system roles, per-site
+defaults, legacy credential encryption, and the built-in plugin registry are
+reconciled before the restore barrier opens. Each API replica also reloads its
+process-local built-in plugin runtimes, including restored credentials, before
+that replica flushes cached public responses and admits requests again. Only
+reconciliation control-plane failures (for example database reads or writes)
+keep the barrier closed; a plugin whose own runtime fails to start is an
+isolated incident that is marked failed and retried with backoff, and never
+blocks the CMS itself.
+Before replacing application tables, WalnutCMS writes a durable, expiry-free
+maintenance recovery marker to an operational table excluded from backup dumps.
+The marker survives application-table replacement and process or node failure
+at every point in the restore. All existing processes remain drained and new
+processes fail startup until initialization succeeds; a successful startup or
+restore initialization clears the marker.
+
+Some rows describe the present rather than the content being rolled back: backup
+and restore runs, backup settings and repositories, revoked sessions, AI app
+connections and API keys, and the next scheduled backup. While maintenance is held, they are copied to transient
+`restore_carryover_*` tables that `pg_restore` does not touch, and shared
+initialization merges them back and drops the copies before it clears the marker.
+A process that dies in between finishes the merge at its next startup. The logic
+is in `internal/services/restore_carryover.go`. These tables are a documented
+[exception to the schema workflow](/docs/contributing/schema-workflow#restore-working-tables).
+
+Backups are restic snapshots. Each holds a `pg_dump` of the database, written
+without compression so unchanged data deduplicates, beside local media and
+plugin packages. Media and plugin files are only removed while no backup or
+restore holds `BackupRepositoryLock`; deletion waits and retries instead. The
+files to include are looked up in the same exported PostgreSQL snapshot that
+`pg_dump` reads, so a backup never misses a file its database references, even
+one deleted while the dump runs. A restore onto a new server leaves the instance
+paused (`instance_states.background_paused_at`) until a super admin activates
+it, so no background work runs twice. Restoring another backup is refused until
+then, because the restored database would not be paused.
+
+### Coordination across replicas
+
+Run multiple API and worker replicas independently. Every worker can claim
+durable webhook work, while PostgreSQL leader election restricts scheduler
+(including expired plugin-run cleanup), backup, restore, audit retention, and
+spam retention work to one healthy leader.
+
+Maintenance is
+shared through PostgreSQL advisory locks and leased state rather than process
+memory, and plugin desired-state changes are reconciled across replicas. Device
+proof replay records are shared through PostgreSQL, while settings and
+role-permission caches refresh from PostgreSQL within five seconds. Each API
+also reloads settings and flushes its local public-response cache before restore
+maintenance ends. Before `pg_restore`,
+every process closes admission, drains in-flight API requests and claimed worker
+work (including complete backup dump, upload, pruning, and finalization), and
+acknowledges through a
+shared/exclusive PostgreSQL advisory-lock barrier. Startup seeding, worker
+leadership, and work-drain coordination use dedicated database connections.
+Each process holds and monitors the drain lock on two pinned sessions. If either
+session is lost, the surviving lock keeps restores blocked while admitted work
+drains; readiness fails and new work is rejected. The process then reacquires
+both sessions with backoff, rereads the durable maintenance state, reloads
+settings, and rechecks schema compatibility before it reopens admission, so a
+database restart or failover does not restart the process.
+
+Startup retries the initial database connection with backoff instead of
+exiting, so processes started before PostgreSQL is ready wait for it.
+
+Maintenance changes, queued backups and restores, image renders, queued email,
+and webhook work are announced with PostgreSQL `LISTEN`/`NOTIFY` when their transaction
+commits, so every replica reacts immediately. Each process holds one extra
+listener session, labelled with its `application_name` like every other
+connection (`walnutcms-<role>`). Workers keep a slow safety poll for
+notifications missed while that session reconnects.
+
+Singleton worker leadership uses a second PostgreSQL session as a work fence.
+If the ownership session is lost, a replacement can acquire leadership but
+cannot start singleton work until the former leader has canceled and fully
+stopped its callback, preventing scheduler overlap.
+
+<Callout type="warn" title="Production checklist">
+Before deploying, set `ENV` to `production` or `prod` so the Go server serves the
+embedded frontend. Development mode returns a message directing you to Vite.
+</Callout>

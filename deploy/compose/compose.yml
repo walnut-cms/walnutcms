@@ -1,0 +1,179 @@
+name: walnutcms
+
+x-app-environment: &app-environment
+  ENV: production
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:?set APP_ENCRYPTION_KEY}
+  APP_URL: ${APP_URL:?set APP_URL}
+  WALNUTCMS_INSTALLATION_MODE: compose
+  BIND_ADDRESS: 0.0.0.0
+  TRUSTED_PROXY_HOPS: "1"
+  PLUGIN_DIR: /var/lib/walnutcms/plugins
+  # Assets of sites that use the local storage provider. API and worker share
+  # this volume; back it up together with the database.
+  LOCAL_STORAGE_DIR: /var/lib/walnutcms/media
+  DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-25}
+  DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-5}
+  GRAPHQL_RATE_LIMIT_PER_MINUTE: ${GRAPHQL_RATE_LIMIT_PER_MINUTE:-120}
+
+x-app: &app
+  image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
+  restart: unless-stopped
+  stop_grace_period: 45s
+  environment: *app-environment
+  volumes:
+    - plugins:/var/lib/walnutcms/plugins
+    - media:/var/lib/walnutcms/media
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  migrate:
+    image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
+    restart: "no"
+    command: ["migrate"]
+    environment: *app-environment
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  api:
+    <<: *app
+    command: ["serve"]
+    environment:
+      <<: *app-environment
+      PROCESS_ROLE: api
+      INSTANCE_ID: compose-api
+      # Authenticates the plugin-runner service. Only the API and the runner
+      # hold it. Optional: without it the CMS runs normally and sidecar
+      # plugins stay off.
+      PLUGIN_RUNNER_SECRET: ${PLUGIN_RUNNER_SECRET:-}
+    networks:
+      - default
+      - plugins
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ["serve"]
+    environment:
+      <<: *app-environment
+      PROCESS_ROLE: worker
+      INSTANCE_ID: compose-worker
+      WORKER_HEALTH_PORT: "8081"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  # Runs sidecar plugins. It holds no database URL or CMS secret, and sits
+  # only on the internal plugins network, so plugins reach nothing but the
+  # CMS API and the egress proxy. Each run is further fenced with Landlock.
+  plugin-runner:
+    image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
+    restart: unless-stopped
+    stop_grace_period: 20s
+    command: ["plugin-runner"]
+    environment:
+      PLUGIN_RUNNER_CMS_URL: http://api:8080
+      PLUGIN_RUNNER_SECRET: ${PLUGIN_RUNNER_SECRET:-}
+      PLUGIN_RUNNER_NAME: compose-plugin-runner
+      PLUGIN_RUNNER_DIR: /var/lib/walnutcms-runner
+      PLUGIN_RUNNER_EGRESS_PROXY: http://plugin-egress:3128
+      PLUGIN_RUNNER_NETWORK_FENCE: deployment
+      # Memory shared by concurrent runs; keep it below mem_limit.
+      PLUGIN_RUNNER_MEMORY_MB: ${PLUGIN_RUNNER_MEMORY_MB:-256}
+      PLUGIN_RUNNER_MAX_RUNS: ${PLUGIN_RUNNER_MAX_RUNS:-2}
+      # Scratch space runs may fill together on the plugin_runner volume,
+      # which shares the host disk with the database. Over it, or with under
+      # 1 GB left on the disk, the runner kills the run using the most.
+      PLUGIN_RUNNER_DISK_MB: ${PLUGIN_RUNNER_DISK_MB:-12288}
+    volumes:
+      - plugin_runner:/var/lib/walnutcms-runner
+    networks:
+      - plugins
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    mem_limit: ${PLUGIN_RUNNER_CONTAINER_MEMORY:-384m}
+    cpus: ${PLUGIN_RUNNER_CPUS:-0.5}
+    pids_limit: 512
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # The only way out for plugins approved for internet access. It checks the
+  # run token with the CMS and connects to public addresses on ports 80 and
+  # 443 only.
+  plugin-egress:
+    image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
+    restart: unless-stopped
+    command: ["plugin-egress"]
+    environment:
+      PLUGIN_EGRESS_CMS_URL: http://api:8080
+      PLUGIN_EGRESS_LISTEN: ":3128"
+    networks:
+      - default
+      - plugins
+    read_only: true
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 128
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?set CADDY_SITE_ADDRESS}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  default:
+  # No route to the internet or the host: plugins reach only the API and the
+  # egress proxy.
+  plugins:
+    internal: true
+
+volumes:
+  plugins:
+  media:
+  plugin_runner:
+  caddy_data:
+  caddy_config:

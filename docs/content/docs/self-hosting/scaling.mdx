@@ -1,0 +1,100 @@
+---
+title: Scaling
+description: Split the API and background work into separate processes and run several replicas.
+icon: Scaling
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A small install runs everything in one process (`PROCESS_ROLE=all`). To scale,
+run API and worker processes separately and add replicas of each.
+
+## Process roles
+
+<ScalingDiagram />
+
+| `PROCESS_ROLE` | Work |
+|---|---|
+| `api` | The HTTP API, the dashboard, built-in plugins, and the API that plugin runners connect to |
+| `worker` | Webhook delivery, scheduled publishing, backups, restores, and cleanup |
+| `all` | Both, plus an embedded plugin runner. For small installs |
+
+Sidecar plugins never run in the `api` or `worker` processes. They run in a
+separate `walnutcms plugin-runner` service that holds no database URL or CMS
+secret; `PROCESS_ROLE=all` runs an embedded runner instead and shows a warning
+on the plugins page. See [Plugin runner](/docs/plugins/runner).
+
+## Running several replicas
+
+Run as many API and worker processes as you need. They coordinate through
+PostgreSQL, so no other shared service is required:
+
+- Every worker delivers webhooks. Scheduled publishing, backups, restores, and
+  retention cleanup run on one worker at a time, chosen automatically; if it
+  stops, another takes over.
+- Settings and role changes reach every process within five seconds.
+- Maintenance (during a restore or update) applies to every process at once:
+  each one stops taking new work, finishes what it has, and waits.
+- Changes such as a new backup or webhook event wake the other processes
+  immediately, through PostgreSQL notifications.
+- If the database restarts or fails over, processes reconnect on their own
+  instead of restarting, and a process started before PostgreSQL is ready waits
+  for it.
+
+<Callout type="warn" title="Rate limits are per process">
+Each API process counts [rate limits](/docs/api/rate-limits) on its own, so three
+replicas allow three times the traffic. Put a rate limiter at the edge (a CDN,
+reverse proxy, or API gateway) in front of scaled API fleets.
+</Callout>
+
+## Response caching
+
+Each API process can cache public API responses in memory. This is on by default
+only for `PROCESS_ROLE=all`, because one process cannot clear another's cache
+when content changes. API-only processes leave it off, and the Helm chart refuses
+to turn it on with an autoscaler or more than one API replica. If you run exactly
+one API process, you can turn it on with `LOCAL_RESPONSE_CACHE_ENABLED=true`.
+With several, use a shared cache such as a CDN in front of the API. See
+[Caching](/docs/api/caching).
+
+## Webhook delivery
+
+Webhook events are delivered by worker processes, each running `WEBHOOK_WORKERS`
+delivery loops (four by default). New events wake the workers immediately, so
+they do not wait for a poll. A burst of events is spread across the loops.
+
+When idle, the loops poll less often, backing off from `WEBHOOK_POLL_INTERVAL_MS`
+to 30 seconds, but always wake in time for the next scheduled retry.
+
+See [Environment variables](/docs/self-hosting/environment#webhook-delivery) for the tuning options.
+
+## Connection budget
+
+The database connection pool is configured per process. Multiply
+`DB_MAX_OPEN_CONNS` by the maximum pod/process count and keep the result below the
+database connection budget, leaving room for migrations and administration.
+Also budget a few long-lived coordination connections:
+
+| Process | Extra connections |
+|---|---|
+| API (`PROCESS_ROLE=api`) | 4 |
+| Worker (`PROCESS_ROLE=worker`) | 6 |
+| All-in-one (`PROCESS_ROLE=all`) | 6 |
+| Worker running a restore | 4 more, temporarily |
+| Migration during an upgrade | 4, temporarily |
+
+Plugin runners and the egress proxy use no database connections.
+
+## Graceful shutdown
+
+On `SIGTERM`, a process stops accepting requests and finishes the work it has,
+within 40 seconds. The supplied Compose, Helm, and systemd files allow 45 seconds
+before forcing it to stop. Use at least that if you write your own.
+
+## Shared plugin volume
+
+API and worker processes share `PLUGIN_DIR`: API processes store sidecar packages
+and staged import files there, and workers clean them up. On Kubernetes the chart
+requires `persistence.enabled=true`, using its ReadWriteMany claim or
+`persistence.existingClaim`. The plugin runner does not need this volume; it
+downloads packages from the API.

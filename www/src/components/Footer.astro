@@ -1,0 +1,69 @@
+---
+import { ArrowUp, ArrowUpRight, Play } from '@lucide/astro';
+import Brand from './Brand.astro';
+import { docs, github } from '../site';
+---
+<footer class="night-theme">
+  <div class="wrap">
+    <div class="directory">
+      <div class="identity">
+        <Brand/>
+        <button type="button" data-tour="0"><Play size={15} fill="currentColor" aria-hidden="true"/> Take the tour</button>
+      </div>
+      <nav aria-label="Product">
+        <strong>Product</strong>
+        <a href="/#publishing">Publishing</a>
+        <a href="/#developers">Content APIs</a>
+        <a href="/#ai-apps">AI apps</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <nav aria-label="Documentation">
+        <strong>Documentation</strong>
+        <a href={docs('guides')}>Guides</a>
+        <a href={docs('api')}>API docs</a>
+        <a href={docs('reference')}>API reference</a>
+        <a href={docs('plugins')}>Plugins</a>
+      </nav>
+      <nav aria-label="Deployment">
+        <strong>Deployment</strong>
+        <a href={docs('self-hosting')}>Self-hosting</a>
+        <a href={docs('self-hosting/docker-compose')}>Docker Compose</a>
+        <a href={docs('self-hosting/linux')}>Linux with systemd</a>
+        <a href={docs('self-hosting/kubernetes')}>Kubernetes</a>
+      </nav>
+      <nav aria-label="Project">
+        <strong>Project</strong>
+        <a href={docs('guides/roadmap')}>Roadmap</a>
+        <a href={docs('contributing/development-setup')}>Contributing</a>
+        <a href="/license.txt">MIT license</a>
+        {github && <a href={github}>GitHub <ArrowUpRight size={15} aria-hidden="true"/></a>}
+      </nav>
+    </div>
+    <div class="legal">
+      <span>© {new Date().getFullYear()} WalnutCMS</span>
+      <a href="#top">Back to top <ArrowUp size={16} aria-hidden="true"/></a>
+    </div>
+  </div>
+</footer>
+<style>
+  .wrap { font-size: 15px; }
+  .directory { display: grid; grid-template-columns: 2fr repeat(4, 1fr); gap: 24px; padding-block: clamp(40px, 5vw, 72px); border-block: 1px solid var(--line); }
+  .identity, nav { display: flex; flex-direction: column; align-items: flex-start; }
+  .identity { gap: 14px; }
+  strong { font-weight: 600; margin-bottom: 10px; }
+  a, button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); transition: color .18s; }
+  button { gap: 10px; color: var(--ink); font-weight: 550; }
+  button svg, .legal svg { color: var(--purple); }
+  .legal { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text); font-size: 14px; padding-block: 20px; }
+  @media (hover:hover) {
+    a:hover, button:hover { color: var(--purple); }
+  }
+  @media (max-width: 1050px) {
+    .directory { grid-template-columns: repeat(4, 1fr); }
+    .identity { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    a, button, .identity :global(.brand) { min-height: 44px; }
+  }
+  @media (max-width: 740px) {
+    .directory { grid-template-columns: repeat(2, 1fr); gap: 26px 12px; }
+  }
+</style>

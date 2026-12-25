@@ -1,0 +1,124 @@
+{
+  "roles": {
+    "title": "Roles & permissions",
+    "description": "Define who can do what in your workspace.",
+    "new": "New role",
+    "create": "Create role",
+    "editTitle": "Edit role",
+    "system": "System",
+    "noDescription": "No description",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "permissionsUpdated": "Permissions updated",
+    "permissionsFailed": "Failed to save permissions",
+    "created": "Role created",
+    "createFailed": "Failed to create role",
+    "updated": "Role updated",
+    "updateFailed": "Failed to update role",
+    "deleted": "Role deleted",
+    "deleteFailed": "Failed to delete role",
+    "fields": {
+      "name": "Name",
+      "namePlaceholder": "e.g. Translator",
+      "description": "Description",
+      "descriptionPlaceholder": "What this role can do…",
+      "permissions": "Permissions"
+    },
+    "matrix": {
+      "title": "Permission matrix",
+      "description": "Toggle a cell to grant or revoke a permission. Super admin always has full access.",
+      "changed_one": "{{count}} role changed",
+      "changed_other": "{{count}} roles changed",
+      "save": "Save changes",
+      "permission": "Permission",
+      "cellLabel": "{{resource}}: {{permission}} for {{role}}"
+    },
+    "deleteDialog": {
+      "title": "Delete role “{{name}}”?",
+      "description": "This permanently removes the role. Roles currently assigned to users cannot be deleted."
+    }
+  },
+  "title": "Users",
+  "description": "Manage user accounts and permissions.",
+  "new": "New user",
+  "search": "Search users...",
+  "empty": "No users found",
+  "noName": "No name",
+  "actionsFor": "Actions for {{name}}",
+  "pageOf": "Page {{page}} of {{total}}",
+  "filters": {
+    "allRoles": "All roles",
+    "allStatuses": "All statuses"
+  },
+  "status": {
+    "active": "Active",
+    "pending": "Pending",
+    "disabled": "Disabled",
+    "unverified": "Unverified",
+    "passwordChange": "Password change required"
+  },
+  "columns": {
+    "user": "User",
+    "role": "Role",
+    "status": "Status",
+    "created": "Created"
+  },
+  "fields": {
+    "name": "Name",
+    "email": "Email"
+  },
+  "actions": {
+    "view": "View details",
+    "approve": "Approve",
+    "disable": "Disable",
+    "enable": "Enable",
+    "resetTwoFactor": "Reset two-factor"
+  },
+  "toasts": {
+    "updated": "User updated successfully",
+    "approved": "User approved successfully",
+    "deleted": "User deleted successfully",
+    "twoFactorReset": "Two-factor authentication reset and sessions revoked",
+    "created": "User created successfully. They must change their password on first sign in.",
+    "siteAccessUpdated": "Site access updated successfully"
+  },
+  "delete": {
+    "title": "Delete the user {{email}}?",
+    "description": "They lose access to the CMS. This cannot be undone."
+  },
+  "resetTwoFactor": {
+    "title": "Reset two-factor authentication for {{email}}?",
+    "description": "All of their device sessions will be revoked.",
+    "confirm": "Reset"
+  },
+  "details": {
+    "title": "User details",
+    "description": "View and edit user information",
+    "lastLogin": "Last login",
+    "never": "Never",
+    "twoFactor": "2FA enabled",
+    "siteAccess": "Site access",
+    "siteAccessHint": "Assign at least one site so this user can access CMS content.",
+    "noSites": "No sites assigned yet.",
+    "selectSite": "Select a site to assign",
+    "siteRequired": "Select a site to assign.",
+    "assigning": "Assigning...",
+    "assign": "Assign site",
+    "allAssigned": "All available sites are already assigned."
+  },
+  "create": {
+    "description": "Create a user and require them to change their password on first sign in.",
+    "namePlaceholder": "Jane Admin",
+    "emailPlaceholder": "jane@example.com",
+    "password": "Temporary password",
+    "passwordToggle": "temporary password",
+    "passwordPlaceholder_one": "Minimum {{count}} character",
+    "passwordPlaceholder_other": "Minimum {{count}} characters",
+    "site": "Assigned site",
+    "selectSite": "Select a site",
+    "siteRequired": "Select a site before creating this user.",
+    "noSites": "Create a site before adding non-super-admin users.",
+    "creating": "Creating...",
+    "submit": "Create user"
+  }
+}

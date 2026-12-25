@@ -1,0 +1,59 @@
+---
+title: Logs and audit storage
+description: Server logs, and how audit events survive a database outage.
+icon: FileText
+---
+
+## Server logs
+
+The API and worker processes write structured logs to standard error. Each
+record has a level, a message, and named fields such as `plugin_id`,
+`request_id`, and `error`. Every HTTP request is logged with its method, path,
+status, duration, and request ID. Use `LOG_FORMAT=json` when a collector parses
+the logs.
+
+Records that operators alert on carry a stable `event` field, for example
+`event=audit_event_lost`. Match on `event` rather than on message text, which
+may change between releases.
+
+When a request fails for a reason the client cannot fix, the API returns a
+generic message and logs the underlying error with the request ID. The response
+never includes database or driver details.
+
+## Audit log storage
+
+Administrative and authentication audit events are written to PostgreSQL first.
+If that write fails, the complete event is encrypted with `APP_ENCRYPTION_KEY`
+and synchronously committed to a local retry store. The detailed event suppresses
+the generic request audit only after one of these writes succeeds.
+
+The default store is `PLUGIN_DIR/.audit/events.db`, within the persistent plugin
+volume used by the supplied deployments. `AUDIT_SPOOL_DIR` can select another
+private persistent directory. It must support filesystem locking and durable
+writes; do not use ephemeral pod storage. Startup checks that the store can be
+opened and logs an `audit_retry_storage_unavailable` event if it cannot, while the CMS
+continues serving. Database audit writes remain available; fallback writes and
+replay retry the store on later operations. Restore spool access promptly because
+an audit event cannot be saved if both PostgreSQL and the store fail. Keep the
+directory and encryption key through restarts and upgrades.
+
+Every API and worker process retries up to 100 events every ten seconds, with a
+five-second batch deadline, pausing during restore maintenance. Stable event IDs
+prevent duplicate database entries after a crash or concurrent replay. Failed
+events remain queued, and the replay cursor advances so they do not block others.
+If a referenced user or site has since been deleted, the event keeps the original
+ID in `new_values._audit` and uses a null foreign key.
+
+Pending encrypted payloads are capped at 64 MiB per store; the database file has
+additional indexing/free-page overhead. Successful replay frees queue capacity.
+Monitor log records whose `event` field is `audit_event_queued`, `audit_replay_failed`,
+`audit_replay_incomplete`, and especially `audit_event_lost` / `admin_mutation_audit_failed`.
+An `audit_event_lost` alarm means both PostgreSQL and retry storage failed (for
+example, disk exhaustion or a full queue). The already-completed operation is not
+rolled back, and its audit event cannot be guaranteed. Resolve the storage issue
+immediately. Audit recording is not atomic with every business mutation; a process
+crash between mutation commit and the audit call remains a separate failure window.
+
+GORM SQL logs retain placeholders for bound values, including failed statements
+and debug logging. Audit failure alarms include event IDs and safe error categories,
+not event payloads or database error details.

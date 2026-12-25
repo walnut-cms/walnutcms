@@ -1,0 +1,38 @@
+---
+title: Isolation
+description: What a sidecar plugin cannot read, reach, or affect.
+icon: Lock
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Plugins run in a sandbox, so even a malicious or broken plugin is limited to what
+it was approved for.
+
+On Linux, every run is fenced with [Landlock](https://docs.kernel.org/userspace-api/landlock.html),
+a kernel feature that needs no root or extra privileges:
+
+- **Files.** A plugin can read its own package and the system libraries, and
+  write only to its own work directory. It cannot read the CMS configuration,
+  `.env` files, the database, media, or other plugins.
+- **Network.** A plugin can connect only to the CMS API and the egress proxy.
+  With `network:public` approved, the egress proxy fetches public web
+  addresses for it on ports 80 and 443. Private networks, `localhost`, and cloud
+  metadata addresses are always refused, including after redirects and DNS
+  tricks.
+- **Other processes.** A plugin cannot signal or inspect the runner or the CMS.
+  Their memory and environment are hidden from it.
+- **Resources.** A plugin declares how much memory it needs. The runner starts a
+  run only when it has that much left, gives the plugin a matching Go memory
+  limit, and makes plugins the first thing the kernel stops when memory runs
+  out, so the CMS survives a runaway plugin.
+
+The plugins page lists anything the current setup cannot enforce, for example an
+older kernel without Landlock, or a runner that shares the CMS container.
+
+<Callout type="info">
+A crashed, misbehaving, or unapproved plugin never affects the core CMS.
+Plugins run in separate processes, and on the recommended deployments in a
+separate container or service with its own memory and CPU limit.
+</Callout>
+

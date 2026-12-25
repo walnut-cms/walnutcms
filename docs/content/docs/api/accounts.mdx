@@ -1,0 +1,248 @@
+---
+title: Accounts
+description: Register, verify email, reset and change passwords, and read the current user.
+icon: UserRound
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All account endpoints are under `/api/auth`. Endpoints that act on the signed-in
+account need a session and a [device proof](/docs/api/authentication#device-request-proof).
+Password reset and email verification need the [email plugin](/docs/self-hosting/email).
+
+## Register
+
+Create a new user account. Registration is only allowed when the `registration_enabled` system setting is `true`.
+
+```
+POST /api/auth/register
+```
+
+**Request Body:**
+
+```json
+{
+  "email": "user@example.com",
+  "password": "securepassword15+",
+  "name": "John Doe",
+  "device_name": "Chrome on Windows",
+  "device_public_key": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "base64url-coordinate",
+    "y": "base64url-coordinate"
+  }
+}
+```
+
+Passwords must be at least **15 characters**, are checked against a list of
+common passwords, and are stored as **Argon2id** hashes.
+
+Successful registration always returns **`202 Accepted`** with a generic payload,
+whether or not the email already exists, so public registration cannot be used for
+account enumeration. When email verification is required, submitting the same
+registration again for an active, unverified account follows the
+[resend rules](#resend-verification-email): it keeps a valid link for one minute
+after the last verification email, then replaces it. The same registration rate
+limit and generic response apply to this recovery path.
+
+<Callout type="info" title="First user ownership">
+Registration cannot create the first user. An operator must run
+`walnutcms setup token create`, then the owner claims the instance through
+`POST /api/setup/claim`. This rule is enforced in development, test, and
+production.
+</Callout>
+
+## Forgot password
+
+Sends a password reset email to the specified address. Requires an active email plugin; otherwise it returns `503 plugin_unavailable`. Reset links expire after one hour. At most one reset email is queued per account per minute; further requests in that window are accepted without sending another. The link opens the `/reset-password?token=...` page, where the user chooses a new password.
+
+```
+POST /api/auth/forgot-password
+```
+
+**Request Body:**
+
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+<Callout type="warn">
+This endpoint returns a generic success message regardless of whether the email exists in the system. This prevents user enumeration attacks.
+</Callout>
+
+## Reset password
+
+Reset password using a valid reset token received via email.
+
+```
+POST /api/auth/reset-password
+```
+
+**Request Body:**
+
+```json
+{
+  "token": "reset-token-from-email",
+  "password": "newsecurepassword"
+}
+```
+
+## Resend verification email
+
+Queues a fresh verification link for an active, unverified account. Requires an
+active email plugin; otherwise it returns `503 plugin_unavailable`. The sign-in
+page offers this action when a login fails with `email_not_verified`.
+
+```
+POST /api/auth/resend-verification
+```
+
+**Request Body:**
+
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+Returns `200` with the same generic message for every address. If the account
+has no valid link, a new one is sent immediately. A still-valid link is replaced
+only when the last verification email was queued more than a minute ago; the
+replacement invalidates earlier links and withdraws any that were not yet
+delivered.
+
+## Transactional email delivery
+
+Password reset, verification, and account approval emails are written to an
+outbox in the same database transaction as the token or approval they announce,
+then delivered by API processes, where the email plugin runs. Failed sends are
+retried with exponential backoff, starting at 30 seconds and capped at 30
+minutes, for up to eight attempts or until the message's link expires. Message
+bodies are encrypted at rest and cleared once a message is sent or abandoned;
+finished messages are deleted after the `email_outbox_retention_days` setting
+(seven days by default).
+
+## Verify email
+
+Verify a user's email address using the token sent during registration.
+
+```
+POST /api/auth/verify-email
+```
+
+**Request Body:**
+
+```json
+{
+  "token": "verification-token-from-email"
+}
+```
+
+Returns `200` with `{ "data": { "message": "Email verified successfully. Sign in to continue." } }`.
+Verification only confirms email ownership: it does not set an authentication
+cookie, create a device session, or grant recent authentication. The user must
+sign in with their password and complete MFA when enabled. The browser route
+`/verify-email?token=...` confirms the link and directs the user to sign in.
+
+Links are single-use and expire after 24 hours. Already verified or disabled
+accounts, consumed links, and expired links return `400 invalid_token`. Manual
+changes to verification status and successful MFA enrollment invalidate any
+outstanding verification links. No device public key is needed for this endpoint.
+
+## Get current user
+
+Retrieve the currently authenticated user's profile. Requires a session cookie
+or bearer JWT together with a valid signed device request proof.
+
+```
+GET /api/auth/me
+```
+
+The profile includes `ui_locale`, the dashboard language.
+
+## Update profile
+
+```
+PATCH /api/auth/me/profile
+```
+
+```json
+{
+  "name": "Ada Writer",
+  "avatar_url": "https://cdn.example.com/ada.png",
+  "bio": "Writes about trees."
+}
+```
+
+Changes what [bylines](/docs/guides/content-types#bylines) show readers. Fields
+left out keep their value. `name` cannot be empty and holds up to 200
+characters, `bio` up to 2000. `avatar_url` is an `http` or `https` link, or empty
+for no picture. Returns the updated profile.
+
+## Update preferences
+
+```
+PATCH /api/auth/me/preferences
+```
+
+```json
+{ "ui_locale": "en" }
+```
+
+Sets the dashboard language for the current user. Only the languages the
+dashboard ships are accepted. Transactional emails to the user use the same
+language.
+
+## Change password
+
+Update the current user's password. Requires authentication.
+
+```
+POST /api/auth/change-password
+```
+
+**Request Body:**
+
+```json
+{
+  "current_password": "oldpassword",
+  "new_password": "newsecurepassword"
+}
+```
+
+For accounts with MFA enabled, this returns `202` with
+`{ "data": { "requires_two_factor": true, "expires_at": "..." } }`.
+The current password stays active while only the new password hash is staged
+for 30 minutes. Confirm it using a fresh six-digit authenticator code:
+
+```http
+POST /api/auth/change-password/confirm
+Content-Type: application/json
+
+{ "code": "123456" }
+```
+
+Recovery codes and previous recent authentication cannot complete this step.
+Successful confirmation returns `200`, refreshes the current authentication cookie,
+revokes other sessions, and clears any forced password-change requirement.
+Invalid/replayed codes return `401`; repeated failures trigger the existing `429`
+MFA lockout. Missing or expired changes return `410`; changed credentials or MFA
+enrollment return `409` when the session remains valid.
+
+`GET /api/auth/change-password` returns `{ "data": { "pending": false } }` or
+`{ "data": { "pending": true, "expires_at": "..." } }`. `GET /api/auth/me`
+also includes this session state as `password_change`. These responses are not cached.
+
+While pending, the initiating device can only read authentication/password-change
+status, confirm the code, or sign out. Other authenticated operations return
+`403 password_change_pending`; other device sessions remain usable. Reloading,
+opening another tab, or retrying cannot extend the deadline. The CMS requires the
+verification screen until the server confirms expiry or completion. Signing out
+also discards the pending change. On expiry, the old password remains active.
+
+Without MFA, the existing password-change request applies immediately and returns
+`200`. Password submission alone never refreshes recent authentication.
+

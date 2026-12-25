@@ -1,0 +1,151 @@
+---
+title: Authentication
+description: Device-bound sessions, sign-in, and the signed request proof every admin call needs.
+icon: Key
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS uses server-side, independently revocable proof-of-possession device
+sessions. The signed JWT in `cms_auth_token` identifies the session. Every
+authenticated request must also carry a short-lived request proof signed by the
+P-256 private key enrolled for that browser. The browser stores this key as a
+non-exportable `CryptoKey` in IndexedDB; the server stores only its public key.
+A copied JWT or cookie therefore does not authenticate in another browser.
+
+<DeviceAuthDiagram />
+
+## Sign in
+
+Authenticate with email and password. Returns the user object on success.
+
+```
+POST /api/auth/login
+```
+
+**Request Body:**
+
+```json
+{
+  "email": "user@example.com",
+  "password": "securepassword",
+  "device_name": "Chrome on Windows",
+  "device_public_key": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "base64url-coordinate",
+    "y": "base64url-coordinate"
+  },
+  "response_mode": "cookie"
+}
+```
+
+The default `cookie` response mode sets the HttpOnly `cms_auth_token` cookie.
+Non-browser clients may request `response_mode: "token"` to receive the JWT in
+the response instead. Both modes require a signed proof on subsequent requests.
+
+If the account has TOTP enabled, valid credentials return `202 Accepted`
+without creating a session or setting a cookie:
+
+```json
+{
+  "data": {
+    "requires_two_factor": true,
+    "challenge_token": "short-lived-opaque-token",
+    "expires_at": "2026-07-25T12:05:00Z"
+  }
+}
+```
+
+Complete the five-minute, single-use challenge with either the current
+authenticator code or an unused recovery code (see [Two-factor authentication](/docs/api/two-factor)):
+
+```http
+POST /api/auth/two-factor/verify
+```
+
+```json
+{
+  "challenge_token": "short-lived-opaque-token",
+  "code": "123456"
+}
+```
+
+Only this successful second request creates the device session and issues the
+cookie or token.
+
+## Device request proof
+
+Authenticated requests send a compact ES256 JWS in:
+
+```http
+X-CMS-Device-Proof: eyJ0eXAiOiJjbXMtZGV2aWNlLXByb29mK2p3dCIs...
+```
+
+The proof header sets `typ` to `cms-device-proof+jwt` and `kid` to the session's
+key thumbprint. Its claims bind the session (`sid`), a unique proof ID (`jti`),
+the issuance time (`iat`), the method (`m`), and the escaped path with its raw
+query (`u`). Token-mode clients must also send `ath`, the base64url-encoded
+SHA-256 hash of the access token. Proofs older than 60 seconds, request-target
+mismatches, and repeated proof IDs are rejected.
+
+## Logout
+
+Revokes and clears only the current device session. Other devices stay signed in.
+
+```
+POST /api/auth/logout
+```
+
+No request body required.
+
+## Device sessions
+
+```http
+GET /api/auth/sessions
+DELETE /api/auth/sessions/{sessionId}
+```
+
+Each session can be revoked independently. Deleting the current session also
+clears its browser cookies.
+
+## Token details
+
+| Property    | Value                                |
+|-------------|--------------------------------------|
+| Cookie Name | `cms_auth_token`                     |
+| Expiry      | `session_lifetime_days` setting (30 days by default), fixed when the session is created |
+| HttpOnly    | Yes                                  |
+| Secure      | Yes (production only)                |
+| SameSite    | Strict                               |
+| Device key  | Non-exportable P-256 key in IndexedDB |
+
+<Callout type="info">
+In development mode (`ENV=development` or `ENV=dev`), the `Secure` flag is not set so the cookie works over `http://localhost`. In production (`ENV=production` or `ENV=prod`), always serve over HTTPS.
+</Callout>
+
+<Callout type="info">
+Sessions are validated against the database on every authenticated request.
+Logout revokes only the current session. Password reset revokes all existing
+sessions; a normal password change refreshes the current session and revokes the
+user's other sessions. Role and
+account-state checks are also refreshed on every request.
+</Callout>
+
+<Callout type="warn" title="TOTP limitations">
+TOTP improves protection against a stolen password but is not phishing
+resistant. Production deployments must use HTTPS and keep server time
+synchronized.
+</Callout>
+
+<Callout type="info">
+Device-proof identifiers are recorded atomically in PostgreSQL for the proof
+validity window. Replay protection therefore applies across all API replicas;
+sticky routing is not required.
+</Callout>
+
+## Related
+
+- [Accounts](/docs/api/accounts): registration, email verification, and passwords.
+- [Two-factor authentication](/docs/api/two-factor): TOTP and confirming sensitive actions.
+- [First-owner setup](/docs/api/setup): claiming a new instance.

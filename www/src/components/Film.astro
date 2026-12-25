@@ -1,0 +1,44 @@
+---
+import { Pause, Play } from '@lucide/astro';
+import type { FilmName, Shot } from '../film';
+
+/**
+ * A recording of the real dashboard, made by `cli.mjs film` in
+ * docs/scripts/screenshots. `shots` move the camera as the film plays.
+ */
+interface Props {
+  name: FilmName;
+  alt: string;
+  shots: Shot[];
+  priority?: boolean;
+}
+const { name, alt, shots, priority } = Astro.props;
+---
+<dashboard-film data-name={name} data-shots={JSON.stringify(shots)}>
+  <div class="stage" role="img" aria-label={alt}>
+    {['light', 'dark'].map(theme => (
+      <img class={theme} src={`/films/${name}-${theme}.webp`} width="1920" height="1200" alt="" loading="lazy" fetchpriority={priority ? 'high' : 'auto'} />
+    ))}
+    <video muted loop playsinline preload="none" tabindex="-1"></video>
+  </div>
+  <button type="button" aria-label="Play the recording"><Pause size={15} fill="currentColor"/><Play size={15} fill="currentColor"/></button>
+</dashboard-film>
+<script>
+  import '../film';
+</script>
+<style>
+  dashboard-film { display: block; position: relative; overflow: hidden; aspect-ratio: 8 / 5; border-radius: inherit; background: var(--screen); }
+  .stage { position: absolute; inset: 0 auto auto 0; width: 100%; aspect-ratio: 8 / 5; transform-origin: 0 0; transition: transform .95s cubic-bezier(.45,0,.15,1); }
+  img, video { position: absolute; inset: 0; width: 100%; height: 100%; }
+  video { opacity: 0; }
+  [data-ready] video { opacity: 1; }
+  :global(html[data-theme=dark]) .light, :global(html:not([data-theme=dark])) .dark { display: none; }
+  button {
+    position: absolute; right: 14px; bottom: 14px; display: grid; place-items: center; width: 40px; height: 40px;
+    border-radius: 50%; color: #fff; background: #17161bd9; opacity: 0; transition: opacity .2s, transform .16s var(--out);
+  }
+  button:focus-visible, dashboard-film:not([data-playing]) button { opacity: 1; }
+  [data-playing] svg:last-child, dashboard-film:not([data-playing]) svg:first-child { display: none; }
+  @media (hover: hover) { dashboard-film:hover button { opacity: 1; } }
+  @media (hover: none) { button { opacity: .85; } }
+</style>

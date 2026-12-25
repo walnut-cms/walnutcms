@@ -1,0 +1,148 @@
+---
+title: Quick start
+description: Run WalnutCMS locally and publish your first article.
+icon: Zap
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+This guide takes you from a fresh clone to your first published article on your own machine. To run it in production instead, see [Self-hosting](/docs/self-hosting).
+
+<Callout type="info">
+Install Go 1.26.12+, Node.js 22.22+, pnpm, PostgreSQL 14+, Make, and OpenSSL before starting.
+</Callout>
+
+<Steps>
+<Step>
+### Clone and install [!toc]
+
+```bash
+git clone https://github.com/walnut-cms/walnutcms.git
+cd walnutcms
+go mod download
+cd web && pnpm install && cd ..
+```
+</Step>
+
+<Step>
+### Start PostgreSQL [!toc]
+
+Make sure PostgreSQL is running. Replace `your_password` with a local database
+password and create the database.
+
+```sql
+CREATE USER cms WITH PASSWORD 'your_password';
+CREATE DATABASE cms OWNER cms;
+```
+</Step>
+
+<Step>
+### Configure environment [!toc]
+
+```bash
+cp .env.example .env
+```
+
+In `.env`, set the database URL using the password you chose.
+
+```properties
+DATABASE_URL=postgres://cms:your_password@localhost:5432/cms?sslmode=disable
+```
+
+Run `openssl rand -hex 32` twice. Set `JWT_SECRET` to the first result and
+`APP_ENCRYPTION_KEY` to the second in `.env`. Keep this file private.
+</Step>
+
+<Step>
+### Run migrations [!toc]
+
+```bash
+make migrate
+```
+</Step>
+
+<Step>
+### Start the backend [!toc]
+
+```bash
+make run
+```
+
+The API is now running at `http://localhost:8080`.
+</Step>
+
+<Step>
+### Start the frontend [!toc]
+
+In a new terminal:
+
+```bash
+make dev
+```
+
+The dashboard is now available at `http://localhost:5173`.
+</Step>
+
+<Step>
+### Initialize your local instance [!toc]
+
+In another terminal, create a one-time setup token:
+
+```bash
+go run ./cmd/server setup token create
+```
+
+Open `http://localhost:5173/setup`. If you open it before creating the token,
+the page waits and moves on by itself once the token exists. The setup then
+walks through four short steps:
+
+1. Paste the token. It is checked straight away, so a mistyped or expired token
+   is caught before you fill in anything else.
+2. Enter the owner's name and email.
+3. Choose a password of at least 15 characters.
+4. Optionally add an authenticator app, then create your first site or go to
+   the dashboard.
+
+<Screenshot name="setup" alt="The setup screen, which asks for a one-time setup token and shows the command that creates one." />
+
+<Callout type="info">
+Public registration never claims the first `super_admin`, including in
+development. Setup tokens expire after one hour and can be used only once.
+</Callout>
+</Step>
+
+<Step>
+### Create a site [!toc]
+
+From the dashboard, navigate to **Sites**, click **New site**, and enter a site ID,
+a name, and the site's asset storage: Cloudflare R2 or AWS S3 credentials, or
+**Local filesystem** to keep files on the server with no credentials. Local
+storage works out of the box in development and needs `LOCAL_STORAGE_DIR` in
+production.
+Storage is required when a site is created; see [Storage](/docs/self-hosting/storage).
+
+The name is the editable display label. The ID becomes the permanent route identifier used in paths like `/api/v1/{site}`.
+</Step>
+
+<Step>
+### Start creating content [!toc]
+
+New sites include an `article` content type, `categories` and `tags` taxonomies,
+and the `editorial_default` workflow. Open the site's content list, create an
+article, save the draft, and use the available workflow transition to publish it.
+
+Use [Content types](/docs/guides/content-types) when you need additional types.
+</Step>
+</Steps>
+
+From here, every entry follows the same path:
+
+<ContentDeliveryDiagram />
+
+## What's next?
+
+- **[Editor](/docs/guides/editor)**: write, revise, and publish content.
+- **[Public API access](/docs/guides/api-access)**: read published content from your website or app.
+- **[Self-hosting](/docs/self-hosting)**: run WalnutCMS in production.
+- **[Development setup](/docs/contributing/development-setup)**: work on the CMS itself.

@@ -1,0 +1,55 @@
+[Unit]
+Description=WalnutCMS sidecar plugin runner
+After=network-online.target walnutcms-api.service walnutcms-plugin-egress.service
+Wants=network-online.target walnutcms-plugin-egress.service
+
+[Service]
+Type=simple
+# A separate account: it cannot read the CMS environment file or data.
+User=walnutcms-plugins
+Group=walnutcms-plugins
+# Runner settings only (CMS URL, runner secret, egress proxy). The runner
+# never receives the database URL or the CMS signing and encryption keys.
+EnvironmentFile=/etc/walnutcms/plugin-runner.env
+Environment=PLUGIN_RUNNER_DIR=/var/lib/walnutcms-runner
+# IPAddressAllow below limits plugins to this host but not to its ports;
+# the runner counts the network as fenced only when Landlock (kernel ABI 4)
+# also limits ports, and warns otherwise.
+Environment=PLUGIN_RUNNER_NETWORK_FENCE=loopback
+ExecStart=/usr/local/bin/walnutcms plugin-runner
+StateDirectory=walnutcms-runner
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+# Plugins reach only this host. Landlock narrows that to the CMS API and
+# egress proxy ports where the kernel supports it.
+IPAddressDeny=any
+IPAddressAllow=localhost
+# Shared by every plugin run; keep PLUGIN_RUNNER_MEMORY_MB below MemoryMax.
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=512
+CPUWeight=50
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+InaccessiblePaths=-/etc/walnutcms -/var/lib/walnutcms
+ReadWritePaths=/var/lib/walnutcms-runner
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+
+[Install]
+WantedBy=multi-user.target

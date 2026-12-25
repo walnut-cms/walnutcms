@@ -1,0 +1,51 @@
+---
+import { Copy, Check } from '@lucide/astro';
+
+/** A dark code panel. The copy button takes the text of the visible `[data-copy]` element. */
+---
+<div class="code-panel">
+  <div class="bar">
+    <slot name="bar" />
+    <span role="status"></span>
+    <button class="copy" type="button" aria-label="Copy code"><Copy size={17}/><Check size={17}/></button>
+  </div>
+  <slot />
+</div>
+<script>
+  document.querySelectorAll<HTMLElement>('.code-panel').forEach(panel => {
+    const copy = panel.querySelector<HTMLButtonElement>('.copy')!;
+    const status = panel.querySelector('[role=status]')!;
+    let timer: number;
+    function reset() {
+      window.clearTimeout(timer);
+      status.textContent = '';
+      copy.classList.remove('copied');
+    }
+    panel.addEventListener('panel:change', reset);
+    copy.addEventListener('click', async () => {
+      reset();
+      const code = [...panel.querySelectorAll<HTMLElement>('[data-copy]')].find(item => !item.closest('[inert]'))!;
+      try {
+        await navigator.clipboard.writeText(code.textContent!.trim());
+        status.textContent = 'Copied';
+        copy.classList.add('copied');
+      } catch {
+        window.getSelection()?.selectAllChildren(code);
+        status.textContent = 'Copy manually';
+      }
+      timer = window.setTimeout(reset, 2000);
+    });
+  });
+</script>
+<style>
+  .code-panel { overflow: hidden; border-radius: 16px; background: var(--code); color: #f1f0f4; border: 1px solid var(--code-line); text-align: left; }
+  .bar { display: flex; align-items: center; gap: 6px; min-height: 54px; padding: 7px 10px; border-bottom: 1px solid var(--code-line); color: #a9a7b3; font-size: 14px; }
+  .bar [role=status] { margin-left: auto; font-size: 13px; }
+  .copy { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 9px; transition: color .2s, background .2s; }
+  .copy:not(.copied) :global(svg:last-child), .copy.copied :global(svg:first-child) { display: none; }
+  .code-panel :global(pre) { margin: 0; padding: 20px 22px; overflow-x: auto; background: transparent !important; font: 13.5px/1.65 var(--mono); }
+  /* The theme's comment colour is too dark to read on this panel. */
+  .code-panel :global(span[style*="#6A737D"]) { color: #8b949e !important; }
+  @media (hover:hover) { .copy:hover { color: white; background: #ffffff14; } }
+  @media (max-width: 700px) { .code-panel { border-radius: 12px; } .code-panel :global(pre) { padding: 16px; font-size: 12.5px; } }
+</style>

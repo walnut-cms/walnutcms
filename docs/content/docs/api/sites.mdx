@@ -1,0 +1,353 @@
+---
+title: Sites
+description: Manage multi-site configurations.
+icon: Globe
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Site management endpoints are located at `/api/admin/sites-management`.
+
+<Callout type="warn" title="Immutable site ID">
+`sites.id` is the route identifier for a site. It is created when the site is created and is not editable through the update endpoint. Renaming a site changes `name` only; URLs and foreign-key references continue to use the original site ID.
+</Callout>
+
+## List sites
+
+```http
+GET /api/admin/sites
+```
+
+Returns the sites visible to the authenticated user. Super admins see every site; other roles see the sites assigned to them.
+
+Each site summary carries an `ai_available` boolean. It reports the global
+`ai.openai` plugin's runtime health (enabled, running, and healthy) and is
+identical on every row; it is folded into this bootstrap payload so clients
+do not need a separate request to decide whether to show AI controls.
+
+**Permissions:** `sites:view`
+
+## Create site
+
+```http
+POST /api/admin/sites-management
+```
+
+Configure storage with R2, S3, or the local filesystem. `id` and `name` are
+required, and bucket credentials are required at creation: for `r2` (the default
+provider) send `r2_bucket`, `r2_access_key`, `r2_secret_key`, `r2_endpoint`, and
+`r2_public_url`; for `s3` send at least `s3_bucket`, `s3_access_key`, and
+`s3_secret_key`. For `local` send no storage fields; the request returns `400`
+when the server has no writable `LOCAL_STORAGE_DIR`. An existing site ID returns
+`409`.
+
+New sites always start with `api_access_mode: "public"`; switch them to
+`api_key_required` with the update endpoint. Creation also bootstraps the default
+workflow, taxonomies, and `article` content type.
+
+`default_locale` sets the site's first language, such as `fr` or `pt-BR`, and
+`default_locale_name` its display name. Without it, the site starts with `en` (English).
+The locale is created in the same transaction as the site. See
+[Locales](#locales).
+
+Public asset base URLs accept either an absolute HTTP(S) URL or a bare host.
+Bare hosts are normalized to HTTPS, and trailing slashes are removed before
+asset URLs are generated.
+
+`id` is the site ID used in API routes such as `/api/admin/{site}` and `/api/v1/{site}`. `name` is the editable display label shown in the admin UI.
+
+**R2 Example**
+
+```json
+{
+  "id": "my-site",
+  "name": "My Site",
+  "domain": "example.com",
+  "description": "Main marketing site",
+  "logo_url": "https://cdn.example.com/logo.png",
+  "storage_provider": "r2",
+  "r2_bucket": "my-site-bucket",
+  "r2_access_key": "access-key",
+  "r2_secret_key": "secret-key",
+  "r2_endpoint": "https://account-id.r2.cloudflarestorage.com",
+  "r2_public_url": "https://cdn.example.com"
+}
+```
+
+**S3 Example**
+
+```json
+{
+  "id": "my-site",
+  "name": "My Site",
+  "domain": "example.com",
+  "storage_provider": "s3",
+  "s3_bucket": "my-site-bucket",
+  "s3_access_key": "access-key",
+  "s3_secret_key": "secret-key",
+  "s3_region": "us-east-1",
+  "s3_endpoint": "",
+  "s3_is_private": true,
+  "cloudfront_url": "https://d1234.cloudfront.net"
+}
+```
+
+**Local filesystem example**
+
+```json
+{
+  "id": "my-site",
+  "name": "My Site",
+  "storage_provider": "local"
+}
+```
+
+**Permissions:** `sites:manage`
+
+## Get site
+
+```http
+GET /api/admin/sites-management/{id}
+```
+
+The response's `data` object includes these fields, including explicit REST and GraphQL URLs:
+
+```json
+{
+  "id": "my-site",
+  "public_api_base_url": "https://cms.example.com/api/v1/my-site",
+  "public_rest_base_url": "https://cms.example.com/api/v1/my-site",
+  "public_graphql_url": "https://cms.example.com/api/v1/my-site/graphql",
+  "api_mode_override": null,
+  "effective_api_mode": "rest"
+}
+```
+
+**Permissions:** `sites:manage`
+
+## Update site
+
+```http
+PUT /api/admin/sites-management/{id}
+```
+
+Accepts a partial body with any site fields, including `is_active`,
+`api_access_mode` (`public` or `api_key_required`), and `preview_url`.
+
+`preview_url` is the frontend route that starts a [preview](/docs/guides/preview)
+session, such as `https://example.com/api/preview`. It must be an absolute
+`https` URL; plain `http` is accepted only for `localhost`, `127.0.0.1`, and
+`::1`. It cannot hold credentials, a fragment, or a `token` query parameter. An
+empty string turns preview off. The CMS never requests this URL; only the
+editor's browser opens it.
+
+`agent_access_enabled` lets [AI apps](/docs/guides/ai-apps) work on the site, and
+`agent_publish_enabled` lets them publish on it.
+
+The update payload does not support changing the site ID. Use this endpoint to update display fields, storage configuration, and activation status.
+
+Deactivating a site (`is_active: false`) is the supported archive path. Inactive sites remain available to admin and plugin APIs, but every public surface under `/api/v1/{site}/...` returns the same `404 not_found` response as a nonexistent site. Activation changes invalidate cached public responses for that site, and public cache headers require browsers and shared proxies to revalidate with this active-site gate before reusing a stored response.
+
+Use `api_mode_override` to override the global API mode for one site:
+
+```json
+{
+  "api_mode_override": "both"
+}
+```
+
+Allowed values are `rest`, `graphql`, `both`, and `disabled`. Use `null` through the site API behavior endpoint to inherit the global default.
+
+**Permissions:** `sites:manage`
+
+## Site API behavior
+
+```http
+GET /api/admin/sites-management/{id}/api-behavior
+PUT /api/admin/sites-management/{id}/api-behavior
+```
+
+**PUT Body**
+
+```json
+{
+  "api_mode_override": "graphql"
+}
+```
+
+Set `api_mode_override` to `null` to inherit the global default. The response includes the resolved `effective_api_mode`, `public_rest_base_url`, and `public_graphql_url`.
+
+## Locales
+
+A site's locales are the languages it publishes in. Exactly one is the
+default, and each can name a fallback locale. See
+[Localization](/docs/guides/localization).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/admin/sites-management/{id}/locales` | List locales in display order |
+| `POST` | `/api/admin/sites-management/{id}/locales` | Add a locale: `{code, name?, fallback_code?}` |
+| `PATCH` | `/api/admin/sites-management/{id}/locales/{code}` | Change `name`, `fallback_code` (`null` clears it), or `position` |
+| `POST` | `/api/admin/sites-management/{id}/locales/{code}/make-default` | Make it the default; content does not move |
+| `GET` | `/api/admin/sites-management/{id}/locales/{code}/usage` | Count the entries, translations, and fallbacks that use it |
+| `DELETE` | `/api/admin/sites-management/{id}/locales/{code}` | Delete it with its term, asset, and form translations |
+
+```json
+{ "code": "fr-CA", "name": "Français (Canada)", "fallback_code": "fr" }
+```
+
+Codes are a BCP 47 subset such as `en`, `fr`, `pt-BR`, or `zh-Hant`, and cannot
+be changed later. A fallback cycle is rejected. Delete returns `409 locale_in_use`
+with `details.usage` while content entries use the locale or another locale falls
+back to it, and for the default locale.
+
+Changes require `sites:manage` and a recent reauthentication. Every change
+invalidates the site's cached public responses.
+
+Site members who cannot manage the site read the locales with
+`GET /api/admin/{site}/locales`.
+
+## Delete site
+
+```http
+DELETE /api/admin/sites-management/{id}
+```
+
+Deletes a site only when it is empty or bootstrap-only (system workflows, taxonomies, and the default `article` content type). Any other site data blocks deletion: custom workflows, taxonomies, or content types; taxonomy terms; content entries; assets and folders; forms and responses; webhook endpoints; API keys; user site memberships; site-scoped plugins, plugin jobs, and import references; and site cache policies.
+
+Requires recent reauthentication.
+
+**Success:** `204 No Content`
+
+**Conflict when the site is not empty:**
+
+```json
+{
+  "error": {
+    "code": "site_not_empty",
+    "message": "This site contains data and cannot be deleted. Deactivate it instead or remove the blocking data.",
+    "details": {
+      "blockers": [
+        { "kind": "content_entries", "count": 12 },
+        { "kind": "assets", "count": 3 },
+        { "kind": "asset_folders", "count": 1 }
+      ],
+      "suggested_action": "deactivate_site"
+    }
+  }
+}
+```
+
+Assets always block deletion; object storage is never removed as a side effect of site delete. Prefer deactivation to take a site offline.
+
+**Permissions:** `sites:manage`
+
+---
+
+## Site API keys
+
+Manage API keys for public-facing access to a site.
+
+### List API keys
+
+```http
+GET /api/admin/sites-management/{id}/api-keys
+```
+
+**Permissions:** `sites:manage`
+
+### Create API key
+
+```http
+POST /api/admin/sites-management/{id}/api-keys
+```
+
+**Body**
+
+```json
+{
+  "name": "Frontend app key",
+  "expires_at": "2027-01-01T00:00:00Z"
+}
+```
+
+**Response**
+
+The response's `data` object includes the key prefix and the fields below. The full
+key is returned **only once** at creation time — store it securely.
+
+```json
+{
+  "id": "key-uuid",
+  "name": "Frontend app key",
+  "key_prefix": "cmsk_abc1234",
+  "key": "cmsk_abc1234xxxxxxxxxxxxxxxxxxxx",
+  "expires_at": "2027-01-01T00:00:00Z"
+}
+```
+
+<Callout type="info">
+API keys use the `cmsk_` prefix and are hashed with SHA-256 before storage. The full key cannot be retrieved again after creation.
+</Callout>
+
+### Revoke API key
+
+```http
+POST /api/admin/sites-management/{id}/api-keys/{keyId}/revoke
+```
+
+### Delete API key
+
+```http
+DELETE /api/admin/sites-management/{id}/api-keys/{keyId}
+```
+
+---
+
+## Public API authentication
+
+If a site's access mode is `api_key_required`, public content requests must
+authenticate using one of these headers:
+
+```http
+Authorization: Bearer cmsk_abc1234xxxxxxxxxxxxxxxxxxxx
+```
+
+or
+
+```http
+X-API-Key: cmsk_abc1234xxxxxxxxxxxxxxxxxxxx
+```
+
+Only sites in explicit `public` access mode allow unauthenticated content reads.
+Revoking or expiring the last key never opens an `api_key_required` site. REST
+form submission does not require a site key; GraphQL `submitForm` follows the
+GraphQL endpoint's API-key policy.
+
+## Site cache policies
+
+Super admins can create site-scoped cache policies through:
+
+```http
+GET /api/admin/api-cache-policies?site_id={id}
+POST /api/admin/api-cache-policies
+PUT /api/admin/api-cache-policies/{policyId}
+DELETE /api/admin/api-cache-policies/{policyId}
+```
+
+Set `site_id` to the site ID for site-specific policies, or omit it for global policies. Site-specific policies take precedence over global policies.
+
+## Storage providers
+
+| Provider | Description          |
+| -------- | -------------------- |
+| `r2`     | Cloudflare R2        |
+| `s3`     | AWS S3 or S3-compatible |
+| `local`  | Server filesystem, under `LOCAL_STORAGE_DIR` |
+
+## Permissions summary
+
+| Permission      | Description               |
+| --------------- | ------------------------- |
+| `sites:view`    | List accessible site summaries |
+| `sites:manage`  | View detailed site config and create, update, and delete sites and API keys |

@@ -1,0 +1,20 @@
+{$CADDY_SITE_ADDRESS} {
+	encode zstd gzip
+	handle_path /_release/* {
+		reverse_proxy updater:9444
+	}
+	# Overwrite client-supplied forwarding headers so TRUSTED_PROXY_HOPS=1 is safe.
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-For {http.request.remote.host}
+		header_up X-Real-IP {http.request.remote.host}
+		header_up X-Forwarded-Proto {http.request.scheme}
+		header_up X-Forwarded-Host {http.request.host}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

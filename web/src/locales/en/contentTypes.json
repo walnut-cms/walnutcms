@@ -1,0 +1,240 @@
+{
+  "fields": {
+    "shared": "Same in every language",
+    "sharedHint": "Holds one value for every translation. Saving it in one language updates the others.",
+    "sharedSummary": "Same in every language"
+  },
+  "settings": {
+    "languagesTitle": "Languages and preview",
+    "translatable": "Translatable",
+    "translatableHint": "Entries are written once per language and linked as translations. Add languages in the site's settings.",
+    "previewPath": "Preview path",
+    "previewPathHint": "Where the frontend shows an entry, such as /blog/{slug}. Use {{placeholders}}. Leave it empty to turn preview off for this type.",
+    "details": "Details",
+    "name": "Name",
+    "namePlaceholder": "Blog post",
+    "key": "Key",
+    "keyHintNew": "Used in API paths. It cannot be changed later.",
+    "keyHint": "Used in API paths. It cannot be changed.",
+    "keyPlaceholder": "blog_post",
+    "description": "Description",
+    "descriptionHint": "A note for editors about what this type is for.",
+    "entries": "Entries",
+    "titleFrom": "Title from",
+    "titleFromHint": "Shown as the entry's name in lists.",
+    "slugFrom": "Slug from",
+    "slugFromHint": "Makes the URL slug when an entry has none.",
+    "publishing": "Publishing",
+    "workflow": "Workflow",
+    "workflowHint": "The stages entries move through.",
+    "chooseWorkflow": "Choose a workflow",
+    "publicApi": "Public API",
+    "publicApiHint": "Published entries can be read through the public content API.",
+    "taxonomies": "Taxonomies",
+    "missingField": "Missing field “{{key}}”",
+    "chooseTextField": "Choose a text field",
+    "loadingTaxonomies": "Loading taxonomies…",
+    "noTaxonomies": "This site has no taxonomies yet. <anchor>Create one</anchor> to classify entries with categories or tags.",
+    "severalTerms": "Several terms",
+    "single": "One entry only",
+    "singleHint": "For a page there is only one of, such as Home or About. The API returns it without a slug.",
+    "bylinesTitle": "Bylines",
+    "bylines": "Show authors to readers",
+    "bylinesHint": "The public API can return the author’s name, picture, and bio, never their email. Each entry can still hide its author."
+  },
+  "list": {
+    "deleteTitle": "Delete the content type “{{name}}”?",
+    "deleteDescription": "Only a content type without entries can be deleted. This cannot be undone.",
+    "deleted": "Content type deleted",
+    "deleteFailed": "Failed to delete",
+    "title": "Content types",
+    "description": "Define the fields, workflow, and taxonomies for each kind of content.",
+    "new": "New content type",
+    "loadFailed": "Failed to load content types. Refresh the page to try again.",
+    "empty": "No content types yet",
+    "emptyHint": "You need at least one content type to publish content.",
+    "columns": {
+      "type": "Content type",
+      "fields": "Fields",
+      "taxonomies": "Taxonomies",
+      "workflow": "Workflow",
+      "api": "API",
+      "actions": "Actions"
+    },
+    "builtin": "Built-in",
+    "none": "None",
+    "public": "Public",
+    "adminOnly": "Admin only",
+    "actionsFor": "Actions for {{name}}",
+    "view": "View",
+    "viewEntries": "View entries"
+  },
+  "editor": {
+    "selectSite": "Select a site to manage its content types.",
+    "notFound": "Content type not found",
+    "notFoundHint": "It may have been deleted, or it belongs to another site.",
+    "newDescription": "Choose the fields every entry of this type holds, then how its entries are named and published.",
+    "editDescription": "Change the fields its entries hold and how they are named and published.",
+    "create": "Create content type",
+    "save": "Save changes",
+    "builtinNotice": "This is a built-in content type. WalnutCMS keeps its fields up to date, so only its byline, translation, and preview settings can be changed here.",
+    "fields": "Fields",
+    "fieldsHint": "What every entry holds. The API returns each value under its key.",
+    "collapseAll": "Collapse all",
+    "expandAll": "Expand all",
+    "noFields": "No fields yet",
+    "noFieldsHint": "Add the first field entries of this type will hold.",
+    "saved": "Content type saved",
+    "created": "Content type created",
+    "saveFailed": "Failed to save the content type"
+  },
+  "fieldTypes": {
+    "text": {
+      "label": "Text",
+      "description": "One line of plain text, such as a name or a headline."
+    },
+    "textarea": {
+      "label": "Long text",
+      "description": "Several lines of plain text, such as a summary."
+    },
+    "rich_text": {
+      "label": "Rich text",
+      "description": "Formatted writing with headings, lists, links, and images."
+    },
+    "number": {
+      "label": "Number",
+      "description": "A whole or decimal number, such as a price or a rating."
+    },
+    "boolean": {
+      "label": "Toggle",
+      "description": "A switch that is either on or off."
+    },
+    "date": {
+      "label": "Date",
+      "description": "A calendar day."
+    },
+    "datetime": {
+      "label": "Date and time",
+      "description": "A calendar day with a time of day."
+    },
+    "select": {
+      "label": "Choice",
+      "description": "A value picked from a list of options you define."
+    },
+    "media": {
+      "label": "Media",
+      "description": "An image or file from the asset library."
+    },
+    "reference": {
+      "label": "Reference",
+      "description": "A link to another entry on this site."
+    },
+    "block_list": {
+      "label": "Blocks",
+      "description": "An ordered list of blocks, each with its own fields."
+    },
+    "json": {
+      "label": "JSON",
+      "description": "Any structured data, edited as JSON."
+    }
+  },
+  "draft": {
+    "titleField": "Title"
+  },
+  "validation": {
+    "keyRule": "Use lowercase letters, numbers, and underscores.",
+    "name": "Enter a name.",
+    "nameSummary": "Enter a name for the content type",
+    "keySummary": "The content type key must use lowercase letters, numbers, and underscores",
+    "keyTaken": "Another content type uses this key.",
+    "keyTakenSummary": "A content type with the key \"{{key}}\" already exists",
+    "aField": "A field",
+    "aBlock": "A block",
+    "label": "Enter a label.",
+    "fieldLabelSummary": "Every field needs a label",
+    "blockLabelSummary": "Every block needs a label",
+    "itemKeySummary": "{{name}}: the key must use lowercase letters, numbers, and underscores",
+    "fieldKeyTaken": "Another field here uses this key.",
+    "fieldKeyTakenSummary": "Two fields use the key \"{{key}}\"",
+    "blockKeyTaken": "Another block here uses this key.",
+    "blockKeyTakenSummary": "Two blocks use the key \"{{key}}\"",
+    "noOptions": "Add at least one option.",
+    "optionIncomplete": "Every option needs a label and a value.",
+    "optionDuplicate": "Two options use the value \"{{value}}\".",
+    "itemProblem": "{{name}}: {{problem}}",
+    "noBlocks": "Add at least one block.",
+    "noBlocksSummary": "{{name}}: add at least one block",
+    "noFields": "Add at least one field.",
+    "noFieldsSummary": "Add at least one field",
+    "textField": "Choose a text field.",
+    "titleFieldSummary": "Choose the text field entries take their title from",
+    "slugFieldSummary": "Choose the text field entries take their slug from",
+    "minMax": "The minimum cannot be more than the maximum.",
+    "maxLength": "The maximum length must be at least 1.",
+    "minMaxLength": "The minimum length cannot be more than the maximum length."
+  },
+  "builder": {
+    "subjects": {
+      "field": "the field “{{label}}”",
+      "fieldUnnamed": "this field",
+      "option": "the option “{{label}}”",
+      "optionUnnamed": "this option",
+      "block": "the block “{{label}}”",
+      "blockUnnamed": "this block"
+    },
+    "blockEmpty": "No fields in this block yet.",
+    "addToBlock": "Add field to block",
+    "addField": "Add field",
+    "untitled": "Untitled field",
+    "entryTitle": "Entry title",
+    "noKey": "no key yet",
+    "needsFixing": "Needs fixing",
+    "multiple": "Multiple",
+    "required": "Required",
+    "actionsFor": "Actions for {{name}}",
+    "copyOf": "{{name}} copy",
+    "fallbackName": "field {{number}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "duplicate": "Duplicate",
+    "removeField": "Remove field",
+    "keyHintSaved": "Entries store values under this key. Renaming it breaks entries that already use it.",
+    "keyHintNew": "Names the value in the API and in stored entries.",
+    "label": "Label",
+    "labelPlaceholder": "Hero image",
+    "key": "Key",
+    "type": "Type",
+    "help": "Help text",
+    "helpHint": "Shown to editors under the field.",
+    "optional": "Optional",
+    "requiredHint": "An entry cannot be saved without it.",
+    "multipleValues": "Multiple values",
+    "multipleHint": "Holds a list instead of one value.",
+    "options": "Options",
+    "optionLabel": "Option {{number}} label",
+    "optionValue": "Option {{number}} value",
+    "valuePlaceholder": "value",
+    "removeOption": "Remove option",
+    "addOption": "Add option",
+    "canLinkTo": "Can link to",
+    "anyTypeHint": "Leave every type unchecked to allow entries of any type.",
+    "blocks": "Blocks",
+    "blocksHint": "Editors add these blocks in any order. Each block has its own fields.",
+    "blockLabel": "Block label",
+    "blockLabelPlaceholder": "Quote",
+    "blockKey": "Block key",
+    "blockKeyPlaceholder": "quote",
+    "removeBlock": "Remove block",
+    "addBlock": "Add block",
+    "rules": "Validation and default",
+    "minLength": "Min length",
+    "maxLength": "Max length",
+    "pattern": "Pattern (regular expression)",
+    "minValue": "Min value",
+    "maxValue": "Max value",
+    "defaultValue": "Default value",
+    "onByDefault": "On by default",
+    "onByDefaultHint": "New entries start with the switch on.",
+    "noDefault": "No default"
+  }
+}

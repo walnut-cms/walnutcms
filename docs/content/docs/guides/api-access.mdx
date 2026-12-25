@@ -1,0 +1,94 @@
+---
+title: Public API access
+description: Open a site's API to the public or require API keys, choose REST or GraphQL, and tune caching.
+icon: KeyRound
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Your websites and apps read published content from a site's public API. Each
+site decides who may read it, which protocols are on, and how responses are
+cached. Manage all of this on the site's page under **Sites**.
+
+## API keys
+
+Create API keys per site for public API access. Keys are hashed with SHA-256 before storage. Access policy is stored separately as either `public` or `api_key_required`.
+
+<Callout type="warn">
+When a site is `api_key_required`, public REST content routes and GraphQL public
+content queries require a valid active key. Revoking the last key leaves the site
+closed; it does not make the API public. Changing to `public` requires an explicit
+administrator action. REST form submission does not require a site key; GraphQL
+`submitForm` follows the GraphQL endpoint's API-key policy.
+</Callout>
+
+<Steps>
+<Step>
+### Open settings [!toc]
+Open **Sites**, select the site, and go to its **API keys** section.
+</Step>
+<Step>
+### Create key [!toc]
+Click **New key**, give it a name, and choose when it expires. Creating a key also turns on **Require an API key** for the site, so requests without a key stop working.
+</Step>
+<Step>
+### Save key [!toc]
+Copy the key immediately. It is shown only once, and the dialog stays open until you copy it.
+</Step>
+</Steps>
+
+Pass the key in the `X-API-Key` header, or as a `Bearer` token in the `Authorization` header, on public requests:
+
+```
+GET /api/v1/marketing/content/article
+X-API-Key: your-api-key-here
+```
+
+An API key is also required for [preview](/docs/guides/preview), even on a
+public site: the frontend server sends it together with a short-lived preview
+token to read drafts. Keep keys on the server.
+
+## REST and GraphQL
+
+Super admins set the global API mode, and users with `sites:manage` (only
+`super_admin` by default) can override whether each site uses REST, GraphQL, both,
+or no public API. The global default is `rest`; enable GraphQL explicitly before using it.
+
+Per-site overrides are managed in the site's **API** section, where **Inherit default** follows the global mode, or through:
+
+```http
+PUT /api/admin/sites-management/{id}/api-behavior
+```
+
+```json
+{
+  "api_mode_override": "both"
+}
+```
+
+Set the override to `null` to inherit the global default. Public URLs are returned in site details as `public_rest_base_url` and `public_graphql_url`.
+
+Those URLs are built from the site ID, not the editable site name.
+
+## Cache policies
+
+Use the site's **Caching** section to tune cache behavior for a single site. Site-specific policies override global policies and can target REST paths or GraphQL operations.
+
+Examples:
+
+| Target | Method | Path Pattern | Operation |
+|---|---|---|---|
+| All public content on one site | `GET` | `/api/v1/{site}/content/*` | empty |
+| GraphQL article list | `POST` | `/api/v1/{site}/graphql` | `ArticleList` |
+| Disable one route | `GET` | `/api/v1/{site}/content/page/*` | empty |
+
+Publishing and other changes clear affected cached responses automatically.
+For how caching works and the global policies, see [Caching](/docs/api/caching).
+
+## Next steps
+
+- [Public REST content](/docs/api/public-content): list and fetch entries.
+- [GraphQL](/docs/api/graphql): query content with GraphQL.
+- [Localization](/docs/guides/localization): read content in several languages.
+- [Preview](/docs/guides/preview): show drafts on the frontend.

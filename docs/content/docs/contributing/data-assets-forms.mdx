@@ -1,0 +1,96 @@
+---
+title: Assets and forms
+description: Tables for assets, image variants, forms, and responses.
+icon: Image
+---
+
+## Assets
+
+Assets represent uploaded files stored in R2, S3, or the server's local storage directory.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `filename` | string | Original filename |
+| `folder_id` | uuid (FK), nullable | Folder that holds the asset; `NULL` at the top level |
+| `uploader_id` | uuid (FK), nullable | User who uploaded it |
+| `storage_provider` | enum | `r2`, `s3`, or `local` — where the file is stored |
+| `storage_key` | string | Key of the file in that storage |
+| `url` | string | Public or CDN URL |
+| `mime_type` | string | MIME type |
+| `size_bytes` | int | File size in bytes |
+| `width` | int, nullable | EXIF-corrected image width |
+| `height` | int, nullable | EXIF-corrected image height |
+| `is_animated` | bool | Whether an image contains animation |
+| `alt_text` | string | Accessibility text |
+| `caption` | string | Optional caption |
+
+### Asset translations
+
+`asset_translations` holds `alt_text` and `caption` per locale, keyed by
+`(asset_id, locale_code)`. Rows cascade with the asset and with their locale.
+The asset's own alt text and caption are the default values.
+
+### Asset variants
+
+`asset_variants` stores ready renditions and server render jobs without mutating
+the parent asset. Rows belong to both an asset and its site and are
+cascade-deleted with the parent. Per asset, kind, and name there is at most one
+ready row and one job row (`pending` or `failed`), so a re-render keeps serving
+the current rendition until the job publishes its replacement.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Variant version identifier |
+| `site_id` | string (FK) | Owning site |
+| `asset_id` | uuid (FK) | Immutable source asset |
+| `name` | string | Lowercase semantic slug; one ready row and one job row per active asset/kind |
+| `kind` | enum | `custom` or `admin_thumbnail` |
+| `status` | enum | `pending`, `ready`, or `failed` |
+| `storage_key`, `url` | string | Versioned object location |
+| `mime_type`, `size_bytes` | string, int | Format-preserving object metadata |
+| `width`, `height` | int | Output dimensions |
+| `transform` | jsonb | Crop, resize, rotation, and flip specification |
+| `attempts`, `last_error`, `next_retry_at` | retry metadata | Render job retry state; at five attempts the job stops retrying |
+| `deletion_*` | deletion metadata | Immediate hiding and durable object cleanup |
+
+
+## Forms
+
+Forms define structured data collection schemas. Submissions are stored separately in `form_responses`.
+
+### Forms
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `name` | string | Form name |
+| `slug` | string | URL-friendly identifier |
+| `schema` | jsonb | Form field definitions |
+| `settings` | jsonb | Form behavior settings |
+| `is_active` | bool | Whether the form accepts submissions |
+
+### Form translations
+
+`form_translations` holds a form's text per locale, keyed by
+`(form_id, locale_code)`, in a `content` jsonb column shaped
+`{"fields": {"<key>": {"label", "placeholder", "options": {"<value>": "<label>"}}}}`.
+Rows cascade with the form and with their locale.
+
+### Form responses
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `form_id` | uuid (FK) | Parent form |
+| `site_id` | string (FK) | Owning site |
+| `payload` | jsonb | Submitted form data |
+| `meta` | jsonb | Submission metadata (`ip`, `user_agent`, `referer`, `origin`, `submitted_at`) |
+| `is_spam` | bool | Spam classification flag |
+| `submitted_at` | timestamp | Submission timestamp |
+| `read_at` | timestamp (nullable) | When someone on the team first read the response; `NULL` while unread. Read state is shared by the team |
+| `locale_code` | string (nullable) | Locale the visitor submitted in. Validated on write, with no foreign key, so deleting a locale keeps old responses readable |
+
+Indexed by `(is_spam, submitted_at)` for elected spam retention cleanup (spam older than 7 days), and by `(form_id, submitted_at DESC)` where `read_at IS NULL` for unread counts and the unread list.

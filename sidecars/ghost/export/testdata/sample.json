@@ -1,0 +1,37 @@
+{
+  "meta": {"exported_on": 1710000000000, "version": "5.80.0"},
+  "data": {
+    "tags": [
+      {"id": "tag-1", "name": "News", "slug": "news", "description": "Updates"},
+      {"id": "tag-2", "name": "#internal", "slug": "hash-internal"}
+    ],
+    "users": [
+      {"id": "user-1", "email": "ghost@example.com"},
+      {"id": "user-2", "email": "other@example.com"}
+    ],
+    "posts_tags": [
+      {"post_id": "post-1", "tag_id": "tag-1", "sort_order": 0},
+      {"post_id": "post-1", "tag_id": "tag-2", "sort_order": 1}
+    ],
+    "posts_authors": [
+      {"post_id": "post-1", "author_id": "user-1", "sort_order": 0},
+      {"post_id": "post-1", "author_id": "user-2", "sort_order": 1}
+    ],
+    "posts": [
+      {
+        "id": "post-1",
+        "title": "Ghost post",
+        "slug": "ghost-post",
+        "lexical": "{\"root\":{\"type\":\"root\",\"children\":[{\"type\":\"paragraph\",\"children\":[{\"type\":\"text\",\"text\":\"Hello Ghost\",\"format\":1}]},{\"type\":\"image\",\"src\":\"/content/images/hello.jpg\",\"altText\":\"Hello\"}]}}",
+        "feature_image": "/content/images/feature.jpg",
+        "status": "published",
+        "visibility": "public",
+        "published_at": "2024-03-10T10:00:00.000Z",
+        "custom_excerpt": "Summary",
+        "meta_description": "SEO summary"
+      },
+      {"id": "post-2", "title": "Members", "slug": "members", "html": "<p>Secret</p>", "status": "published", "visibility": "members"},
+      {"id": "page-1", "title": "About", "type": "page", "html": "<p>About</p>", "status": "published"}
+    ]
+  }
+}

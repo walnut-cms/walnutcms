@@ -1,0 +1,82 @@
+---
+title: Settings
+description: Instance-wide options you change in the dashboard while the CMS runs.
+icon: SlidersHorizontal
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Settings change while the CMS runs, without a restart. Manage them in
+**Settings** in the dashboard or through the [Settings API](/docs/api/settings).
+Each change applies to every API process within a few seconds.
+
+## General
+
+**Settings → General**.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `site_name` | string | `WalnutCMS` | Instance name shown in the sidebar, on the sign-in screen and as the issuer in authenticator apps. 1–80 characters. |
+
+## Uploads
+
+**Settings → Uploads**: **Maximum file size**.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `max_upload_size_mb` | integer | `50` | Maximum size of one asset upload, enforced for dashboard uploads and sidecar asset imports. `1`–`10240`. |
+
+## Access
+
+**Settings → Access**: **Allow sign-ups**, **Require email verification**, **Require admin approval**, **Role for new accounts**, and **One site per person**.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `registration_enabled` | boolean | `true` | Allow new user registration. |
+| `require_email_verification` | boolean | `true` | Require users to verify their email before accessing the dashboard. Enabling it is rejected unless the global email plugin is enabled and configured. |
+| `require_admin_approval` | boolean | `true` | Require admin approval for new accounts. Turning this or `require_email_verification` on is rejected when no super admin could then sign in. |
+| `default_user_role` | string | `author` | Role assigned to newly registered users. One of: `viewer`, `author`, `editor`. |
+| `restrict_users_to_single_site` | boolean | `false` | Limit users without a global `admin` or `super_admin` role to one site. Assignments past the limit return `409 single_site_limit`; memberships that existed when the setting was turned on are kept. See [Sites](/docs/guides/sites#one-site-per-person). |
+
+<Callout type="info">
+`registration_enabled` controls public sign-up only. It never affects
+[claiming the instance](/docs/self-hosting/first-owner). Email verification needs
+the [email plugin](/docs/self-hosting/email).
+</Callout>
+
+## Security
+
+**Settings → Security**: **Session lifetime** and two-factor authentication **Required for**.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `session_lifetime_days` | integer | `30` | How long a new sign-in session lasts. `1`–`90`. Existing sessions keep the expiry they were issued with. |
+| `two_factor_requirement` | string | `off` | Who must use two-factor authentication: `off`, `admins` (admins and super admins) or `everyone`. See [Account security](/docs/guides/account-security#two-factor-authentication). |
+
+## API
+
+**Settings → API**: the default API mode, allowed origins, and cache policies. The default API mode and cache policies are visible to super admins only; see [Public API access](/docs/guides/api-access) and [Caching](/docs/api/caching).
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `allowed_origins` | string[] | `[]` | Origins allowed by the backend CORS middleware, at most 50. Each is stored as the browser sends it (`https://app.example.com`, no path or default port); wildcards are rejected. Empty means localhost defaults in development and no cross-origin browser access outside development. |
+
+## Retention
+
+**Settings → Retention**: **Audit log**, **API usage history**, and **Sent email log**. Spam form responses are deleted after 7 days. Cleanup runs every hour.
+
+<RetentionChart />
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `audit_log_retention_days` | integer | `365` | How long audit logs are kept. `0` means forever; otherwise `30`–`3650`. |
+| `api_usage_retention_days` | integer | `90` | How long hourly public API usage rows are kept. `90`–`730`, so every Analytics range has data. |
+| `email_outbox_retention_days` | integer | `7` | How long finished transactional emails stay in the outbox. `1`–`90`. |
+
+## Elsewhere
+
+Per-site options, such as storage, API keys, and the REST or GraphQL switch, are
+on each site's page; see [Sites](/docs/guides/sites). Backup settings are covered
+in [Backups](/docs/self-hosting/backups), update settings in
+[Updates and rollback](/docs/self-hosting/updates), and AI app settings in
+[AI apps](/docs/guides/ai-apps).

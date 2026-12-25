@@ -1,0 +1,84 @@
+{{- if .Values.pluginRunner.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "walnutcms.fullname" . }}-plugin-egress
+  labels:
+    {{- include "walnutcms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-egress
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "walnutcms.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: plugin-egress
+  template:
+    metadata:
+      annotations:
+        walnutcms.com/operation: {{ .Values.releaseController.operationID | quote }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "walnutcms.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: plugin-egress
+    spec:
+      terminationGracePeriodSeconds: 10
+      # Holds no secret: each connection is authorized with the plugin's
+      # run token by the CMS.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: plugin-egress
+          image: {{ include "walnutcms.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["plugin-egress"]
+          env:
+            - name: PLUGIN_EGRESS_CMS_URL
+              value: http://{{ include "walnutcms.fullname" . }}:{{ .Values.service.port }}
+            - name: PLUGIN_EGRESS_LISTEN
+              value: ":3128"
+          ports:
+            - {name: proxy, containerPort: 3128, protocol: TCP}
+          readinessProbe:
+            tcpSocket: {port: proxy}
+          resources:
+            {{- toYaml .Values.pluginEgress.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "walnutcms.fullname" . }}-plugin-egress
+  labels:
+    {{- include "walnutcms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-egress
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "walnutcms.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-egress
+  ports:
+    - name: proxy
+      port: 3128
+      targetPort: proxy
+{{- end }}

@@ -1,0 +1,188 @@
+---
+title: Sites and users
+description: Tables for sites, users, sessions, and two-factor authentication.
+icon: Users
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS stores all application data in PostgreSQL. Almost every table belongs
+to a site. These pages describe the main tables; the models in `internal/models/`
+are the source of truth.
+
+<DataModelDiagram />
+
+## Sites
+
+The `sites` table is the root container for all content. Each site has its own content types, entries, taxonomies, and assets.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | string (PK) | Unique site identifier |
+| `name` | string | Human-readable site name |
+| `domain` | string | Custom domain for the site |
+| `description` | string | Site description |
+| `logo_url` | string | Site logo URL |
+| `storage_provider` | enum | `r2`, `s3`, or `local` — determines where assets are stored |
+| `r2_bucket` | string | R2 bucket name |
+| `r2_access_key` | string | R2 access key (hidden from JSON responses) |
+| `r2_secret_key` | string | R2 secret key (hidden from JSON responses) |
+| `r2_endpoint` | string | R2 endpoint URL |
+| `r2_public_url` | string | Public URL for R2 assets |
+| `s3_bucket` | string | S3 bucket name |
+| `s3_access_key` | string | S3 access key (hidden from JSON responses) |
+| `s3_secret_key` | string | S3 secret key (hidden from JSON responses) |
+| `s3_region` | string | S3 region |
+| `s3_endpoint` | string | S3 endpoint URL |
+| `s3_is_private` | bool | Whether the S3 bucket requires signed URLs |
+| `cloudfront_url` | string | Optional public CDN URL; private S3 access uses S3-presigned URLs |
+| `cloudfront_key_id` | string | CloudFront key pair ID (hidden from JSON responses) |
+| `api_mode_override` | string, nullable | Optional public API mode override: `rest`, `graphql`, `both`, or `disabled` |
+| `api_access_mode` | enum | `public` or `api_key_required`; independent of how many active keys exist |
+| `agent_access_enabled` | bool | Whether AI apps may use the site; default `true` |
+| `agent_publish_enabled` | bool | Whether AI apps may publish; default `false` |
+| `is_active` | bool | Whether the site is publicly reachable. Inactive sites return identical public `404 not_found` responses as nonexistent sites; admin/plugin APIs still work. |
+| `preview_url` | string | Frontend route that starts a preview session; empty turns preview off |
+
+<Callout type="info" title="Identifier semantics">
+`sites.id` is the stable site identifier used throughout the schema and in public and admin route parameters. `sites.name` is the editable display name. Updating the name does not rename the site ID.
+</Callout>
+
+
+## Site locales
+
+| Column | Type | Description |
+|---|---|---|
+| `site_id` | string (PK, FK) | Owning site; cascades |
+| `code` | string (PK) | BCP 47 subset, checked by `chk_site_locales_code` |
+| `name` | string | Display name |
+| `fallback_code` | string, nullable | Fallback locale. Composite FK `(site_id, fallback_code)` → `(site_id, code)`, `ON DELETE NO ACTION`; cannot equal `code` |
+| `is_default` | bool | The site's default locale. A partial unique index allows one per site |
+| `position` | int | Order in the dashboard |
+
+The database allows at most one default; the locale service guarantees exactly
+one and rejects fallback cycles. Site creation inserts the default locale in
+the same transaction.
+
+## Users
+
+User accounts are global across the system. Site-level access is controlled through the `user_sites` join table.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique user identifier |
+| `email` | string | Login email (unique) |
+| `name` | string | Display name |
+| `avatar_url` | string | Link to a picture, shown in bylines |
+| `bio` | string | Short text, shown in bylines |
+| `password_hash` | string, nullable | Argon2id password hash, or `NULL` for an account that cannot sign in with a password. The check fixes the algorithm but not its cost |
+| `role` | string | Defined role key, including system and custom roles (validated by the API; not a database foreign key) |
+| `is_verified` | bool | Email verification status |
+| `is_approved` | bool | Admin approval status |
+| `is_active` | bool | Account enabled/disabled |
+| `must_change_password` | bool | Whether the user must set a new password before using the dashboard |
+| `last_login_at` | timestamp, nullable | Most recent sign-in |
+| `ui_locale` | string | Dashboard and email language; default `en`, limited to the languages the dashboard ships |
+
+<Callout type="info" title="Global users, per-site roles">
+A single user can belong to multiple sites with different roles on each. The
+`role` column on `users` controls platform-level permissions. Site-scoped access
+requires a `user_sites` assignment, except for `super_admin`.
+</Callout>
+
+
+## User sites
+
+The `user_sites` join table enables many-to-many relationships between users and sites.
+
+| Column | Type | Description |
+|---|---|---|
+| `user_id` | uuid (FK) | References `users.id` |
+| `site_id` | string (FK) | References `sites.id` |
+| `role` | string | Per-site role key, validated by the API; `super_admin` cannot be assigned as a site role |
+
+
+## User sessions
+
+Each browser/device login creates an independently revocable `user_sessions` row.
+The JWT carries the session ID and registered public-key thumbprint. Each request
+is signed by the device's non-exportable P-256 private key; only the public key
+is stored by the CMS.
+
+| Column | Type | Description |
+|---|---|---|
+| `user_id` | uuid (FK) | Session owner |
+| `public_key_jwk` | string | Canonical P-256 public JWK |
+| `public_key_thumbprint` | string | RFC 7638 thumbprint binding the JWT and request proof |
+| `device_name` | string | Browser user-agent label |
+| `ip_address` | string | Login IP for session visibility |
+| `last_seen_at` | timestamp | Throttled activity timestamp |
+| `reauthenticated_at` | timestamp | Last password or second-factor confirmation for step-up checks |
+| `expires_at` | timestamp | Absolute session expiry |
+| `revoked_at` | timestamp, nullable | Per-device revocation time |
+
+
+## TOTP credentials and recovery
+
+Optional two-factor authentication is split into three tables so long-lived
+secrets, one-time recovery material, and short-lived login state have separate
+lifecycles.
+
+### `user_totp_credentials`
+
+| Column | Type | Description |
+|---|---|---|
+| `user_id` | uuid (PK/FK) | One credential per user; cascades on user deletion |
+| `secret_ciphertext` | text | Active TOTP secret encrypted with `APP_ENCRYPTION_KEY` |
+| `enabled_at` | timestamp | Null until enrollment is confirmed |
+| `last_used_step` | bigint | Prevents replay of an accepted TOTP time step |
+| `failed_attempts` | bigint | Consecutive invalid-code counter |
+| `locked_until` | timestamp | Temporary verification lock |
+| `pending_secret_ciphertext` | text | Encrypted, unconfirmed enrollment or replacement secret |
+| `pending_token_hash` | char(64) | Hash of the enrollment token |
+| `pending_expires_at` | timestamp | Enrollment expiration |
+
+### `user_recovery_codes`
+
+Stores ten independently generated, single-use recovery-code hashes. Plaintext
+codes are returned only when they are generated. `used_at` records atomic
+consumption.
+
+### `user_login_challenges`
+
+Stores a hashed, five-minute password-stage challenge together with its bound
+P-256 device public key, response mode, password fingerprint, attempt count,
+and consumption state. A browser session is not created until this challenge
+and the second factor both succeed.
+
+## Entity relationships
+
+```
+Sites ─┬── WorkflowDefinitions ── WorkflowStages
+       │         ▲                WorkflowTransitions
+       │         │ (workflow_definition_id)
+       ├── ContentTypes ── ContentTypeTaxonomies ── TaxonomyDefinitions
+       │         │                                       │
+       │         ▼                                       ▼
+       │   ContentEntries ── ContentVersions ── ContentVersionTerms ── TaxonomyTerms
+       │
+       ├── Assets ── AssetVariants
+       │      └── AssetFolders
+       ├── Forms ── FormResponses
+       ├── UserSites ── Users ── UserSessions, UserTOTPCredentials, UserRecoveryCodes
+       ├── SiteLocales
+       ├── SiteAPIKeys
+       ├── APICachePolicies
+       ├── WebhookEndpoints ── WebhookEventSubscriptions, WebhookHeaders
+       │         └── WebhookDeliveries ── WebhookAttempts
+       └── Plugins (site-scoped sidecars) ── PluginConfigs, PluginJobs, PluginRuns ── PluginTokens
+
+Users ── AgentGrants ── AgentGrantSites, AgentTokens
+Settings, Roles ── RolePermissions (global)
+APICachePolicies (global when site_id is NULL)
+Plugins (global built-ins when site_id is NULL)
+PluginRunners (global)
+AuditLogs (global, optional site_id)
+WebhookOutboxEvents ── WebhookDeliveries
+BackupRepositories ── BackupRuns, RestoreRuns (global)
+```

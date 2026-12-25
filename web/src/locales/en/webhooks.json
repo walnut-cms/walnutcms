@@ -1,0 +1,212 @@
+{
+  "headers": {
+    "namePlaceholder": "x-service-token",
+    "storedSecret": "Stored secret (leave blank to preserve)",
+    "value": "Static value",
+    "secret": "Secret",
+    "remove": "Remove header",
+    "removeNamedTitle": "Remove the header “{{name}}”?",
+    "removeTitle": "Remove this header?",
+    "add": "Add header"
+  },
+  "mapping": {
+    "targetPlaceholder": "content.title",
+    "source": "Source",
+    "literal": "Literal",
+    "selectSource": "Select source",
+    "remove": "Remove mapping",
+    "removeTitle": "Remove the mapping to “{{target}}”?",
+    "add": "Add mapping",
+    "types": {
+      "string": "String",
+      "number": "Number",
+      "boolean": "Boolean",
+      "null": "Null"
+    },
+    "literalValue": "Literal value"
+  },
+  "deliveries": {
+    "redactedHeaders": {
+      "request": "Redacted request headers",
+      "response": "Redacted response headers"
+    },
+    "allStatuses": "All statuses",
+    "status": {
+      "pending": "Pending",
+      "processing": "Processing",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "canceled": "Canceled"
+    },
+    "allEvents": "All events",
+    "liveOnly": "Live only",
+    "testsOnly": "Tests only",
+    "sendTest": "Send test",
+    "columns": {
+      "event": "Event",
+      "status": "Status",
+      "http": "HTTP",
+      "duration": "Duration",
+      "attempts": "Attempts",
+      "created": "Created"
+    },
+    "test": "Test",
+    "ms": "{{value}} ms",
+    "loadFailed": "Failed to load deliveries.",
+    "empty": "No deliveries yet.",
+    "detailTitle": "Delivery details",
+    "detailStatus": "Status: {{status}}",
+    "detailAttempts": "Attempts: {{count}}",
+    "detailTarget": "Target: {{url}}",
+    "redacted": "Payload and response bodies are redacted. The webhooks:view_payloads permission is required.",
+    "timeline": "Attempt timeline",
+    "attempt": "Attempt {{number}}",
+    "requestTruncated": "Request truncated",
+    "sha": "SHA-256: {{hash}}",
+    "responseTruncated": "Response truncated",
+    "replay": "Replay delivery",
+    "replayDescription": "The event ID stays unchanged. A correctly idempotent receiver may ignore a replay of an event it already processed.",
+    "reason": "Reason",
+    "replayQueued": "Replay queued",
+    "replayFailed": "Replay failed",
+    "queueReplay": "Queue replay",
+    "testTitle": "Send synthetic test event",
+    "testDescription": "Test deliveries are marked test=true and do not affect health.",
+    "selectEvent": "Select event",
+    "testQueued": "Test delivery queued",
+    "testFailed": "Test failed"
+  },
+  "list": {
+    "noDeliveries": "No deliveries",
+    "failedAt": "Failed {{date}}",
+    "succeededAt": "Success {{date}}",
+    "paused": "Webhook paused",
+    "resumed": "Webhook resumed",
+    "updateFailed": "Update failed",
+    "deleteTitle": "Delete the webhook “{{name}}”?",
+    "deleteDescription": "Its delivery history is removed with it. This cannot be undone.",
+    "deleted": "Webhook deleted",
+    "deleteFailed": "Delete failed",
+    "title": "Webhooks",
+    "description": "Deliver signed site events to external HTTPS services and inspect every attempt.",
+    "add": "Add webhook",
+    "stats": {
+      "active": "Active endpoints",
+      "deliveries": "Deliveries · 24h",
+      "successRate": "Success rate"
+    },
+    "search": "Search webhooks",
+    "status": {
+      "active": "Active",
+      "paused": "Paused"
+    },
+    "allHealth": "All health",
+    "health": {
+      "healthy": "Healthy",
+      "degraded": "Degraded",
+      "failing": "Failing",
+      "never_used": "Never used"
+    },
+    "columns": {
+      "endpoint": "Endpoint",
+      "events": "Events",
+      "health": "Health",
+      "lastResult": "Last result"
+    },
+    "loadFailed": "Failed to load webhooks. Refresh the page to try again.",
+    "noMatches": "No webhooks match these filters.",
+    "empty": "No webhooks have been configured for this site.",
+    "pause": "Pause",
+    "resume": "Resume"
+  },
+  "editor": {
+    "saved": "Webhook saved",
+    "saveFailed": "Save failed",
+    "rotateFailed": "Rotation failed",
+    "selectSite": "Select a site first.",
+    "fallbackName": "Webhook",
+    "description": "Configure triggers, immutable delivery payloads, and signing.",
+    "save": "Save webhook",
+    "loadFailed": "Failed to load this webhook. It may have been deleted or you may no longer have access.",
+    "tabs": {
+      "configuration": "Configuration",
+      "deliveries": "Deliveries"
+    },
+    "destination": {
+      "title": "Destination",
+      "description": "WalnutCMS sends POST requests only to public HTTPS URLs.",
+      "name": "Name",
+      "descriptionLabel": "Description",
+      "url": "HTTPS URL",
+      "status": "Status"
+    },
+    "triggers": {
+      "title": "Triggers",
+      "description": "Select site events and narrow them with AND-combined filters.",
+      "highVolume": "Entry updates can be high volume. Add content-type filters when the receiver does not need every save.",
+      "filterLabel": "{{label}} (comma-separated)",
+      "filters": {
+        "content_type_keys": "Content type keys",
+        "from_stage_keys": "From stage keys",
+        "to_stage_keys": "To stage keys",
+        "actor_types": "Actor types",
+        "actor_ids": "Actor IDs",
+        "sources": "Sources",
+        "asset_mime_types": "Asset MIME types"
+      }
+    },
+    "payload": {
+      "title": "Payload",
+      "description": "The envelope is stable; customization changes only its data object.",
+      "modes": {
+        "full": "Full",
+        "minimal": "Minimal",
+        "custom": "Custom"
+      },
+      "preview": "Payload preview",
+      "unavailable": "{{path}} is unavailable for {{events}}"
+    },
+    "security": {
+      "title": "Security",
+      "description": "All header values are encrypted. Secret values are never returned after saving.",
+      "rotate": "Rotate signing secret",
+      "rotateHint": "Receivers should accept both secrets for three hours."
+    },
+    "advanced": {
+      "title": "Advanced",
+      "apiVersion": "API version",
+      "retention": "Delivery evidence retention",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "secret": {
+      "title": "Copy the signing secret",
+      "description": "This value is shown once. Store it in the receiver’s secret manager. After rotation, accept the old and new secret for three hours."
+    },
+    "validation": {
+      "nameRequired": "Name is required.",
+      "nameLength_one": "Name must be at most {{count}} character.",
+      "nameLength_other": "Name must be at most {{count}} characters.",
+      "descriptionLength_one": "Description must be at most {{count}} character.",
+      "descriptionLength_other": "Description must be at most {{count}} characters.",
+      "https": "Destination must use HTTPS.",
+      "urlParts": "Destination cannot contain credentials or a fragment.",
+      "url": "Enter a valid HTTPS destination.",
+      "events": "Select at least one event.",
+      "headerCount_one": "No more than {{count}} header is allowed.",
+      "headerCount_other": "No more than {{count}} headers are allowed.",
+      "filterValues_one": "Each filter accepts at most {{count}} value.",
+      "filterValues_other": "Each filter accepts at most {{count}} values.",
+      "mappingCount_one": "No more than {{count}} mapping is allowed.",
+      "mappingCount_other": "No more than {{count}} mappings are allowed.",
+      "mappingIncomplete": "Complete every custom mapping row.",
+      "mappingInvalid": "Invalid mapping target: {{target}}",
+      "mappingConflict": "Conflicting mapping target: {{target}}",
+      "headerInvalid": "Invalid custom header: {{name}}",
+      "headerDuplicate": "Duplicate custom header: {{name}}",
+      "headerReserved": "Reserved custom header: {{name}}",
+      "authorizationSecret": "Authorization headers must be marked secret.",
+      "headerSize": "Custom header {{name}} exceeds 4 KiB."
+    }
+  }
+}

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+	xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+	<title>Sample Site</title>
+	<wp:wxr_version>1.2</wp:wxr_version>
+	<wp:base_site_url>https://old.example.com</wp:base_site_url>
+	<wp:base_blog_url>https://old.example.com</wp:base_blog_url>
+
+	<wp:category>
+		<wp:term_id>2</wp:term_id>
+		<wp:category_nicename>tech</wp:category_nicename>
+		<wp:category_parent></wp:category_parent>
+		<wp:cat_name><![CDATA[Tech]]></wp:cat_name>
+		<wp:category_description><![CDATA[Technology posts]]></wp:category_description>
+	</wp:category>
+	<wp:category>
+		<wp:term_id>3</wp:term_id>
+		<wp:category_nicename>gadgets</wp:category_nicename>
+		<wp:category_parent>tech</wp:category_parent>
+		<wp:cat_name><![CDATA[Gadgets]]></wp:cat_name>
+	</wp:category>
+	<wp:tag>
+		<wp:term_id>5</wp:term_id>
+		<wp:tag_slug>review</wp:tag_slug>
+		<wp:tag_name><![CDATA[Review]]></wp:tag_name>
+	</wp:tag>
+
+	<item>
+		<title>Hello Published</title>
+		<dc:creator><![CDATA[alice]]></dc:creator>
+		<content:encoded><![CDATA[<p>Hello <strong>world</strong>.</p><img src="https://old.example.com/wp-content/uploads/a.jpg" alt="a" />]]></content:encoded>
+		<excerpt:encoded><![CDATA[A short summary]]></excerpt:encoded>
+		<wp:post_id>10</wp:post_id>
+		<wp:post_date>2020-03-01 08:00:00</wp:post_date>
+		<wp:post_date_gmt>2020-03-01 08:00:00</wp:post_date_gmt>
+		<wp:post_name>hello-published</wp:post_name>
+		<wp:status>publish</wp:status>
+		<wp:post_type>post</wp:post_type>
+		<category domain="category" nicename="tech"><![CDATA[Tech]]></category>
+		<category domain="post_tag" nicename="review"><![CDATA[Review]]></category>
+		<wp:postmeta>
+			<wp:meta_key>_thumbnail_id</wp:meta_key>
+			<wp:meta_value>99</wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key>rank_math_description</wp:meta_key>
+			<wp:meta_value><![CDATA[SEO description here]]></wp:meta_value>
+		</wp:postmeta>
+	</item>
+
+	<item>
+		<title>Work In Progress</title>
+		<dc:creator><![CDATA[bob]]></dc:creator>
+		<content:encoded><![CDATA[<p>Draft body</p>]]></content:encoded>
+		<wp:post_id>11</wp:post_id>
+		<wp:post_date>0000-00-00 00:00:00</wp:post_date>
+		<wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt>
+		<wp:post_name>work-in-progress</wp:post_name>
+		<wp:status>draft</wp:status>
+		<wp:post_type>post</wp:post_type>
+	</item>
+
+	<item>
+		<title>Scheduled Post</title>
+		<content:encoded><![CDATA[<p>Future body</p>]]></content:encoded>
+		<wp:post_id>12</wp:post_id>
+		<wp:post_date>2099-01-01 12:00:00</wp:post_date>
+		<wp:post_date_gmt>2099-01-01 12:00:00</wp:post_date_gmt>
+		<wp:post_name>scheduled-post</wp:post_name>
+		<wp:status>future</wp:status>
+		<wp:post_type>post</wp:post_type>
+	</item>
+
+	<item>
+		<title>About Page</title>
+		<content:encoded><![CDATA[<p>About us</p>]]></content:encoded>
+		<wp:post_id>13</wp:post_id>
+		<wp:post_name>about</wp:post_name>
+		<wp:status>publish</wp:status>
+		<wp:post_type>page</wp:post_type>
+	</item>
+
+	<item>
+		<title>image.jpg</title>
+		<wp:post_id>99</wp:post_id>
+		<wp:post_name>image-jpg</wp:post_name>
+		<wp:status>inherit</wp:status>
+		<wp:post_type>attachment</wp:post_type>
+		<wp:attachment_url>https://old.example.com/wp-content/uploads/featured.jpg</wp:attachment_url>
+	</item>
+
+	<item>
+		<title>Trashed</title>
+		<content:encoded><![CDATA[<p>gone</p>]]></content:encoded>
+		<wp:post_id>14</wp:post_id>
+		<wp:post_name>trashed</wp:post_name>
+		<wp:status>trash</wp:status>
+		<wp:post_type>post</wp:post_type>
+	</item>
+
+	<item>
+		<title>Nav Menu Item</title>
+		<wp:post_id>15</wp:post_id>
+		<wp:status>publish</wp:status>
+		<wp:post_type>nav_menu_item</wp:post_type>
+	</item>
+</channel>
+</rss>

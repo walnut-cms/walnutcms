@@ -1,0 +1,49 @@
+# Updates and rollbacks from Settings > Updates. Leave this file out to update
+# only from the command line.
+#
+# The updater restarts the CMS on another release, so it runs apart from it and
+# gets the Docker socket, which amounts to root on this server. No other
+# service gets that access. The API can only ask the updater to install signed
+# WalnutCMS releases, over a socket that no other service can open.
+services:
+  updater:
+    # After a rollback the updater stays on the newer release.
+    image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_UPDATER_VERSION:-${WALNUTCMS_VERSION:-latest}}
+    restart: unless-stopped
+    init: true
+    user: "0:0"
+    command: ["update-agent"]
+    # The updater reads the installed release when it starts. This makes Compose
+    # recreate it when you change WALNUTCMS_VERSION by hand.
+    labels:
+      com.walnutcms.application-version: ${WALNUTCMS_VERSION:-latest}
+    # Compose prefers these variables over .env when the updater runs it, so a
+    # setting that .env gives to another service must not be repeated here.
+    environment:
+      WALNUTCMS_INSTALL_DIR: ${WALNUTCMS_INSTALL_DIR:-/opt/walnutcms}
+      WALNUTCMS_UPDATE_URL: ${WALNUTCMS_UPDATE_URL:-}
+      WALNUTCMS_UPDATE_PUBLIC_KEY_FILE: ${WALNUTCMS_INSTALL_DIR:-/opt/walnutcms}/update-public-key.pem
+      WALNUTCMS_UPDATE_SOCKET: /run/walnutcms/updater.sock
+      WALNUTCMS_CONTROLLER_PROGRESS_LISTEN: ":9444"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # The same path as on the server, where Docker resolves the mounts in
+      # these files.
+      - ${WALNUTCMS_INSTALL_DIR:-/opt/walnutcms}:${WALNUTCMS_INSTALL_DIR:-/opt/walnutcms}
+      # Holds the lock that keeps the installer and the updater apart.
+      - /run/lock:/run/lock
+      - updater_socket:/run/walnutcms
+      # Recovery points and the progress of the current operation.
+      - updater:/var/lib/walnutcms-updater
+      - plugins:/var/lib/walnutcms/plugins:ro
+      - media:/var/lib/walnutcms/media
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    volumes:
+      - updater_socket:/run/walnutcms:ro
+
+volumes:
+  updater:
+  updater_socket:

@@ -1,0 +1,152 @@
+---
+title: Users and roles
+description: Invite people, assign roles per site, and define custom roles.
+icon: ShieldCheck
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS checks access at two levels: **global roles** for platform-level operations, and **per-site roles** for what someone can do on a site they have been assigned to.
+
+<AccessDecisionDiagram />
+
+## Global roles
+
+Global roles define permissions for platform-level operations. They do not grant
+access to every site (except for `super_admin`). The five roles below are built
+in, and you can adjust their permissions or create your own roles in **Roles &
+permissions**.
+
+| Role | Permissions |
+|---|---|
+| `super_admin` | Full access — sites, plugins, backups, system updates, webhooks, users, roles, and all content operations |
+| `admin` | Content, content types, workflows, users, and settings management — cannot manage sites, plugins, webhooks, or assign roles |
+| `editor` | Create, edit, publish, and archive content — manage taxonomies and forms, upload assets |
+| `author` | Create and edit content (no publish) — view taxonomies and upload assets |
+| `viewer` | Read-only access to site content, content types, taxonomies, workflows, assets, and forms |
+
+## Custom roles
+
+People with the `users:assign_roles` permission can create custom roles, each
+granting any combination of the [permissions](#permission-granularity) listed
+below. Built-in roles cannot be deleted, and `super_admin` always has full
+access.
+
+- Changes to a role apply to everyone who holds it within a few seconds.
+- Your changes to the built-in roles are kept across restarts and upgrades,
+  except `super_admin`, which always has every permission. When an upgrade adds
+  a new permission, existing roles do not get it automatically; grant it where
+  you want it.
+- Assigning or changing a user's role requires `users:assign_roles`, and the
+  target role's permissions must be a **subset of the assigner's own** —
+  preventing privilege escalation through custom roles. Super admins may assign
+  any role.
+- Non-`super_admin` users who manage role definitions can only create, update, or
+  delete roles whose permissions are within their own permission set. They cannot
+  use the role editor to mint stronger permissions for themselves or others.
+
+### Default permissions
+
+<RolePermissionCounts />
+
+<RoleMatrix />
+
+<Screenshot name="roles" alt="The Roles and permissions page with a card per role and an editable permission matrix." caption="Edit roles and permissions in the dashboard." />
+
+## Per-site roles
+
+People can hold a different role on each site, so you control who can do what on each one.
+
+**Effective role resolution:**
+
+1. If the user is a `super_admin` → automatic access to all sites with full permissions
+2. If the user has a site-specific role → use that role
+3. If no site-specific role exists → deny access to that site
+
+<Callout type="info">
+Per-site roles affect site resources (content, taxonomies, assets, forms).
+Instance-wide operations such as user management use the global role. Everyone
+except a super admin must be added to a site before they can open it.
+</Callout>
+
+## Super admin bypass
+
+Super admins have full access to every site without being added to it.
+
+<Callout type="warn">
+Limit the number of super admin accounts. Every super admin has full control over all sites, users, and platform settings.
+</Callout>
+
+## Permission granularity
+
+Each API endpoint is protected by specific permissions:
+
+| Permission | Scope |
+|---|---|
+| `content_types:view` | List and read content types |
+| `content_types:manage` | Create, update, and delete content types |
+| `content:view` | List and read entries, versions, archive, stats, and the dashboard |
+| `content:create` | Create new content |
+| `content:edit` | Save drafts, run workflow transitions, restore versions, and use AI generation |
+| `content:publish` | Additionally required for transitions that schedule, publish, or unschedule |
+| `content:archive` | Archive and restore archived entries |
+| `content:delete` | Permanently delete archived content |
+| `content:delete_in_use` | Additionally required to delete an entry that other entries point at |
+| `taxonomies:view` | List taxonomies and terms |
+| `taxonomies:manage` | Create, edit, and delete taxonomies and terms |
+| `workflows:view` | Read workflow definitions |
+| `workflows:manage` | Save workflow definitions |
+| `assets:view` | List and read assets, folders, and stats |
+| `assets:upload` | Upload assets, edit metadata and variants, manage folders |
+| `assets:delete` | Delete assets and folders |
+| `assets:delete_in_use` | Additionally required to delete assets that entries use |
+| `users:view` | List users and read the roles |
+| `users:manage` | Create, edit, approve, and delete users |
+| `users:assign_roles` | Create/update role definitions and assign user roles |
+| `sites:view` | List accessible sites |
+| `sites:manage` | Create and configure sites, API keys, and per-site API behavior |
+| `settings:view` | Read global settings |
+| `settings:manage` | Update global settings |
+| `forms:view` | List forms and read responses |
+| `forms:manage` | Create, update, and delete forms and responses |
+| `audit:view_own` | View audit events performed by the authenticated user |
+| `audit:view_all` | View the full site audit trail |
+| `analytics:view` | View the site analytics summary |
+| `webhooks:view` | View site webhook configuration and delivery metadata |
+| `webhooks:manage` | Create, update, pause, resume, test, and delete endpoints |
+| `webhooks:view_payloads` | View retained request and response evidence |
+| `webhooks:replay` | Replay a retained delivery with an operator reason |
+| `webhooks:rotate_secret` | Rotate an endpoint signing secret |
+| `agents:connect` | Connect AI apps over MCP to sites where the role has this permission. Every built-in role has it; see [AI apps (MCP)](/docs/guides/ai-apps) |
+
+By default `super_admin` and `admin` can delete content and assets that are in use, after a warning that names the entries. To make a role clear those uses first, turn **Delete when in use** off for it.
+
+By default only `super_admin` has the webhook permissions. Grant them to other roles as needed. Sensitive webhook changes require you to confirm your password; pausing does not.
+
+By default `super_admin` and `admin` have both audit permissions, and
+`editor`, `author`, and `viewer` have only `audit:view_own`. `super_admin` and
+`admin` also have `analytics:view`; see [Analytics](/docs/guides/analytics).
+
+Audit log retention is covered in [Audit log](/docs/guides/audit-log#retention).
+
+## Inviting people
+
+Create accounts on the **Users** page, or let people register when **Allow
+sign-ups** is on in **Settings → Access**. New accounts get the **Role for new
+accounts** (`author` by default), and may need email verification or admin
+approval first; see [Settings](/docs/self-hosting/settings). Approve pending
+accounts on the **Users** page.
+
+<Screenshot name="users" alt="The users page listing accounts with their role, status, and creation date." />
+
+| Action | Permission |
+|---|---|
+| See users | `users:view` |
+| Create, edit, approve, and delete users | `users:manage` |
+| Assign roles, and edit role definitions | `users:assign_roles` |
+
+Deleting an account keeps everything the person made. Their entries, versions,
+and uploads stay, without an author.
+
+For two-factor authentication and device sessions, see
+[Account security](/docs/guides/account-security).

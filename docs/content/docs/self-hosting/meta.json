@@ -1,0 +1,30 @@
+{
+  "title": "Self-hosting",
+  "description": "Install, configure, and operate",
+  "icon": "Server",
+  "root": true,
+  "pages": [
+    "---Install---",
+    "index",
+    "install-script",
+    "docker-compose",
+    "linux",
+    "kubernetes",
+    "first-owner",
+    "---Configure---",
+    "environment",
+    "settings",
+    "storage",
+    "email",
+    "---Operate---",
+    "scaling",
+    "health-checks",
+    "logs-and-audit",
+    "monitoring",
+    "backups",
+    "---Releases---",
+    "updates",
+    "release-controller",
+    "recovery"
+  ]
+}

@@ -1,0 +1,122 @@
+---
+title: AI writing
+description: Draft, rewrite, and fill in metadata with OpenAI, reviewed before anything is applied.
+icon: Sparkles
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+
+AI writing helps editors draft, revise, and prepare metadata for entries. It uses OpenAI through the built-in OpenAI plugin.
+
+<AIReviewDiagram />
+
+## Capabilities
+
+The editor can generate:
+
+- Rewrites that keep the original meaning.
+- Expanded or shortened versions of selected text.
+- Professional, casual, or urgent tone adjustments.
+- Grammar and spelling cleanup.
+- Title suggestions.
+- Excerpts and summaries.
+- SEO metadata, including `meta_title` and `meta_description` when those fields exist.
+- URL-friendly slug suggestions.
+- Taxonomy suggestions from existing attached taxonomy terms.
+- Outlines and first drafts from a brief.
+- Translations of an entry into another of the site's languages.
+
+<Callout type="info">
+Generated output is review-before-apply. AI suggestions update the editor only after the user applies them, and they are not saved until the user clicks **Save draft**.
+</Callout>
+
+## Configure OpenAI
+
+Only `super_admin` users can configure the OpenAI plugin.
+
+<Steps>
+<Step>
+### Open plugins [!toc]
+Go to **Plugins** and expand the **OpenAI** built-in plugin.
+</Step>
+<Step>
+### Add credentials [!toc]
+Enter the OpenAI model and API key. The default model is `gpt-5.5`.
+</Step>
+<Step>
+### Tune generation defaults [!toc]
+Set reasoning effort, text verbosity, max output tokens, and timeout seconds. The request timeout is clamped to 1-300 seconds and defaults to 180; long-form rich text rewrites need at least 60-120 seconds, so leave the default unless you have a reason to lower it.
+</Step>
+<Step>
+### Enable plugin [!toc]
+Enable the plugin after credentials are saved. The plugin must be healthy before editors can generate content.
+</Step>
+</Steps>
+
+API keys are encrypted before storage. The admin UI only shows whether a key is configured.
+
+## Editor workflow
+
+Users with `content:edit` permission can generate suggestions from the content editor.
+
+- Use field-level AI actions for text, textarea, and rich text fields.
+- Use the sparkle button next to the title for title suggestions.
+- Use **AI assist** (the sparkle button in the action bar) for metadata, SEO fields, slugs, taxonomy suggestions, outlines, and drafts.
+- Review the generated result in the dialog.
+- Click **Apply** to update the local editor state.
+- Click **Save draft** to persist the applied changes as a content version.
+
+Field-level rewrite, expand, shorten, tone, and grammar actions are scoped to the edited field only. Title suggestions use the current title plus body content, and excerpt generation uses the title plus body content without sending unrelated metadata fields.
+
+### Rich text suggestions
+
+Suggestions for rich text fields keep the field's structure: headings, paragraphs, lists, quotes, emphasis, code, and links all survive, so an article with H2 sections stays an article with H2 sections.
+
+Because rich text suggestions are often long, the results open in a full-width dialog instead of the inline panel used for short fields. Click a suggestion to apply it and close the dialog, or use **Regenerate** in the dialog footer to produce a new set without losing the operation selection.
+
+<Callout type="warn" title="Review before publishing">
+AI output can be incomplete or inaccurate. Editors should review generated text, slugs, SEO metadata, and taxonomy selections before saving or publishing.
+</Callout>
+
+## Translate with AI
+
+On a [translatable content type](/docs/guides/localization), the editor's
+language switcher offers **Translate from** a language **with AI** for each
+missing language. The new translation opens filled with the result, unsaved.
+Saving it creates the translation. On an existing translation, **Retranslate
+with AI** shows the result next to the current text, field by field, and applies
+only the fields you pick.
+
+- Text, textarea, and rich text fields are translated, including those inside
+  block lists. Text fields with a validation pattern, which usually hold codes,
+  are not.
+- Fields that are the same in every language are never sent. Numbers, dates,
+  selects, media, references, and booleans are copied unchanged.
+- The slug is generated again from the translated title when you save.
+- Long rich text is sent in chunks at block boundaries, as Markdown. A chunk
+  whose headings, lists, images, tables, or code blocks change in translation
+  is rejected instead of applied.
+
+A field that could not be translated keeps its source text, and the editor
+lists it with the reason, so you can translate it by hand or try again.
+
+Term, asset, and form translation rows have a **Translate** action that
+suggests the name, alt text, caption, or labels in that language. Text you type
+while it runs is kept instead of the suggestion. Nothing is
+saved until you save the row.
+
+The API is `POST /api/admin/{site}/ai/translate` for entries and
+`POST /api/admin/{site}/ai/translate-strings` for short labels. Entries need
+`content:edit`; labels need that or the permission to manage taxonomies or forms
+or to upload assets. See [AI generation](/docs/api/ai-generation#translate).
+
+## Auto-tagging
+
+Auto-tagging only suggests existing taxonomy term IDs from taxonomies attached to the current content type. It does not create new taxonomy terms.
+
+## Good to know
+
+- The OpenAI plugin is configured once for the whole instance, not per site.
+- Generated content is never saved automatically.
+- For configuring the plugin through the API, see [Plugins API](/docs/api/plugins#update-plugin-configuration).

@@ -1,0 +1,78 @@
+---
+title: Email
+description: Send password reset, verification, and approval emails through Amazon SES.
+icon: Mail
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The built-in Amazon SES plugin sends WalnutCMS's own emails:
+
+- Password reset emails
+- Email verification for user registration
+- Account approval notifications
+
+Without it, password reset and email verification are unavailable, and turning
+on **Require email verification** is refused.
+
+## Configure
+
+Open **Plugins**, expand the **Email** plugin, and fill in the fields below. Only super
+admins can do this. The plugin uses the Amazon SES v2 API with a static AWS
+access key, and is configured once for the whole instance.
+
+| Field | Required | Description |
+|---|---|---|
+| `region` | Yes | AWS Region containing the verified SES identity |
+| `from_email` | Yes | Verified sender address, or an address under a verified domain |
+| `from_name` | Yes | Display name used in the From header |
+| `reply_to_email` | No | Address that receives replies |
+| `access_key_id` | Yes | AWS access key ID; encrypted before storage |
+| `secret_access_key` | Yes | AWS secret access key; encrypted before storage |
+
+The API returns only `access_key_id_configured` and `secret_access_key_configured`; stored credential values are never returned. Submitting either credential as an empty string preserves the stored value.
+
+To configure it through the API instead:
+
+```http
+PUT /api/admin/plugins/email.aws_ses/config
+Content-Type: application/json
+
+{
+  "region": "us-east-1",
+  "from_email": "noreply@example.com",
+  "from_name": "WalnutCMS",
+  "reply_to_email": "support@example.com",
+  "access_key_id": "AKIA...",
+  "secret_access_key": "..."
+}
+```
+
+## Prepare Amazon SES
+
+1. Select the AWS Region that will send the messages.
+2. Verify the sending domain or email identity in that Region.
+3. Enable DKIM and publish the DNS records supplied by SES. Publish SPF and custom MAIL FROM records when required by the domain's email policy.
+4. Request production access in the same Region. Until AWS removes the account from the SES sandbox, sending is limited to verified recipients and the SES mailbox simulator.
+5. Create an IAM credential restricted to `ses:SendEmail` and, where practical, restrict its resource to the verified SES identity.
+6. Enable the SES account-level suppression list for both bounces and complaints.
+7. Configure SNS, EventBridge, or CloudWatch outside WalnutCMS when delivery-event alerting is required.
+
+WalnutCMS sends through the SES shared IP pool. Dedicated IPs are not recommended for this low-volume transactional workload. The CMS does not ingest or persist SES delivery, bounce, or complaint events.
+
+<Callout type="info">
+Enable the email plugin, then turn on **Require email verification** in **Settings → Access** to require it for new accounts.
+</Callout>
+
+<Callout type="warn">
+The plugin must be configured in the same AWS Region as the verified sending identity. Moving an SES account out of the sandbox is also Region-specific.
+</Callout>
+
+## Delivery and retries
+
+Emails are queued in the database together with the change they announce, so a
+temporary SES failure delays a message instead of losing it. Failed sends are
+retried with growing delays, from 30 seconds up to 30 minutes, for up to eight
+attempts or until the link in the message expires. Message bodies are encrypted
+while queued and erased once sent. The log of sent and failed messages is kept
+for 7 days by default (**Sent email log** in **Settings → Retention**).

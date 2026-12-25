@@ -1,0 +1,109 @@
+---
+import { ArrowRight, ArrowUpRight, Menu, X, Moon, Sun } from '@lucide/astro';
+import Brand from './Brand.astro';
+import { github, docs } from '../site';
+
+// Page sections first, then links to the documentation site.
+const links = [
+  { label: 'Features', href: '/#features' },
+  { label: 'API', href: '/#developers' },
+  { label: 'FAQ', href: '/#faq' },
+];
+const docLinks = [
+  { label: 'Self-hosting', href: docs('self-hosting') },
+  { label: 'Docs', href: docs('guides') },
+];
+---
+<header>
+  <div class="wrap">
+  <Brand />
+  <nav id="navigation" aria-label="Main">
+    {links.map(({ href, label }) => <a href={href}>{label}</a>)}
+    {docLinks.map(({ href, label }) => <a href={href}>{label} <ArrowUpRight size={14}/></a>)}
+  </nav>
+  <div class="right">
+    {github && <a class="git" href={github} aria-label="WalnutCMS on GitHub">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+        <path d="M12 .3a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.25c-3.34.73-4.04-1.42-4.04-1.42-.54-1.39-1.33-1.76-1.33-1.76-1.09-.74.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.1-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.53.12-3.18 0 0 1.01-.32 3.3 1.23a11.51 11.51 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18a4.6 4.6 0 0 1 1.24 3.23c0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.32c0 .32.22.7.83.58A12 12 0 0 0 12 .3Z"/>
+      </svg>
+    </a>}
+    <button id="theme-toggle" type="button">
+      <span title="Switch to dark mode"><Moon size={20} aria-hidden="true"/><span class="sr-only">Switch to dark mode</span></span>
+      <span title="Switch to light mode"><Sun size={21} aria-hidden="true"/><span class="sr-only">Switch to light mode</span></span>
+    </button>
+    <a class="button primary compact" href={docs('guides/quick-start')}>Get started <ArrowRight size={16}/></a>
+    <button class="toggle" aria-expanded="false" aria-controls="navigation" aria-label="Menu"><Menu/><X/></button>
+  </div>
+  </div>
+</header>
+
+<script>
+  const header = document.querySelector('header')!;
+  // Solid background once the page has scrolled past the top of the artwork.
+  const onScroll = () => header.classList.toggle('scrolled', window.scrollY > 12);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  const toggle = header.querySelector<HTMLButtonElement>('.toggle')!;
+  const nav = header.querySelector('nav')!;
+  function setOpen(open: boolean) {
+    toggle.setAttribute('aria-expanded', String(open));
+    nav.classList.toggle('visible', open);
+  }
+  toggle.onclick = event => {
+    const open = !nav.classList.contains('visible');
+    setOpen(open);
+    if (open && event.detail === 0) nav.querySelector('a')?.focus();
+  };
+  // Close after following a link, an outside click, or focus leaving the header.
+  document.addEventListener('click', event => {
+    const target = event.target as Element;
+    if (!toggle.contains(target) && (!nav.contains(target) || target.closest('a'))) setOpen(false);
+  });
+  header.addEventListener('focusout', event => {
+    if (!header.contains(event.relatedTarget as Node)) setOpen(false);
+  });
+  header.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('visible')) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+</script>
+<style>
+  .wrap, nav, .right, nav a, .git { display: flex; align-items: center; }
+  header { position: sticky; top: 0; z-index: 5; height: var(--header); margin-bottom: calc(-1 * var(--header)); border-bottom: 1px solid transparent; transition: background .2s, border-color .2s; }
+  header.scrolled { background: var(--page); border-color: var(--line); }
+  .wrap { position: relative; justify-content: space-between; height: 100%; }
+  nav { gap: clamp(20px, 2.5vw, 36px); font-size: 15.5px; font-weight: 550; }
+  nav a { gap: 4px; padding-block: 12px; transition: color .18s; }
+  .right { gap: 12px; }
+  #theme-toggle { border-radius: 10px; transition: background .18s, transform .16s; }
+  #theme-toggle > span { display: grid; width: 42px; height: 42px; place-items: center; }
+  :global(html[data-theme=dark]) #theme-toggle > span:first-child,
+  :global(html:not([data-theme=dark])) #theme-toggle > span:last-child { display: none; }
+  .git { justify-content: center; width: 36px; height: 40px; }
+  .toggle { display: none; }
+  @media (hover: hover) {
+    nav a:hover, .git:hover { color: var(--purple); }
+    #theme-toggle:hover { background: var(--hover); }
+  }
+  @media (max-width: 850px) {
+    nav { display: none; }
+    nav.visible {
+      display: grid; position: absolute; top: calc(100% + 6px); inset-inline: 0; padding: 8px 20px;
+      border-radius: 14px; border: 1px solid var(--line); background: var(--surface); gap: 0; box-shadow: var(--shadow);
+      max-height: 78dvh; overflow: auto; overscroll-behavior: contain; animation: enter .22s var(--out);
+    }
+    nav a { justify-content: space-between; padding-block: 14px; font-size: 17px; }
+    nav a + a { border-top: 1px solid var(--line); }
+    .right { gap: 8px; }
+    .toggle { display: grid; width: 42px; height: 42px; place-items: center; }
+    .toggle[aria-expanded=false] svg:last-child, .toggle[aria-expanded=true] svg:first-child { display: none; }
+  }
+  @media (max-width: 560px) {
+    .right { gap: 2px; }
+    .git { display: none; }
+  }
+  @media (max-width: 420px) { .compact { display: none; } }
+</style>

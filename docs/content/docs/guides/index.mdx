@@ -1,0 +1,108 @@
+---
+title: Introduction
+description: What WalnutCMS is, what it does, and where to find things in these docs.
+icon: Info
+---
+
+WalnutCMS is a self-hosted headless CMS for running many sites from one
+installation. You model content in the dashboard, move it through an editorial
+workflow, and deliver it to your websites and apps over REST or GraphQL.
+
+One Go binary serves the dashboard and API without a Node.js runtime. The
+background worker and plugin runner can run alongside the API or as separate
+services. PostgreSQL stores content and settings. Each site can keep media on
+local disk or in an object storage bucket.
+
+<SystemOverviewDiagram />
+
+<Screenshot name="dashboard" alt="The WalnutCMS dashboard with content totals, a chart of entries by status, recent activity, and recent edits." caption="The dashboard home page. Screenshots in these docs use a fictional demo site." />
+
+## Find your way around
+
+The docs are split into sections. Switch between them with the selector at the
+top of the sidebar.
+
+<Cards>
+  <Card title="Guides" href="/docs/guides/quick-start" icon="Rocket">
+    Run WalnutCMS, model content, write, publish, and manage sites and people.
+  </Card>
+  <Card title="Self-hosting" href="/docs/self-hosting" icon="Server">
+    Install, configure, scale, monitor, back up, and update an instance.
+  </Card>
+  <Card title="Plugins" href="/docs/plugins" icon="Puzzle">
+    Built-in plugins, sidecar plugins, the plugin runner, and building your own.
+  </Card>
+  <Card title="API" href="/docs/api" icon="Code">
+    Authentication, public content delivery, GraphQL, and the admin API.
+  </Card>
+  <Card title="API reference" href="/docs/reference" icon="Braces">
+    Every endpoint, generated from the OpenAPI contract.
+  </Card>
+  <Card title="Contributing" href="/docs/contributing/development-setup" icon="GitBranch">
+    Architecture, data model, schema workflow, and the design system.
+  </Card>
+</Cards>
+
+## Common tasks
+
+| What you want to do | Read in this order |
+| --- | --- |
+| Try it on your machine | [Quick start](/docs/guides/quick-start) |
+| Run it in production | [Install script](/docs/self-hosting/install-script) → [Claim the instance](/docs/self-hosting/first-owner) → [Backups](/docs/self-hosting/backups) |
+| Write and publish | [Content types](/docs/guides/content-types) → [Editor](/docs/guides/editor) → [Workflows](/docs/guides/workflows) |
+| Connect a website or app | [Public API access](/docs/guides/api-access) → [Public REST content](/docs/api/public-content) or [GraphQL](/docs/api/graphql) |
+| Manage a team | [Sites](/docs/guides/sites) → [Users and roles](/docs/guides/users-and-roles) |
+| Move from WordPress or Ghost | [WordPress](/docs/guides/wordpress) or [Ghost](/docs/guides/ghost) |
+
+## Core concepts
+
+- **Site**: A publication with its own content types, workflows, taxonomies, media, and API keys. One instance can run many.
+- **Content type**: The fields an entry can have, defined in the dashboard.
+- **Entry**: One piece of content, such as an article. Every save creates a version.
+- **Workflow**: The stages an entry moves through, and who can move it.
+- **Role**: A set of permissions. People hold a role on each site they work on.
+
+## Features
+
+### Create and publish
+
+- **Custom content types** with text, rich text, media, select, boolean, date, reference, and block list fields. See [Content types](/docs/guides/content-types).
+- **Editorial workflows** with role-based transitions. See [Workflows](/docs/guides/workflows).
+- **Versions.** Published content stays live while you edit a revision, and you can compare or restore any version. See [Versions](/docs/guides/versions).
+- **Scheduled publishing.** See [Scheduling](/docs/guides/scheduling).
+- **Taxonomies**, flat or hierarchical. See [Taxonomies](/docs/guides/taxonomies).
+- **Forms** with validated submissions and a response viewer. See [Forms](/docs/guides/forms).
+- **AI writing help** from OpenAI, always reviewed before it is applied. See [AI writing](/docs/guides/ai-writing).
+
+### Run many sites
+
+- **Independent sites**, each with its own content, media, and API keys. See [Sites](/docs/guides/sites).
+- **Asset storage** on Cloudflare R2, AWS S3 (and S3-compatible services), or the server's disk. See [Storage](/docs/self-hosting/storage).
+- **Public API access** that is open or requires a key, per site. See [Public API access](/docs/guides/api-access).
+- **Analytics** for publishing activity and API usage, without tracking visitors. See [Analytics](/docs/guides/analytics).
+
+### Control access
+
+- **Roles and permissions**: five built-in roles, custom roles, and per-site assignment. See [Users and roles](/docs/guides/users-and-roles).
+- **Device-bound sessions** and optional two-factor authentication. See [Account security](/docs/guides/account-security).
+- **Audit log** of administrative and content events. See [Audit log](/docs/guides/audit-log).
+
+### Integrate and operate
+
+- **Webhooks** with signed events, retries, and delivery history. See [Webhooks](/docs/guides/webhooks).
+- **AI apps** such as Claude or ChatGPT can read and draft content over MCP. See [AI apps](/docs/guides/ai-apps).
+- **Plugins**: Amazon SES email, OpenAI, and backups built in, plus sandboxed sidecar plugins such as the WordPress and Ghost importers. See [Plugins](/docs/plugins).
+- **Backups and releases**: [scheduled backups](/docs/self-hosting/backups), safe restores, and [rollback](/docs/self-hosting/updates) that keeps your data.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Language | Go 1.26.12+ |
+| Router | Chi v5 |
+| ORM | GORM |
+| Database | PostgreSQL 14+ |
+| Dashboard | React 19 and Vite |
+| Styling | Tailwind CSS v4 and shadcn/ui |
+| Rich text | TipTap |
+| Data fetching | TanStack Query v5 |

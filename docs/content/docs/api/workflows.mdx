@@ -1,0 +1,201 @@
+---
+title: Workflows
+description: Configure editorial workflows with stages and transitions.
+icon: GitBranch
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Workflows define the editorial lifecycle of content entries. Each workflow consists of stages and transitions that control how content moves from draft to publication.
+
+Base path:
+
+```
+/api/admin/{site}/workflows
+```
+
+## Endpoints
+
+### List workflows
+
+```
+GET /api/admin/{site}/workflows
+```
+
+Returns all workflows for the site, including their stages and transitions.
+
+### Upsert workflows
+
+```
+PUT /api/admin/{site}/workflows
+```
+
+Creates or updates the supplied workflows by key. For each supplied workflow,
+include its complete stages and transitions: those child lists are replaced.
+Workflows omitted from the array remain unchanged, and there is no delete
+endpoint. `is_system` is ignored on input; only bootstrap creates system
+workflows. Stage keys, stage positions, and transition keys must each be unique
+within a workflow. The response contains every workflow for the site.
+
+A save that drops a stage still holding entries of a content type using the
+workflow, including archived entries, returns `409` and names each stage with its
+entry count, for example `legal_review (3)`. Move those entries to another stage,
+then save again.
+
+**Request Body:**
+
+```json
+[
+  {
+    "key": "editorial",
+    "name": "Editorial workflow",
+    "description": "Standard editorial workflow with review",
+    "is_system": false,
+    "stages": [
+      {
+        "key": "draft",
+        "name": "Draft",
+        "position": 0,
+        "color": "#6b7280",
+        "is_initial": true,
+        "is_final": false
+      },
+      {
+        "key": "in_review",
+        "name": "In review",
+        "position": 1,
+        "color": "#d97706",
+        "is_initial": false,
+        "is_final": false
+      },
+      {
+        "key": "published",
+        "name": "Published",
+        "position": 2,
+        "color": "#15803d",
+        "is_initial": false,
+        "is_final": true
+      }
+    ],
+    "transitions": [
+      {
+        "key": "submit_for_review",
+        "name": "Submit for review",
+        "from_stage_key": "draft",
+        "to_stage_key": "in_review",
+        "allowed_roles": [
+          "author",
+          "editor",
+          "admin",
+          "super_admin"
+        ],
+        "requires_schedule": false
+      },
+      {
+        "key": "publish_from_review",
+        "name": "Publish",
+        "from_stage_key": "in_review",
+        "to_stage_key": "published",
+        "allowed_roles": [
+          "editor",
+          "admin",
+          "super_admin"
+        ],
+        "requires_schedule": false
+      },
+      {
+        "key": "start_revision",
+        "name": "Start revision",
+        "from_stage_key": "published",
+        "to_stage_key": "draft",
+        "allowed_roles": [
+          "author",
+          "editor",
+          "admin",
+          "super_admin"
+        ],
+        "requires_schedule": false
+      }
+    ]
+  }
+]
+```
+
+## Default editorial workflow
+
+Every site starts with the `editorial_default` workflow, which the system
+`article` content type uses. Administrators can edit it like any other workflow.
+Startup only creates it, and the system `categories` and `tags` taxonomies, when
+they are missing. It never rewrites an existing definition, so your stages,
+transitions, and taxonomy names survive restarts and upgrades.
+
+As created, the default workflow includes four stages and eight transitions.
+
+### Stages
+
+| Stage       | Position | Initial | Final | Color    |
+|-------------|----------|---------|-------|----------|
+| `draft`     | 0        | Yes     | No    | `#6b7280` |
+| `in_review` | 1        | No      | No    | `#d97706` |
+| `scheduled` | 2        | No      | No    | `#0891b2` |
+| `published` | 3        | No      | Yes   | `#15803d` |
+
+### Transitions
+
+| Key                        | From         | To           | Allowed Roles                         | Requires Schedule |
+|----------------------------|--------------|--------------|---------------------------------------|-------------------|
+| `submit_for_review`        | draft        | in_review    | author, editor, admin, super_admin    | No                |
+| `request_changes`          | in_review    | draft        | editor, admin, super_admin            | No                |
+| `schedule_from_draft`      | draft        | scheduled    | editor, admin, super_admin            | Yes               |
+| `schedule_from_review`     | in_review    | scheduled    | editor, admin, super_admin            | Yes               |
+| `publish_from_draft`       | draft        | published    | editor, admin, super_admin            | No                |
+| `publish_from_review`      | in_review    | published    | editor, admin, super_admin            | No                |
+| `unschedule`               | scheduled    | draft        | editor, admin, super_admin            | No                |
+| `start_revision`           | published    | draft        | author, editor, admin, super_admin    | No                |
+
+<Callout type="info" title="Publishing uses the saved draft">
+Publish and schedule transitions promote the saved draft identified by the
+request's `base_version_id`. Save a new entry first, and save any edits before
+running a transition. If another editor saves a newer draft first, the
+transition returns a version conflict rather than promoting unreviewed content.
+</Callout>
+
+<Callout type="warn" title="Reserved lifecycle keys">
+Workflow validation requires exactly one initial stage and exactly one final stage whose key is `published`. The initial stage cannot be `published` or `scheduled`, since new entries start there with only a draft version. When scheduling is used, a `scheduled` stage and unschedule path are required. Every transition into `scheduled` must set `requires_schedule: true`, and a transition with `requires_schedule: true` must target `scheduled`, so a scheduled entry always has a publish time. `start_revision` from `published` back to the initial stage is required so published content can be edited without mutating the live version in place.
+</Callout>
+
+## Stage properties
+
+| Property      | Type    | Description                                    |
+|---------------|---------|------------------------------------------------|
+| `key`         | string  | Unique identifier within the workflow          |
+| `name`        | string  | Display label shown in the admin UI            |
+| `position`    | int     | Sort order                                     |
+| `color`       | string  | Hex color code for the stage badge             |
+| `is_initial`  | boolean | New entries start at this stage                |
+| `is_final`    | boolean | Terminal stage (entry is published/done)       |
+
+## Transition properties
+
+| Property            | Type     | Description                                          |
+|---------------------|----------|------------------------------------------------------|
+| `key`               | string   | Unique identifier within the workflow                |
+| `name`              | string   | Display label shown in the admin UI                  |
+| `from_stage_key`    | string   | Stage this transition originates from                |
+| `to_stage_key`      | string   | Stage this transition moves the entry to             |
+| `allowed_roles`     | string[] | Roles permitted to execute this transition           |
+| `requires_schedule` | boolean  | Whether `scheduled_at` must be provided. Must be `true` exactly when `to_stage_key` is `scheduled` |
+
+<Callout type="info">
+Every transition request except `start_revision` requires the reviewed draft's
+`base_version_id`. When `requires_schedule` is `true`, the transition API also
+expects a `scheduled_at` field. The scheduler service auto-publishes scheduled
+content every minute.
+</Callout>
+
+## Permissions
+
+| Permission           | Description                  |
+|----------------------|------------------------------|
+| `workflows:view`     | List and view workflows      |
+| `workflows:manage`   | Create and update workflows  |

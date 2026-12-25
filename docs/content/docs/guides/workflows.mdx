@@ -1,0 +1,99 @@
+---
+title: Workflows
+description: The stages an entry moves through, and who can move it.
+icon: GitMerge
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A workflow defines the stages an entry moves through on its way to publication, and who is allowed to move it. Every content type uses one workflow.
+
+## Default workflow
+
+Each new site gets the `editorial_default` workflow, which covers drafting, review, scheduling, and publishing.
+
+<WorkflowDiagram />
+
+| Stage | Key | Position | Flags |
+|---|---|---|---|
+| Draft | `draft` | 0 | `is_initial` |
+| In review | `in_review` | 1 | — |
+| Scheduled | `scheduled` | 2 | — |
+| Published | `published` | 3 | `is_final` |
+
+## Stages
+
+Each stage in a workflow has the following properties:
+
+| Property | Type | Description |
+|---|---|---|
+| `key` | string | Machine-readable identifier |
+| `name` | string | Label shown in the UI |
+| `position` | number | Order in the workflow |
+| `color` | string | Hex color for visual identification |
+| `is_initial` | boolean | Whether this is the starting stage |
+| `is_final` | boolean | Whether this is the published/done stage |
+
+## Transitions
+
+Transitions define allowed moves between stages. Each transition specifies:
+
+| Property | Description |
+|---|---|
+| `from_stage_key` | Source stage key |
+| `to_stage_key` | Destination stage key |
+| `allowed_roles` | Array of roles that can execute this transition |
+| `requires_schedule` | Whether a `scheduled_at` timestamp is required |
+
+### Role-based transitions
+
+Only users with appropriate roles can execute specific transitions. Common patterns:
+
+- **Draft → In review**: Authors submit work for review.
+- **In review → Draft**: Editors send content back for revisions.
+- **In review → Published**: Editors or admins approve and publish.
+- **Published → Draft (`start_revision`)**: Creates a new draft from the live published version; the published version stays public until the revision is published.
+- **Scheduled → Draft (`unschedule`)**: Explicitly clears the schedule before editing (requires `content:publish`).
+
+<Callout type="warn">
+If a user's role is not listed in `allowed_roles`, they cannot execute the transition even if they have other permissions on the site.
+</Callout>
+
+<Callout type="warn" title="Ordinary saves do not change stage">
+Saving an entry never moves workflow stage, never unschedules, and never unpublishes. Published entries must use `start_revision`. Scheduled entries must be unscheduled before edits are accepted.
+</Callout>
+
+## Scheduled publishing
+
+Transitions with `requires_schedule` publish at a set time. See
+[Scheduling](/docs/guides/scheduling).
+
+## Custom workflows
+
+<Screenshot name="workflows" alt="The workflow editor listing stages with their keys and properties, and transitions with their allowed roles." />
+
+The **Workflows** page edits the stages and transitions of existing workflows.
+Create additional workflow definitions through the
+[Workflows API](/docs/api/workflows) by saving them with a new key. You can have
+multiple workflows per site and assign different workflows to different content
+types. Saving a workflow replaces its stages and transitions.
+
+Every saved workflow must satisfy these rules:
+
+- Exactly one stage is marked `is_initial`, and exactly one stage is marked `is_final`.
+- The final stage key is `published`, and every transition into a final stage targets `published`.
+- The initial stage is a draft stage: it cannot be `published` or `scheduled`, because new entries and revisions start there with only a draft version.
+- A `start_revision` transition goes from `published` to the initial stage.
+- Transitions with `requires_schedule` target the `scheduled` stage.
+- A workflow that schedules content defines a `scheduled` stage and a transition from `scheduled` back to the initial stage.
+- Stage and transition keys use lowercase letters, numbers, and underscores, and `allowed_roles` contains existing role keys.
+
+<Callout type="info">
+Use custom workflows for complex editorial processes — for example, a legal review stage before publication, or a translation pipeline with language-specific reviewers.
+</Callout>
+
+## Versions
+
+Every save, transition, and restore creates a version, and a published entry
+stays live while you revise it. See [Versions](/docs/guides/versions).

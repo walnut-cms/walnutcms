@@ -1,0 +1,27 @@
+{
+  "title": "Contributing",
+  "description": "Architecture and internals",
+  "icon": "GitBranch",
+  "root": true,
+  "pages": [
+    "---Start here---",
+    "development-setup",
+    "architecture",
+    "project-structure",
+    "---Database---",
+    "database",
+    "schema-workflow",
+    "migration-authoring",
+    "---Data model---",
+    "data-sites-users",
+    "data-content",
+    "data-assets-forms",
+    "data-platform",
+    "---Releases and quality---",
+    "api-contract",
+    "publishing-releases",
+    "---Dashboard---",
+    "design-system",
+    "dashboard-i18n"
+  ]
+}

@@ -1,0 +1,133 @@
+---
+title: Import from Ghost
+description: Move posts, tags, authors, and media from a Ghost export or backup.
+icon: Download
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The Ghost importer is a [sidecar plugin](/docs/plugins) that imports a Ghost
+content JSON export or a full Ghost backup ZIP. Imports are safe to repeat:
+running one again updates or skips what is already there instead of creating
+duplicates.
+
+A backup can supply bundled `content/images` files. With JSON-only exports, or
+when a referenced image is absent from the backup, the migrator can download
+media from the old publication through the plugin egress proxy.
+
+<Callout type="warn">
+Member-only, paid, tier-restricted, and email-only posts are imported as drafts
+with warnings. The CMS cannot preserve Ghost access policies, so these entries
+are never published automatically.
+</Callout>
+
+## Migrated content
+
+- Regular published, draft, and scheduled posts.
+- Public tags and post assignments.
+- The primary Ghost author, mapped to an existing CMS user by email.
+- Title, slug, custom excerpt, meta description, publication date, rich content,
+  featured image, and inline images.
+- Modern Lexical plus legacy HTML and Mobiledoc content on a best-effort basis.
+
+Pages, members, subscriptions, tiers, newsletters, comments, routes, redirects,
+themes, internal `#tags`, and secondary authors are not migrated. Featured-post
+flags, custom templates, canonical URLs, and separate SEO titles are omitted
+because the target article schema has no equivalent fields.
+
+## Prepare an export
+
+Use Ghost Admin's content export action to download a `.json` file. For an
+offline migration with media, run `ghost backup` and keep its `.zip` intact.
+The migrator accepts direct Ghost JSON and the optional `db` wrapper. ZIP files
+are inspected without extracting them.
+
+## Run the migration
+
+<Steps>
+
+<Step>
+### Build and install [!toc]
+
+Run `make ghost-migrator-package`. In **Plugins → Sidecar**, install
+`build/ghost-migrator.cms-plugin.zip` and select the target site.
+</Step>
+
+<Step>
+### Approve and enable it [!toc]
+
+Click **Review permissions** on **Ghost Migrator** and approve what it asks
+for: `content:import`, `media:import`, and `network:public` for media downloads.
+Then enable it. Each import starts the migrator with its own short-lived,
+site-scoped token; admins do not copy or manage plugin credentials.
+</Step>
+
+<Step>
+### Queue the import [!toc]
+
+Choose **New import**, select the Ghost `.json` or `.zip`, configure author and
+media options, and start. The Plugins screen shows progress and final totals.
+</Step>
+
+<Step>
+### Review [!toc]
+
+Review restricted drafts, conversion warnings, missing media, and author
+fallbacks before publishing. The run log under **Run history** ends with every
+entry that needs review, with each warning, and every media file that could
+not be imported, with the reason. Queue the same source again to retry safely.
+</Step>
+
+</Steps>
+
+## Options
+
+| Option | Description |
+|---|---|
+| Ghost export or backup | Native content `.json` or full backup `.zip`. |
+| Media base URL | Resolves the publication's own media (relative and `__GHOST_URL__` URLs) that a backup does not contain. Images on other hosts are downloaded from their own URLs. |
+| Default author email | Existing CMS user used when no mapping matches, or when the mapped user is not an active user with access to the site. |
+| Author map | Comma-separated `ghost@email=cms@email` mappings. |
+
+The admin who started the import is the final author fallback. Users are never
+created. Running the import again with a corrected author map reassigns the
+entries it created. For multiple-author posts, only the first author by Ghost
+sort order is kept.
+
+## Content and status mapping
+
+Lexical is preferred, followed by HTML, Mobiledoc, and plain text. Text,
+headings, lists, quotes, code, links, images and galleries (with alt text and
+captions), bookmarks, buttons, callouts, toggles, header and product cards, and
+HTML and Markdown cards receive a safe editor-compatible representation. The
+editor has no embed, audio, video, or file block, so those cards become links
+with a warning. The paywall marker is dropped; signup and email-only cards are
+removed with a warning. Other unsupported cards preserve readable text or URLs
+when possible and create a warning. Links to the publication itself
+(`__GHOST_URL__/...`) become root-relative links. Scripts and unsafe URLs are
+not retained.
+
+| Ghost status | CMS result |
+|---|---|
+| Public `published` | Published with its original date |
+| Public `draft` | Draft |
+| Public `scheduled` with a date | Scheduled |
+| Scheduled without a valid date | Draft with warning |
+| Restricted or email-only | Draft with warning |
+| Unknown | Draft with warning |
+| Page | Skipped |
+
+## Media, retry, and removal
+
+The migrator recognizes absolute URLs, `/content/images/...`, and
+`__GHOST_URL__/content/images/...`. It checks a backup first and then the media
+base URL. Normal asset MIME and size rules remain authoritative. Failed media
+keeps its safe original URL and produces a warning.
+
+Imports are namespaced under `ghost`, separately from WordPress. The CLI offers
+`job`, `run`, `retry-failed`, `status`, and `verify`. The plugin runner starts
+`job` for each queued import. Running `run` by hand needs a run token in
+`CMS_TOKEN`, so use `--dry-run` to test a file locally. Uninstalling the sidecar
+stops its runs, revokes their tokens, and removes the package while preserving
+imported content and the server-side ledger.

@@ -1,0 +1,54 @@
+---
+title: API contract
+description: How openapi.yaml is kept in sync with the router and handlers.
+icon: FileCheck
+---
+
+The repository-root `openapi.yaml` is the only API contract. The docs site
+generates the [API reference](/docs/reference) from it at build time, and serves
+it at `/openapi.yaml`. Update request and response schemas whenever handlers or
+JSON DTOs change.
+
+GraphQL is described only as its HTTP endpoint. Its operations live in
+`internal/graphqlapi/schema.graphqls`.
+
+## Contract tests
+
+Route parity is enforced in Go tests (`internal/router/openapi_parity_test.go`):
+the real Chi router is walked and compared to `openapi.yaml`. Intentionally
+excluded surfaces are allowlisted explicitly (`/livez`, `/readyz`, and non-POST
+GraphQL methods registered by `chi.Handle`).
+
+Run the contract checks from the repository root:
+
+```bash
+go test ./internal/router -run TestOpenAPI -count=1
+```
+
+The contract checks also reject missing response schemas, placeholder summaries,
+and mechanical operation IDs. They compare request-body requirements and query
+parameter names with the Go handlers. Representative request tests cover uploads,
+folder edits, metadata updates, bulk deletion, and webhook replay.
+
+Backend integration request helpers validate real responses against the operation
+selected by the request, including its status, content type, envelope, and payload.
+Run those checks with `go test ./internal/integration -count=1`; they require Docker
+or an isolated test database configured through `TEST_DATABASE_URL`. The integration
+suite resets its test data, so never point it at a development or production database.
+
+Update request and response schemas whenever handlers or JSON DTOs change. Schema
+checks supplement the integration suite; they do not prove runtime authorization
+or business rules for cases the tests do not exercise.
+
+Contract tests in `internal/router` compare the specification with the Go router
+and handlers. They check route coverage, unique semantic operation IDs, readable
+summaries and descriptions, an explicit success status, response schemas for every
+non-empty response, request-body and query-parameter parity with the handlers, and
+that documented DTO schemas list every Go DTO field. Free-form JSON is allowed only
+at dynamic CMS boundaries, such as content documents and plugin options, and must
+carry a description. The tests do not prove runtime authorization or business
+rules; use the related API concept pages for that behavior and for examples.
+
+GraphQL is represented by its HTTP endpoint. Its queries and mutations are
+documented in the [GraphQL guide](/docs/api/graphql) and defined in
+`internal/graphqlapi/schema.graphqls`.

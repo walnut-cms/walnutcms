@@ -1,0 +1,4 @@
+*.sh text eol=lf
+Dockerfile text eol=lf
+migrations/*.sql text eol=lf
+migrations/atlas.sum text eol=lf

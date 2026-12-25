@@ -1,0 +1,56 @@
+---
+import { ArrowRight, Database, HardDrive, Server } from '@lucide/astro';
+import CodePanel from './CodePanel.astro';
+import Field from './Field.astro';
+import { docs } from '../site';
+
+const command = 'curl -fsSL https://get.walnutcms.com/install.sh | sudo bash';
+const requirements = [
+  { Icon: Server, name: 'Server', value: 'Linux on amd64 or arm64' },
+  { Icon: Database, name: 'Database', value: 'PostgreSQL 14 or newer' },
+  { Icon: HardDrive, name: 'Storage', value: 'Cloudflare R2, S3, or local files' },
+];
+---
+<section class="night-theme" id="start" data-field-scene aria-labelledby="start-title">
+  <Field end={56} />
+  <div class="wrap">
+    <div class="intro" data-field-quiet>
+      <h2 id="start-title">Host it on your own&nbsp;server</h2>
+      <p>One Go binary serves the dashboard and API. The installer can set up PostgreSQL and HTTPS on Debian or Ubuntu.</p>
+    </div>
+    <div class="command" data-field-front>
+      <CodePanel>
+        <span slot="bar" class="label">Install script</span>
+        <pre data-copy tabindex="0"><code>{command}</code></pre>
+      </CodePanel>
+    </div>
+    <div class="actions">
+      <a class="button primary" href={docs('self-hosting/install-script')}>Install WalnutCMS <ArrowRight size={17}/></a>
+      <a class="button secondary" href={docs('guides/quick-start')}>Try it locally</a>
+    </div>
+    <dl>
+      {requirements.map(({ Icon, name, value }) => (
+        <div><dt><Icon size={17} aria-hidden="true"/>{name}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  </div>
+</section>
+<style>
+  section { position: relative; isolation: isolate; overflow: clip; padding-block: clamp(96px, 12vw, 190px) clamp(56px, 6vw, 88px); }
+  .intro { width: fit-content; max-width: 780px; }
+  h2 { font-size: clamp(42px, 6.2vw, 88px); letter-spacing: -.05em; line-height: .98; }
+  .intro p { margin-top: 22px; max-width: 34em; font-size: clamp(17px, 1.3vw, 18.5px); }
+  .command { margin-top: clamp(56px, 7vw, 104px); }
+  .command :global(.code-panel) { border-color: var(--frame-line); }
+  .command :global(pre) { padding-block: 30px; font-size: clamp(15px, 1.7vw, 22px); line-height: 1.7; }
+  .label { padding-left: 12px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: clamp(56px, 6vw, 88px); }
+  dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 44px; padding-top: 24px; border-top: 1px solid var(--line); }
+  dt { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 15px; color: var(--text); }
+  dt svg { color: var(--purple); }
+  dd { font-weight: 550; }
+  @media (max-width: 700px) {
+    dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .actions .button { flex: 1 1 auto; }
+  }
+</style>

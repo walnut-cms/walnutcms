@@ -1,0 +1,69 @@
+---
+title: Analytics
+description: Lightweight per-site activity and public API usage summaries.
+icon: ChartBar
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The **Analytics** page summarizes one site over the last 7, 30, or 90 days:
+
+| Section | Source |
+|---|---|
+| API requests, errors, cache hit rate, average response time | Hourly public API usage rollup |
+| Top content types, API keys, REST vs GraphQL | Hourly public API usage rollup |
+| Publishing | Entries whose latest publication falls in the window |
+| Form submissions | Non-spam responses; spam is counted separately |
+| Asset uploads and storage | Live assets and ready image variants |
+| Webhook success | Deliveries in the last 24 hours (same as the Webhooks page) |
+
+The date range applies to the publishing, upload, submission, and API charts.
+The **Webhook success** card at the top always covers the last 24 hours.
+**Webhook health** shows active endpoints, deliveries in the last 24 hours,
+and pending deliveries.
+
+Days use the browser's timezone. The CMS is headless, so it does not track
+website visitors or page views.
+
+<Screenshot name="analytics" alt="The Analytics page with totals, a daily chart of public API requests, top content types, API keys, protocols, and charts for publishing, form submissions, and uploads." caption="The figures shown come from generated demo data." />
+
+## Access
+
+Viewing analytics requires the `analytics:view` permission in the effective site
+role. Super Admin and Admin receive it by default. Grant it to other roles from
+**Roles & permissions**. Analytics shows only counts, never content, form
+payloads, or webhook evidence.
+
+## How API usage is counted
+
+<AnalyticsPipelineDiagram />
+
+Public REST content reads and GraphQL requests are counted per hour. New
+requests appear within about a minute.
+
+- Requests for unknown or inactive sites are not counted.
+- The content type is recorded only for successful REST reads. Failed requests
+  are grouped without a type.
+- The API key is recorded when a request uses one. Deleted keys appear as
+  **Deleted key**.
+- Form submissions are not counted as API traffic; they have their own chart.
+
+<Callout type="info" title="Origin traffic only">
+Responses served by a CDN or caching proxy never reach the CMS and are not
+counted. Treat the figures as load on your instance, not total traffic.
+</Callout>
+
+If a process stops without shutting down cleanly, up to its last minute of
+counts is lost. In time zones with offsets that are not whole hours, day totals
+can be off by up to that offset.
+
+## Retention
+
+Hourly usage is kept for 90 days by default. Change it with **API usage
+history** in **Settings → Retention** (`api_usage_retention_days`, at least 90
+days so every range has data).
+
+The figures on the page refresh at most once a minute.
+
+For the endpoint, see `GET /api/admin/{site}/analytics` in the
+[API reference](/docs/reference).

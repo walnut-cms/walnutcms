@@ -1,0 +1,91 @@
+---
+import { ArrowRight } from '@lucide/astro';
+import { docs } from '../site';
+import Film from './Film.astro';
+
+// The chapters of the recording. Each one starts where its name is marked in
+// docs/scripts/screenshots/film.mjs.
+const chapters = [
+  { key: 'write', name: 'Write', text: 'Each save creates a version.' },
+  { key: 'publish', name: 'Publish', text: 'Go live now or schedule for later.' },
+  { key: 'revise', name: 'Revise', text: 'Make changes in a separate draft.' },
+  { key: 'compare', name: 'Compare', text: 'Review edits and restore a version.' },
+];
+---
+<section class="section" id="publishing" aria-labelledby="publishing-title">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="publishing-title">Keep the original live as you&nbsp;edit</h2>
+      <div>
+        <p>Use the built-in workflow or add your own stages. Choose who can review, schedule, and publish changes.</p>
+        <div class="links">
+          <a class="link" href={docs('guides/workflows')}>Workflows <ArrowRight size={16}/></a>
+          <a class="link" href={docs('guides/versions')}>Versions <ArrowRight size={16}/></a>
+        </div>
+      </div>
+    </div>
+    <div class="player">
+      <ol>
+        {chapters.map(({ key, name, text }, i) => (
+          <li>
+            <button type="button" data-chapter={key} aria-current={i === 0 ? 'step' : undefined}>
+              <strong>{name}</strong>
+              <span>{text}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div class="window">
+        <Film name="publish"
+          alt="Recording of the editor. A sentence is added to an article, saved and published. A revision is started while the article stays live, and a comparison highlights the new sentence."
+          shots={[
+            { chapter: 'write', wide: [0, 0, 1280], narrow: [130, 240, 560] },
+            { chapter: 'write', after: .5, wide: [84, 262, 860], narrow: [130, 240, 560] },
+            { chapter: 'publish', after: -2.5, wide: [420, 0, 860], narrow: [720, 0, 560] },
+            { chapter: 'compare', after: .3, wide: [420, 262, 860], narrow: [720, 240, 560] },
+            { chapter: 'compare', after: 7.4, wide: [200, 50, 880], narrow: [250, 10, 780] },
+          ]} />
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  import type { ChapterEvent, DashboardFilm } from '../film';
+  const player = document.querySelector<HTMLElement>('.player')!;
+  const film = player.querySelector<DashboardFilm>('dashboard-film')!;
+  const buttons = [...player.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
+  film.addEventListener('film:progress', event => {
+    const { chapter, progress } = (event as ChapterEvent).detail;
+    for (const button of buttons) {
+      const current = button.dataset.chapter === chapter;
+      if (current) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      button.style.setProperty('--progress', String(current ? progress : 0));
+    }
+  });
+  buttons.forEach(button => button.addEventListener('click', () => film.seek(button.dataset.chapter!)));
+</script>
+<style>
+  .player { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 9fr); gap: clamp(28px, 4vw, 60px); margin-top: clamp(40px, 5vw, 72px); }
+  ol { display: grid; grid-template-rows: repeat(4, 1fr); }
+  li button { position: relative; display: flex; flex-direction: column; justify-content: center; width: 100%; height: 100%; padding: 14px 0 14px 22px; border-left: 2px solid var(--line); color: var(--text); transition: color .2s; }
+  li button:active { transform: none; }
+  li button::before { content: ''; position: absolute; inset: 0 auto 0 -2px; width: 2px; background: var(--purple); transform: scaleY(var(--progress, 0)); transform-origin: top; }
+  strong { font-size: clamp(20px, 1.7vw, 24px); font-weight: 580; letter-spacing: -.028em; }
+  li span { margin-top: 3px; font-size: 15.5px; line-height: 1.45; }
+  [aria-current] strong, li button:hover strong { color: var(--ink); }
+  .window { border-radius: 16px; background: var(--screen); outline: 1px solid var(--frame-line); }
+  @media (max-width: 950px) {
+    .player { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .window { order: -1; }
+    ol { grid-template: auto auto / repeat(2, minmax(0, 1fr)); gap: 20px; }
+    li button { justify-content: flex-start; padding: 2px 0 2px 16px; }
+  }
+  @media (max-width: 700px) {
+    .window { border-radius: 12px; }
+    .window :global(dashboard-film) { aspect-ratio: 1; }
+    ol { gap: 18px 12px; }
+    li button { padding-left: 13px; }
+    li span { font-size: 14.5px; }
+  }
+</style>

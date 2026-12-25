@@ -1,0 +1,57 @@
+---
+title: Rate limits
+description: Request limits on public, authentication, and machine endpoints.
+icon: Gauge
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS limits how often a client can call sensitive or expensive endpoints.
+Limits are counted per client IP address unless noted, in fixed windows.
+
+| Endpoint | Limit |
+|---|---|
+| Public GraphQL queries without a site API key | 120 per minute (`GRAPHQL_RATE_LIMIT_PER_MINUTE`) |
+| Public GraphQL queries with a valid site API key | Not limited |
+| GraphQL `submitForm` | 20 per minute |
+| REST form submission `POST /api/v1/{site}/form/{formId}` | 20 per minute |
+| Sign in, register, two-factor sign-in, forgot and reset password, verify email, resend verification | 10 per minute each |
+| Preview session `GET /api/v1/{site}/preview` | 60 per minute |
+| Create a preview link | 30 per minute, per user |
+| Translate an entry, translate dashboard strings with AI | 30 per minute each, per user |
+| `GET /api/setup/status` | 30 per minute |
+| `POST /api/setup/token/verify` | 10 per 15 minutes |
+| `POST /api/setup/claim` | 5 per 15 minutes |
+| Check for updates, plan a rollback | 10 per minute |
+| OAuth authorize (AI apps) | 20 per minute |
+| OAuth token and revoke (AI apps) | 60 per minute |
+| MCP tool calls | 120 per minute and 200 changes per hour, per connection |
+| MCP requests with invalid tokens | 120 failures per minute |
+| Plugin API | 600 requests per minute, per plugin run |
+
+Public REST content reads are not rate limited; use [caching](/docs/api/caching)
+and a CDN to absorb heavy traffic. GraphQL responses served from the server cache
+do not count toward the GraphQL limit, so a server-side renderer or static build
+behind one IP should send its site API key.
+
+## When you hit a limit
+
+The API answers `429 Too Many Requests`. Responses can include:
+
+| Header | Meaning |
+|---|---|
+| `RateLimit-Limit` | Requests allowed in the window |
+| `RateLimit-Remaining` | Requests left in the window |
+| `RateLimit-Reset` | When the window resets, as a Unix timestamp |
+| `Retry-After` | Seconds to wait before retrying |
+
+Wait for `Retry-After` before sending the request again.
+
+<Callout type="warn" title="Behind a reverse proxy or with several replicas">
+- Client IP addresses come from proxy headers only when
+  [`TRUSTED_PROXY_HOPS` or `TRUSTED_PROXY_CIDRS`](/docs/self-hosting/environment#secrets-and-proxies)
+  is set. Otherwise every request counts against the proxy's address.
+- Each API process counts on its own, so the effective limit grows with the
+  number of API replicas. Put a rate limiter at the edge in front of scaled
+  deployments. See [Scaling](/docs/self-hosting/scaling).
+</Callout>

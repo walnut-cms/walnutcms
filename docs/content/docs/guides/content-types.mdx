@@ -1,0 +1,190 @@
+---
+title: Content types
+description: Define the fields of each kind of content.
+icon: Boxes
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+## Content types
+
+A content type defines the fields an entry can have, so you can model articles, products, events, team members, or anything else. Each site has its own content types.
+
+<Screenshot name="content-types" alt="The content types page listing Article and Event, with their keys, field counts, and taxonomy counts." />
+
+## Creating a content type
+
+Create content types on the **Content types** page in the dashboard or through the API. The **key** may contain only lowercase letters, numbers, and underscores (e.g., `article`, `blog_post`, `product_page`). Each site can use a key once: creating a type with a key the site already has is refused instead of replacing that type.
+
+**New content type** opens the content type editor at `/content-types/new`; an existing type opens at `/content-types/{key}`. The editor has two parts:
+
+- **Fields**, in the main column. Each field is a row showing its label, key, and type; select it to edit it in place. The row's menu moves, duplicates, or removes the field. A new field's key is filled in from its label until you type a key of your own. Validation rules and defaults sit under **Validation and default** in the open row.
+- **Settings**, beside the fields: the name and key, which text field entries take their **title** and **slug** from, whether the type holds [one entry only](#one-entry-only), the workflow, whether published entries are readable in the public API, which taxonomies classify entries, and whether readers see [who wrote them](#bylines).
+
+The key cannot change after the type is created. Problems are shown beside the inputs that cause them when you save, and the editor warns before leaving with unsaved changes. Built-in types, such as `article`, open read-only.
+
+<Callout type="warn">
+Entries store each value under its field key. Renaming the key of a field that entries already use makes those entries fail validation on their next save.
+</Callout>
+
+## Schema fields
+
+Each field in the schema has the following properties:
+
+| Property | Type | Description |
+|---|---|---|
+| `key` | string | Machine-readable identifier for the field |
+| `label` | string | Human-readable label shown in the editor |
+| `type` | string | Field type (see below) |
+| `required` | boolean | Whether the field must be filled |
+| `multiple` | boolean | Whether the field accepts an array of values (ignored by `block_list`, which is always an array) |
+| `options` | array | `[{label, value}]` choices; required for `select` |
+| `allowed_types` | string[] | Content type keys a `reference` field may point to; empty allows any type in the site |
+| `blocks` | array | Block definitions (`key`, `label`, `fields`) for `block_list`; at least one is required |
+| `help_text` | string | Guidance shown to editors under the field label (up to 500 characters) |
+| `default_value` | any | Value a new entry takes when it is created without this field |
+| `min`, `max` | number | Inclusive bounds for `number` fields |
+| `min_length`, `max_length` | integer | Length bounds, in characters, for `text` and `textarea` fields |
+| `pattern` | string | Regular expression a `text` or `textarea` value must match |
+
+### Field constraints
+
+Constraints are part of the field definition and are checked on the server
+every time an entry is saved, whether it comes from the editor, the admin API,
+or an import.
+
+- **Bounds** — `min` and `max` apply to `number` fields. `min_length` and
+  `max_length` apply to `text` and `textarea` fields and count characters, not
+  bytes.
+- **Pattern** — `pattern` uses [RE2 syntax](https://github.com/google/re2/wiki/Syntax)
+  and is unanchored: `[0-9]+` accepts any value that contains a digit, while
+  `^[0-9]+$` accepts only digits. Lookahead and backreferences are not part of
+  RE2.
+- **Empty values** — an empty text value is not checked against length bounds
+  or the pattern, so an optional field can stay blank. Set `required` to
+  demand a value.
+- **Arrays** — on a field with `multiple`, each item is checked on its own.
+- **Default value** — `default_value` is allowed on `text`, `textarea`,
+  `number`, `boolean`, `date`, `datetime`, and `select` fields, and must pass
+  the field's own constraints. A new entry created in the editor or through
+  the admin API takes the default for every field the request leaves out,
+  including fields of block list items. Sending the key with `null` keeps it
+  empty, and updates never apply defaults. Plugin imports do not apply
+  defaults: imported entries keep exactly the data of their source.
+
+A content type is rejected when a constraint does not fit the field type, when
+a minimum is greater than its maximum, or when the pattern does not compile.
+Adding or tightening a constraint does not change existing entries; an entry
+that no longer satisfies it must be corrected the next time it is saved.
+
+Field keys follow the same lowercase pattern as content type keys and must be unique within the schema. Entry documents are rejected when they contain keys that are not defined in the schema.
+
+### Supported field types
+
+| Type | Description |
+|---|---|
+| `text` | Single-line text input |
+| `textarea` | Multi-line text area |
+| `rich_text` | Formatted text: headings, lists, links, images, and tables |
+| `number` | Numeric value |
+| `boolean` | True/false toggle |
+| `date` | Date string in `YYYY-MM-DD` format |
+| `datetime` | RFC3339 datetime string |
+| `select` | Dropdown with options array `[{label, value}]` |
+| `media` | Asset ID (or array of IDs) of uploaded, non-deleted assets in the same site |
+| `reference` | Content entry ID (or array of IDs) in the same site, optionally limited by `allowed_types` |
+| `block_list` | Array of blocks; each item names its block in `_blockType`. Block lists cannot be nested |
+| `json` | Raw JSON data for custom structures |
+
+`media` and `reference` fields inside a block are validated the same way as
+top-level fields when an entry is saved: every ID must exist in the same site,
+and references must match `allowed_types`. Errors name the nested path, for
+example `field blocks.image contains one or more missing assets`.
+
+## Title and slug fields
+
+Every content type needs a display title and URL slug:
+
+- **`title_field`**: Determines which schema field is used as the display title in the dashboard listing.
+- **`slug_field`**: Determines which schema field generates the URL slug for public routes.
+
+`title_field` defaults to `title`, and `slug_field` defaults to the title field.
+When an entry is saved without an explicit slug, WalnutCMS slugifies the slug
+field (falling back to the title field, then the content type name) and appends a
+counter when the slug is already used by another entry of the same type in the
+same language.
+
+<Callout type="info">
+For most content types, create a `title` field of type `text` and set it as both `title_field` and `slug_field`. WalnutCMS will auto-generate the slug from the title value.
+</Callout>
+
+## Attaching taxonomies
+
+Link taxonomy definitions to content types to enable categorization. Each binding has two options:
+
+- **`is_required`**: Whether at least one taxonomy term must be selected.
+- **`is_multiple`**: Whether multiple terms can be assigned.
+
+<Callout type="info">
+See [Taxonomies](/docs/guides/taxonomies) for creating taxonomies and terms.
+</Callout>
+
+## Attaching workflows
+
+Link a workflow definition to control the editorial lifecycle of the content type. When `workflow_key` is omitted, the type uses `editorial_default`; an unknown key is rejected.
+
+<Callout type="info">
+See [Workflows](/docs/guides/workflows) for workflow configuration details.
+</Callout>
+
+## One entry only
+
+Some pages exist once: a home page, an about page, or the text of a site's
+footer. Turn on **One entry only** for their type. The dashboard then opens that
+entry directly instead of a list, the editor has no URL field, and the public
+API returns it [without a slug](/docs/api/public-content#get-the-entry-of-a-single-type).
+
+- A translatable type still has one entry per language.
+- An archived entry counts, so restore or delete it before creating another.
+- Turning the setting on is refused while the type has more than one entry.
+
+## Bylines
+
+**Show authors to readers** lets the public API return who an entry is by: their
+name, picture, and bio, never their email address. It is on for the built-in
+Article type and off for new types, and it can be changed on system types too.
+
+Each entry chooses its author and can hide it; see
+[Author and date](/docs/guides/editor#author-and-date). People set their own
+picture and bio on their [account page](/docs/guides/account-security#profile).
+
+<Callout type="info" title="Writers without an account">
+An author is always someone with an account. For guest writers, create a content
+type such as `person` with a name, picture, and bio, and point at it from a
+`reference` field.
+</Callout>
+
+## Languages and preview
+
+The **Languages and preview** section of the content type editor holds two
+settings that can also be changed on system types:
+
+- **Translatable** writes entries once per language and links them as
+  translations. Each field then has a **Same in every language** option for
+  values such as dates or prices. See [Localization](/docs/guides/localization).
+- **Preview path** is where the frontend shows an entry, such as
+  `/blog/{slug}`. It turns on the editor's **Preview** button for the type. See
+  [Preview](/docs/guides/preview).
+
+## Public vs private
+
+The `is_public` property controls whether content of this type is accessible via the public API.
+
+- **Public**: Published content can be delivered at `/api/v1/{site}/content/{typeKey}` when REST is enabled. The site's access policy still determines whether an API key is required; see [Public API access](/docs/guides/api-access).
+- **Private**: Content is not exposed through the public content API.
+
+## System content types
+
+WalnutCMS creates the system `article` content type during site bootstrap. System types are identified by the `is_system` flag. Their fields cannot be changed and they cannot be deleted, but their byline, translation, and preview settings can.
+
+A custom content type can be deleted only after all of its entries have been removed.

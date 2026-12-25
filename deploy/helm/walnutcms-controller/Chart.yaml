@@ -1,0 +1,6 @@
+apiVersion: v2
+name: walnutcms-controller
+description: Independent WalnutCMS release and recovery controller
+type: application
+version: 0.1.0
+appVersion: "dev"

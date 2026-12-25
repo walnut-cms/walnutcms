@@ -1,0 +1,12 @@
+WalnutCMS is installed.
+
+Wait for migrations and workloads:
+  kubectl wait --for=condition=complete job/{{ include "walnutcms.fullname" . }}-migrate-{{ .Release.Revision }} --timeout=5m
+  kubectl rollout status deployment/{{ include "walnutcms.fullname" . }}-api
+  kubectl rollout status deployment/{{ include "walnutcms.fullname" . }}-worker
+
+For a new instance, print the one-time setup token:
+  kubectl exec deployment/{{ include "walnutcms.fullname" . }}-api -- walnutcms setup token create
+
+Then open {{ .Values.config.appURL }}/setup. If an interrupted installation already
+created a token whose plaintext was lost, add --rotate to the token command.

@@ -1,0 +1,73 @@
+.image-crop-workspace .cropper-container {
+	height: 100% !important;
+	width: 100% !important;
+}
+
+.image-crop-workspace .cropper-modal {
+  background-color: rgb(9 9 11);
+  opacity: 0.72;
+}
+
+.image-crop-workspace .cropper-view-box {
+  outline: 2px solid hsl(var(--violet));
+  outline-color: hsl(var(--violet));
+}
+
+.image-crop-workspace .cropper-line {
+  background-color: hsl(var(--violet));
+  opacity: 0.9;
+}
+
+.image-crop-workspace .cropper-point {
+  width: 12px;
+  height: 12px;
+  border: 2px solid white;
+  border-radius: 9999px;
+  background-color: hsl(var(--violet));
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.32);
+  opacity: 1;
+}
+
+.image-crop-workspace .cropper-point.point-e,
+.image-crop-workspace .cropper-point.point-w {
+  margin-top: -6px;
+}
+
+.image-crop-workspace .cropper-point.point-n,
+.image-crop-workspace .cropper-point.point-s {
+  margin-left: -6px;
+}
+
+.image-crop-workspace .cropper-point.point-ne,
+.image-crop-workspace .cropper-point.point-nw,
+.image-crop-workspace .cropper-point.point-se,
+.image-crop-workspace .cropper-point.point-sw {
+  width: 14px;
+  height: 14px;
+}
+
+.image-crop-workspace .cropper-point.point-ne,
+.image-crop-workspace .cropper-point.point-nw {
+  margin-top: -3px;
+}
+
+.image-crop-workspace .cropper-point.point-ne,
+.image-crop-workspace .cropper-point.point-se {
+  margin-right: -3px;
+}
+
+.image-crop-workspace .cropper-point.point-nw,
+.image-crop-workspace .cropper-point.point-sw {
+  margin-left: -3px;
+}
+
+.image-crop-workspace .cropper-point.point-se,
+.image-crop-workspace .cropper-point.point-sw {
+  margin-bottom: -3px;
+}
+
+.image-crop-workspace .cropper-center::before,
+.image-crop-workspace .cropper-center::after {
+  background-color: white;
+  opacity: 0.65;
+}

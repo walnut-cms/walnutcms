@@ -1,0 +1,31 @@
+name: Publish installer
+
+# Replaces https://get.walnutcms.com/install.sh with the script on main, for
+# installer fixes that do not need a release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'walnut-cms/walnutcms' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: updates
+    concurrency:
+      group: walnutcms-release-promotion
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the installer
+        run: |
+          shellcheck scripts/install.sh
+          bash scripts/test_install.sh
+      - name: Publish the installer
+        env:
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_SECRET_ACCESS_KEY }}
+        run: bash scripts/publish_installer.sh

@@ -1,0 +1,101 @@
+---
+title: Localization
+description: Publish content, terms, media text, and forms in several languages.
+icon: Languages
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A site can publish in several languages. Each language is a **site locale**, such as `en`, `fr`, or `pt-BR`. Content entries are written once per locale and linked as translations. Taxonomy terms, asset alt text and captions, and form labels get a translation per locale on the same record.
+
+## Languages
+
+Open the site's settings and choose **Languages**. Every site has exactly one **default language**, set when the site is created. New sites start with `en` unless you pick another code in the **Default language** field.
+
+| Setting | What it does |
+|---|---|
+| **Code** | A BCP 47 code such as `fr`, `pt-BR`, or `zh-Hant`. It cannot be changed later. |
+| **Name** | The label editors and the public API show, such as "Français". |
+| **Falls back to** | The locale a read moves to when an entry has no translation in this one. The default language has none. |
+| **Make default** | Moves the default flag and clears the new default's own fallback. No content moves. |
+| **Move up / Move down** | Sets the order in the dashboard. |
+
+Changing the languages needs the `sites:manage` permission and a recent sign-in check.
+
+### Fallback chain
+
+A read in a locale walks a **fallback chain**: the requested locale, then its fallback, then that locale's fallback, and so on. The default language is always the last stop. With `fr-CA` falling back to `fr` and `en` as the default, a `fr-CA` read serves `fr-CA`, then `fr`, then `en`. Fallback cycles are rejected when you save.
+
+### Deleting a language
+
+The default language cannot be deleted. A language that content entries are written in, or that another language falls back to, cannot be deleted either. The dialog lists what still uses it. Delete or move those entries first.
+
+Term, asset, and form translations in that language are deleted with it. The dialog shows how many before you confirm.
+
+## Translatable content types
+
+Content types are single-language until you turn on **Translatable** under **Languages and preview** in the content type editor. Turning it on is always allowed, and existing entries keep their language. Turning it off is refused while any entry has more than one language.
+
+Built-in content types can also be made translatable. Their fields stay locked, but their translation and preview settings can be changed.
+
+### Fields that are the same in every language
+
+Some values belong to the piece of content rather than to a language: an event date, a price, or a product code. Mark such a field **Same in every language**. It then holds one value for every translation:
+
+- Saving it in one language updates the drafts of the other languages in the same transaction. Their version history shows the change as a shared update.
+- Published and scheduled translations keep their old values until they are revised. The editor marks them **Shared fields out of date**, and saving a change to a shared field warns when a published translation still shows the old value. Publishing is not blocked.
+- Starting a revision of an out-of-date translation, or restoring an archived one, brings in the current shared values.
+- Restoring an older version keeps the current shared values, so one language never rolls back the others.
+
+The title field, the slug field, and fields inside block lists cannot be shared.
+
+## Writing translations
+
+The content list has a language picker next to its filters. It starts on the default language, and **All languages** lists every translation. Each row shows which languages exist.
+
+In the editor, the language switcher in the header lists the entry's translations with their workflow stage. For a missing language it offers:
+
+- **Copy from** another language: creates a draft that copies that version's fields, slug, and taxonomy terms.
+- **Translate from** another language **with AI**: opens a new, unsaved translation filled by the AI writing plugin. See [AI writing](/docs/guides/ai-writing#translate-with-ai).
+
+Each translation has its own slug, workflow stage, version history, schedule, and publish. Translations of the same content can use the same slug, so `/en/about` and `/fr/about` can both end in `about`. Two unrelated entries never share one, in any language. Archive and delete act on one translation at a time. An archived translation is read-only until you restore it.
+
+Taxonomy assignments are copied when a translation is created and are then kept per language.
+
+## Terms, media, and forms
+
+Terms, assets, and forms keep one set of **default values**: the name and description you type when you create them. A **Translations** section lists one row per other language:
+
+| Record | Translated values |
+|---|---|
+| Taxonomy term | Name, slug, and description |
+| Asset | Alt text and caption |
+| Form | Field labels, placeholders, and option labels |
+
+A read in a language without a translation walks the fallback chain, then uses the default values. Default values are not tied to the default language, so changing the default language never relabels them. When the AI writing plugin is set up, each row has a **Translate** action that suggests values for you to review.
+
+## Reading translations
+
+The public REST API and GraphQL take a `locale` and a `fallback` parameter. The response says which locale it served, so a page can mark fallback content. See [Public content](/docs/api/public-content#localization) and [GraphQL](/docs/api/graphql#localization).
+
+```bash
+curl "https://cms.example.com/api/v1/my-site/content/article/about?locale=fr-CA&include=localizations"
+```
+
+`GET /api/v1/{site}/locales` lists the site's languages for a language switcher, and `include=localizations` lists each entry's published translations for `hreflang` links.
+
+<Callout type="info">
+The CMS does not read `Accept-Language`. The frontend picks the locale, usually from the URL, so cached responses stay predictable.
+</Callout>
+
+## AI apps and webhooks
+
+Connected AI apps see the site's languages in `get_site_schema`, filter entries by `locale`, and add a language to an entry with `create_translation`. The app translates with its own model and leaves shared fields alone. See [AI apps](/docs/guides/ai-apps#translations).
+
+Content webhook payloads include the entry's `locale` and `translation_group_id`.
+
+## Limits
+
+- Roles apply to every language of a site. A role cannot be limited to one language.
+- WordPress and Ghost imports write into the default language.
+- AI translation works on one entry at a time.

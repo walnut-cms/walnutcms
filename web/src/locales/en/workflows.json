@@ -1,0 +1,62 @@
+{
+  "title": "Workflows",
+  "description": "Define the stages content moves through and who can move it.",
+  "saved": "Workflow configuration saved",
+  "saveFailed": "Failed to save workflow",
+  "saveChanges": "Save changes",
+  "system": "System",
+  "stageCount_one": "{{count}} stage",
+  "stageCount_other": "{{count}} stages",
+  "empty": "No workflows configured yet.",
+  "selectPrompt": "Select a workflow above to edit it.",
+  "anyStage": "* Any stage",
+  "editLabel": "Edit {{name}}",
+  "deleteLabel": "Delete {{name}}",
+  "general": {
+    "title": "General",
+    "description": "Name and describe this workflow."
+  },
+  "fields": {
+    "name": "Name",
+    "key": "Key",
+    "description": "Description"
+  },
+  "stages": {
+    "title": "Stages",
+    "description": "The states content can be in during this workflow.",
+    "add": "Add stage",
+    "properties": "Properties",
+    "empty": "No stages defined.",
+    "initial": "Initial",
+    "final": "Final",
+    "deleteTitle": "Delete the stage “{{name}}”?",
+    "editTitle": "Edit stage",
+    "newTitle": "New stage",
+    "name": "Stage name",
+    "namePlaceholder": "e.g. In review",
+    "key": "API key",
+    "color": "Badge color (HEX)",
+    "initialState": "Initial start state",
+    "finalState": "Final published state",
+    "save": "Save stage"
+  },
+  "transitions": {
+    "title": "Transitions",
+    "description": "Define who can move content between specific stages.",
+    "add": "Add transition",
+    "action": "Action",
+    "path": "Path",
+    "roles": "Allowed roles",
+    "empty": "No transitions defined.",
+    "deleteTitle": "Delete the transition “{{name}}”?",
+    "editTitle": "Edit transition",
+    "newTitle": "New transition",
+    "name": "Action button text",
+    "namePlaceholder": "Publish post",
+    "key": "API action key",
+    "from": "From stage",
+    "to": "Target stage",
+    "toPlaceholder": "Target stage",
+    "save": "Save transition"
+  }
+}

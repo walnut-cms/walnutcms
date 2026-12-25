@@ -1,0 +1,14 @@
+# Search engines and AI tools may index every file and quote it at any length.
+# Any website or browser tool may fetch it.
+/*
+  X-Robots-Tag: all, max-snippet:-1, max-image-preview:large, max-video-preview:-1
+  Access-Control-Allow-Origin: *
+  Link: </llms.txt>; rel="describedby"; type="text/plain"
+
+# File names in these folders contain a hash of their content.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The page and its Markdown copy count as one result instead of competing.
+/index.md
+  Link: <https://walnutcms.com/>; rel="canonical"

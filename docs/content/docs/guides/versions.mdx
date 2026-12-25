@@ -1,0 +1,63 @@
+---
+title: Versions
+description: Revise published content safely, compare versions, and restore old ones.
+icon: GitCommitHorizontal
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A published entry stays live while you revise it. Start revision copies the published version into a new draft, and nothing changes publicly until you publish again.
+
+<RevisionTimelineDiagram />
+
+Every save, transition, and version restore creates a new **content version** containing:
+
+- The full document snapshot
+- The taxonomy associations at that point in time
+- The [author and public date](/docs/guides/editor#author-and-date)
+- Who made the change and when
+
+## Compare versions
+
+Compare any two versions to see:
+
+- Changed fields with before/after values
+- Added or removed taxonomy terms
+- Whether the author, its visibility, or the published date changed
+- Timestamp and author of each version
+
+## Restore a version
+
+Restore any previous version from the version history. Restoring creates a new version from the selected document, taxonomy snapshot, author, and date, and makes it the current draft — it does not overwrite existing versions, so you always have a complete history. The entry stays in its current stage. Published entries must run `start_revision`, and scheduled entries must be unscheduled, before a version can be restored.
+
+<Steps>
+<Step>
+### Open editor [!toc]
+Open the content item in the editor.
+</Step>
+<Step>
+### View history [!toc]
+In the **Versions** section, click **Show version history**.
+</Step>
+<Step>
+### Select version [!toc]
+Select the version to restore.
+</Step>
+<Step>
+### Restore [!toc]
+Click **Restore** — the content is now a new draft.
+</Step>
+</Steps>
+
+<Screenshot name="version-history" alt="A comparison dialog showing the fields that changed between two versions of an article." />
+
+If the editor has unsaved changes, restoring asks you to confirm before those
+edits are discarded.
+
+<Callout type="warn" title="Saving never changes the stage">
+Saving an entry creates a new version while the entry is in an editable stage.
+The stage only changes through a workflow step. To edit a published entry, run
+**Start revision**; the published version stays public until you publish again.
+To edit a scheduled entry, unschedule it first.
+</Callout>

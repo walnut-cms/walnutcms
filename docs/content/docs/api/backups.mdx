@@ -1,0 +1,318 @@
+---
+title: Backups
+description: Configure backups, inspect backup runs, and start restore operations.
+icon: Database
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All backup endpoints require the `super_admin` role. Updating the configuration,
+starting a manual backup, deleting a backup, starting a restore, and activating
+a restored server also require recent reauthentication.
+
+- Configuration endpoints are located at `/api/admin/backups/config`
+- Run and restore endpoints are located at `/api/admin/backups`
+
+<Callout type="warn">
+Backup and restore are global instance operations. They are not scoped to an
+individual site. See [Backups](/docs/self-hosting/backups) for how they work.
+</Callout>
+
+## Get backup configuration
+
+```http
+GET /api/admin/backups/config
+```
+
+Returns the current backup configuration, configuration status, and the last
+successful backup. `instance_paused` is `true` on a copy restored onto a new
+server until it is [activated](#activate-a-restored-server).
+
+**Permissions:** `super_admin`
+
+## Update backup configuration
+
+```http
+PUT /api/admin/backups/config
+```
+
+**Body**
+
+```json
+{
+  "enabled": true,
+  "provider": "r2",
+  "bucket": "cms-backups",
+  "endpoint": "https://<account>.r2.cloudflarestorage.com",
+  "region": "",
+  "prefix": "backups",
+  "schedule_value": 24,
+  "schedule_unit": "hours",
+  "retention_value": 30,
+  "retention_unit": "days",
+  "access_key": "access-key",
+  "secret_key": "secret-key",
+  "encryption_enabled": true,
+  "encryption_password": "a long password you keep safe"
+}
+```
+
+Leave `access_key`, `secret_key`, and `encryption_password` empty to keep the
+saved values. Leave out `encryption_enabled` to keep the current setting.
+
+| Field | Description |
+|---|---|
+| `encryption_enabled` | Turns [password protection](/docs/self-hosting/backups#password-protection) on or off |
+| `encryption_password` | A new password of at least 15 characters. Required when turning protection on |
+
+<Callout type="error">
+The backup password cannot be recovered. Without it, no backup can be restored.
+</Callout>
+
+A new password, or turning protection off, applies to every backup in the
+bucket at once. While a backup or restore runs this returns `409 conflict`; if
+the bucket refuses the change it returns `502 backup_storage_error` and the
+password stays as it was. A password that is too short returns
+`400 validation_error`.
+
+**Response**
+
+```json
+{
+  "data": {
+    "enabled": true,
+    "provider": "r2",
+    "bucket": "cms-backups",
+    "endpoint": "https://<account>.r2.cloudflarestorage.com",
+    "region": "",
+    "prefix": "backups",
+    "schedule_value": 24,
+    "schedule_unit": "hours",
+    "retention_value": 30,
+    "retention_unit": "days",
+    "next_scheduled_at": "2026-04-21T14:30:00Z",
+    "access_key_configured": true,
+    "secret_key_configured": true,
+    "encryption_enabled": true,
+    "instance_paused": false,
+    "config_status": {
+      "is_configured": true,
+      "missing": []
+    }
+  }
+}
+```
+
+**Permissions:** `super_admin`
+
+## List backups
+
+```http
+GET /api/admin/backups
+```
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `limit` | int | Number of runs to return. Default: `20`; maximum: `100`. Invalid or excessive values use the default. |
+| `offset` | int | Pagination offset |
+
+**Response**
+
+```json
+{
+  "data": [
+    {
+      "id": "backup-run-uuid",
+      "trigger_source": "manual",
+      "status": "succeeded",
+      "protected": false,
+      "plugin_id": "backup.object_storage",
+      "created_by": "user-uuid",
+      "repository_id": "repository-uuid",
+      "snapshot_id": "6c1d0f0e9b7a4c2d8e3f1a5b7c9d0e2f4a6b8c0d1e3f5a7b9c1d3e5f7a9b1c3d",
+      "phase": "",
+      "progress_percent": 100,
+      "total_size_bytes": 52428800,
+      "stored_size_bytes": 1048576,
+      "database_size_bytes": 8388608,
+      "site_count": 3,
+      "asset_count": 148,
+      "missing_file_count": 0,
+      "schema_version": 20260930204152,
+      "retention_expires_at": "2026-05-20T16:05:00Z",
+      "started_at": "2026-04-20T16:05:00Z",
+      "completed_at": "2026-04-20T16:05:12Z",
+      "created_at": "2026-04-20T16:05:00Z",
+      "updated_at": "2026-04-20T16:05:12Z",
+      "repository": {
+        "id": "repository-uuid",
+        "provider": "r2",
+        "bucket": "cms-backups",
+        "endpoint": "https://<account>.r2.cloudflarestorage.com",
+        "region": "",
+        "prefix": "backups",
+        "encrypted": true,
+        "created_at": "2026-04-01T09:00:00Z",
+        "updated_at": "2026-04-20T16:05:12Z"
+      }
+    }
+  ],
+  "meta": {
+    "total": 1,
+    "limit": 20
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `total_size_bytes` | Size of everything the backup holds |
+| `stored_size_bytes` | New data this backup uploaded, after deduplication and compression |
+| `missing_file_count` | Local media files recorded in the database but missing from disk |
+| `phase` | While running: `database` or `upload`. Empty otherwise |
+| `progress_percent` | Progress of the current phase |
+| `repository` | The bucket location that holds the backup |
+
+**Permissions:** `super_admin`
+
+## Get backup run
+
+```http
+GET /api/admin/backups/{id}
+```
+
+Returns a single backup run by ID.
+
+**Permissions:** `super_admin`
+
+## Start manual backup
+
+```http
+POST /api/admin/backups
+```
+
+Starts an asynchronous backup job and returns `202 Accepted` with the created run
+in status `pending`. Disabled or incomplete backups, and a paused server, return
+`400 validation_error`.
+
+**Permissions:** `super_admin`
+
+<Callout type="info">
+If another backup or restore is already running, this endpoint returns `409 conflict`.
+</Callout>
+
+## Delete backup
+
+```http
+DELETE /api/admin/backups/{id}
+```
+
+Removes the backup from the bucket, marks the run as `deleted`, and returns
+`204 No Content`. Data that other backups share is kept. Pending or running
+backups, backups used by a pending or running restore, and deletions while a
+backup or restore runs return `409 conflict`. If storage refuses the deletion,
+the run is kept and the API returns `502 backup_storage_error`. A failed run is
+deleted regardless.
+
+**Permissions:** `super_admin`
+
+## List restore runs
+
+```http
+GET /api/admin/backups/restores
+```
+
+**Query Parameters**
+
+| Parameter | Type | Description |
+|---|---|---|
+| `limit` | int | Number of restore runs to return. Default: `20`; maximum: `100`. Invalid or excessive values use the default. |
+| `offset` | int | Pagination offset |
+
+**Response**
+
+```json
+{
+  "data": [
+    {
+      "id": "restore-run-uuid",
+      "backup_run_id": "backup-run-uuid",
+      "status": "succeeded",
+      "triggered_by": "user-uuid",
+      "pre_restore_backup_id": "pre-restore-backup-uuid",
+      "phase": "",
+      "progress_percent": 100,
+      "started_at": "2026-04-20T17:00:00Z",
+      "completed_at": "2026-04-20T17:01:18Z",
+      "created_at": "2026-04-20T17:00:00Z",
+      "updated_at": "2026-04-20T17:01:18Z"
+    }
+  ],
+  "meta": {
+    "total": 1,
+    "limit": 20
+  }
+}
+```
+
+While a restore runs, `phase` is `download` or `apply`.
+
+**Permissions:** `super_admin`
+
+## Start restore
+
+```http
+POST /api/admin/backups/{id}/restore
+```
+
+Starts an asynchronous restore for the selected backup and returns `202 Accepted`
+with the created restore run.
+
+Only backups with `succeeded` status can be restored, and backups whose schema
+version is newer than the running server are rejected. So is any restore on a
+server that is still paused, until it is [activated](#activate-a-restored-server).
+All of these return `400 validation_error` with the reason. If the server does not have enough
+temporary disk space for the database dump, the API returns
+`507 insufficient_restore_storage` with `required_bytes` and `available_bytes`.
+Another running backup or restore returns `409 conflict`.
+
+**Permissions:** `super_admin`
+
+<Callout type="warn">
+A restore blocks writes, creates a protected `pre_restore` backup, and then
+applies the selected backup. See
+[what a restore keeps](/docs/self-hosting/backups#what-a-restore-keeps).
+</Callout>
+
+## Activate a restored server
+
+```http
+POST /api/admin/backups/activate
+```
+
+Starts background work on a copy [restored onto a new server](/docs/self-hosting/backups#restore-onto-a-new-server)
+and returns `204 No Content`. Stop the original server first: once active, the
+copy sends email, delivers webhooks, and runs plugins and scheduled work. A
+server that is not paused returns `409 conflict`.
+
+**Permissions:** `super_admin`
+
+## Backup status values
+
+| Status | Meaning |
+|---|---|
+| `pending` | Run has been created but work has not started yet |
+| `running` | The backup or restore is in progress |
+| `succeeded` | Operation completed successfully |
+| `failed` | Operation ended with an error |
+| `deleted` | Backup was removed from the bucket |
+
+## Trigger sources
+
+| Value | Meaning |
+|---|---|
+| `manual` | Started by a user through the admin API or UI |
+| `scheduled` | Started automatically when `next_scheduled_at` is due |
+| `pre_restore` | Safety backup created automatically during a restore, before the database is replaced |

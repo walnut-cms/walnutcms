@@ -1,0 +1,31 @@
+{
+  "id": "sidecar.ghost-migration",
+  "name": "Ghost Migrator",
+  "description": "Imports Ghost content exports and full backups through the isolated sidecar plugin API.",
+  "publisher": "WalnutCMS",
+  "kind": "sidecar",
+  "version": "2.1.0",
+  "api_version": "plugin.v1",
+  "lifecycle": "job",
+  "permissions": ["content:import", "media:import", "network:public"],
+  "resources": {"memory_mb": 256, "timeout_minutes": 360},
+  "entrypoints": {
+    "darwin-amd64": "bin/darwin-amd64/ghost-migrator",
+    "darwin-arm64": "bin/darwin-arm64/ghost-migrator",
+    "linux-amd64": "bin/linux-amd64/ghost-migrator",
+    "linux-arm64": "bin/linux-arm64/ghost-migrator",
+    "windows-amd64": "bin/windows-amd64/ghost-migrator.exe"
+  },
+  "args": ["job"],
+  "import_job": {
+    "kind": "ghost_import",
+    "title": "Ghost import",
+    "description": "Upload a Ghost content JSON export or full backup ZIP. Restricted content is imported as draft.",
+    "file": {"field": "ghost_export", "label": "Ghost export or backup", "accept": [".json", ".zip"]},
+    "options": [
+      {"key": "media_base_url", "type": "url", "label": "Media base URL", "description": "Used for media missing from the backup.", "placeholder": "https://old-ghost-site.com"},
+      {"key": "default_author", "type": "text", "label": "Default author email", "placeholder": "editor@example.com"},
+      {"key": "author_map", "type": "text", "label": "Author map", "description": "Ghost email to CMS email, comma separated.", "placeholder": "ghost@example.com=editor@example.com"}
+    ]
+  }
+}

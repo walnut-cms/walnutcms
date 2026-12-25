@@ -1,0 +1,37 @@
+[Unit]
+Description=WalnutCMS plugin egress proxy
+After=network-online.target walnutcms-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Holds no secret: each connection is authorized with the plugin's run token.
+DynamicUser=yes
+Environment=PLUGIN_EGRESS_CMS_URL=http://127.0.0.1:8080
+Environment=PLUGIN_EGRESS_LISTEN=127.0.0.1:3128
+EnvironmentFile=-/etc/walnutcms/plugin-egress.env
+ExecStart=/usr/local/bin/walnutcms plugin-egress
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+MemoryMax=64M
+TasksMax=128
+CPUWeight=50
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+InaccessiblePaths=-/etc/walnutcms -/var/lib/walnutcms
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+
+[Install]
+WantedBy=multi-user.target

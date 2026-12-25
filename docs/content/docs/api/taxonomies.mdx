@@ -1,0 +1,205 @@
+---
+title: Taxonomies
+description: Manage taxonomy definitions and terms.
+icon: Tags
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Taxonomies provide categorization and tagging for content entries. Each site can define multiple taxonomies in flat or hierarchical mode.
+
+Base path:
+
+```
+/api/admin/{site}/taxonomies
+```
+
+## Endpoints
+
+### List taxonomies
+
+```
+GET /api/admin/{site}/taxonomies
+```
+
+Returns all taxonomy definitions for the site.
+
+### Create taxonomy
+
+```
+POST /api/admin/{site}/taxonomies
+```
+
+**Request Body:**
+
+```json
+{
+  "key": "categories",
+  "name": "Categories",
+  "description": "Content categories",
+  "mode": "hierarchical"
+}
+```
+
+| Field         | Type   | Required | Description                              |
+|---------------|--------|----------|------------------------------------------|
+| `key`         | string | Yes      | Unique identifier (lowercase letters, numbers, and underscores) |
+| `name`        | string | Yes      | Display name                             |
+| `description` | string | No       | Description of the taxonomy              |
+| `mode`        | string | Yes      | `flat` or `hierarchical`                 |
+
+### Update taxonomy
+
+```
+PUT /api/admin/{site}/taxonomies/{taxonomyKey}
+```
+
+Accepts the same body as the create endpoint; the `key` comes from the URL.
+
+### Delete taxonomy
+
+```
+DELETE /api/admin/{site}/taxonomies/{taxonomyKey}
+```
+
+<Callout type="warn">
+System taxonomies (where `is_system: true`) are protected and cannot be deleted. A taxonomy that is still attached to a content type cannot be deleted until the binding is removed. Deleting a taxonomy deletes its terms and removes their assignments from every content version.
+</Callout>
+
+## Terms
+
+### List terms
+
+```
+GET /api/admin/{site}/taxonomies/{taxonomyKey}/terms
+```
+
+Returns one page of the taxonomy's terms, ordered by name.
+
+| Parameter | Type    | Default | Description                                             |
+|-----------|---------|---------|---------------------------------------------------------|
+| `limit`   | integer | `20`    | Page size, up to `100`. Other values use the default    |
+| `offset`  | integer | `0`     | Number of terms to skip                                 |
+| `search`  | string  | —       | Case-insensitive match against the name or slug         |
+| `ids`     | string  | —       | Comma-separated term IDs. Returns only these terms, and leaves out IDs that do not exist |
+
+The response's `meta` holds `total`, `limit`, `offset`, and `hasMore`.
+
+### Create term
+
+```
+POST /api/admin/{site}/taxonomies/{taxonomyKey}/terms
+```
+
+**Request Body:**
+
+```json
+{
+  "name": "Technology",
+  "slug": "technology",
+  "description": "Posts about technology",
+  "parent_id": null
+}
+```
+
+| Field         | Type   | Required | Description                                    |
+|---------------|--------|----------|------------------------------------------------|
+| `name`        | string | Yes      | Display name                                   |
+| `slug`        | string | No       | URL-friendly identifier, unique per taxonomy. Generated from `name` when omitted |
+| `description` | string | No       | Term description                               |
+| `parent_id`   | uuid string | No | Parent term ID for hierarchical taxonomies      |
+
+<Callout type="info">
+The `parent_id` field is only supported in `hierarchical` mode. Flat taxonomies do not support parent-child relationships and reject a non-null `parent_id`. The parent must belong to the same taxonomy. A term cannot be its own parent or be moved under one of its own descendants, so the terms always form a tree; such a move returns `400`.
+</Callout>
+
+### Update term
+
+```
+PUT /api/admin/{site}/taxonomies/{taxonomyKey}/terms/{termId}
+```
+
+Accepts the same body as the create endpoint.
+
+### Delete term
+
+```
+DELETE /api/admin/{site}/taxonomies/{taxonomyKey}/terms/{termId}
+```
+
+<Callout type="warn">
+Deleting a term removes it from every content version that uses it, including
+published versions. Child terms are not deleted; they move to the top level.
+</Callout>
+
+### Term translations
+
+A term's name, slug, and description can be translated into each site locale.
+The values on the term itself are the defaults, used when no translation
+matches.
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/admin/{site}/taxonomies/{taxonomyKey}/terms/{termId}/translations` | `taxonomies:view` |
+| `PUT` | `/api/admin/{site}/taxonomies/{taxonomyKey}/terms/{termId}/translations/{locale}` | `taxonomies:manage` |
+| `DELETE` | `/api/admin/{site}/taxonomies/{taxonomyKey}/terms/{termId}/translations/{locale}` | `taxonomies:manage` |
+
+```json
+{ "name": "Actualités", "slug": "actualites", "description": "" }
+```
+
+An empty `slug` is derived from the name. Translated slugs are unique per
+taxonomy and locale. Public reads return the term's text in the request's
+locale, and `taxonomy[key]=slug` filters match translated or default slugs.
+
+## Taxonomy modes
+
+### Flat mode
+
+Flat taxonomies work like tags — terms exist as a flat list with no hierarchy. Use this for free-form tagging where any term can be applied independently.
+
+```json
+{
+  "key": "tags",
+  "name": "Tags",
+  "mode": "flat"
+}
+```
+
+### Hierarchical mode
+
+Hierarchical taxonomies work like categories — terms can have parent-child relationships, forming a tree structure.
+
+```json
+{
+  "key": "categories",
+  "name": "Categories",
+  "mode": "hierarchical"
+}
+```
+
+Terms in a hierarchical taxonomy can reference a `parent_id` to create nested structures:
+
+```json
+[
+  {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "name": "Technology",
+    "slug": "technology",
+    "parent_id": null
+  },
+  {
+    "id": "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+    "name": "JavaScript",
+    "slug": "javascript",
+    "parent_id": "550e8400-e29b-41d4-a716-446655440000"
+  }
+]
+```
+
+## Permissions
+
+| Permission            | Description                      |
+|-----------------------|----------------------------------|
+| `taxonomies:view`     | List taxonomies and terms        |
+| `taxonomies:manage`   | Create, update, delete taxonomies and terms |

@@ -1,0 +1,115 @@
+groups:
+  - name: walnutcms
+    rules:
+      - alert: WalnutMetricsTargetDown
+        expr: up{job="walnutcms"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: CMS metrics target is unreachable
+          description: Check the process, METRICS_ADDRESS listener, and internal scrape network.
+
+      - alert: WalnutMetricsCollectionFailed
+        expr: (walnutcms_collector_up == 0 or time() - walnutcms_collector_last_success_timestamp_seconds > 120) unless on(job, instance) walnutcms_maintenance_active == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: CMS operational state cannot be collected
+          description: Check database connectivity or audit spool access. Other gauges may contain the last successful snapshot.
+
+      - alert: WalnutPluginUnhealthy
+        expr: max by(job) (walnutcms_plugins_failed unless on(job, instance) walnutcms_maintenance_active == 1) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: An enabled plugin remains unhealthy
+          description: Inspect plugin health and last error in the admin Plugins screen. Disabled plugins are excluded.
+
+      - alert: WalnutPluginCrashLoop
+        expr: sum by(job) (increase(walnutcms_plugin_failures_total[10m])) >= 3
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Plugins are failing repeatedly
+          description: Inspect plugin start, runtime, and sidecar exit errors and retry state.
+
+      - alert: WalnutPluginPanic
+        expr: sum by(job) (increase(walnutcms_plugin_panics_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A plugin panic was isolated
+          description: Inspect the recovered stack in process logs. Core CMS availability is independent of this alert.
+
+      - alert: WalnutWebhookBacklog
+        expr: max by(job) (((time() - walnutcms_webhook_outbox_oldest_timestamp_seconds > 300) and (walnutcms_webhook_outbox_oldest_timestamp_seconds > 0) or (time() - walnutcms_webhook_delivery_oldest_due_timestamp_seconds > 300) and (walnutcms_webhook_delivery_oldest_due_timestamp_seconds > 0)) unless on(job, instance) walnutcms_maintenance_active == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Webhook work is overdue
+          description: Inspect dispatch workers, delivery leases, and queue depth. Future retry delays, paused endpoints, and test deliveries are excluded.
+
+      - alert: WalnutWebhookDeliveryFailures
+        expr: sum by(job) (increase(walnutcms_webhook_delivery_results_total{outcome="failed"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Webhook deliveries reached terminal failure
+          description: Inspect failed deliveries before manually replaying them; transient attempts have already followed the retry policy.
+
+      - alert: WalnutAuditEventLost
+        expr: walnutcms_audit_lost_total > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: An audit event could not be stored anywhere
+          description: Both PostgreSQL and the local retry store failed. Investigate immediately. This alert remains active for the process lifetime; silence it after incident acknowledgement.
+
+      - alert: WalnutAuditReplayFailing
+        expr: (increase(walnutcms_audit_replay_failures_total[10m]) > 0 and on(job, instance) walnutcms_audit_queue_events > 0) unless on(job, instance) walnutcms_maintenance_active == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Audit retries are failing
+          description: Inspect audit_replay_failed logs, database health, encryption key availability, and retry store permissions.
+
+      - alert: WalnutAuditQueueNearlyFull
+        expr: walnutcms_audit_queue_bytes / walnutcms_audit_queue_capacity_bytes > 0.8
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Audit retry storage is nearly full
+          description: Restore replay before the bounded spool fills and new audit events are lost. Do not delete queued events.
+
+      - alert: WalnutBackupFailed
+        expr: sum by(job) (increase(walnutcms_backup_results_total{outcome=~"backup_failed|restore_failed"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A backup or restore failed
+          description: Inspect backup or restore history and storage access before retrying.
+
+      - alert: WalnutBackupOverdue
+        expr: max by(job) (((time() - walnutcms_backup_freshness_deadline_timestamp_seconds > 900) and (walnutcms_backup_enabled == 1)) unless on(job, instance) walnutcms_maintenance_active == 1)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: A successful scheduled backup is overdue
+          description: Check the configured schedule, worker leadership, backup history, and storage plugin. Disabled backups are excluded.
+
+      - alert: WalnutBackupRunStuck
+        expr: max by(job) ((time() - walnutcms_backup_oldest_run_timestamp_seconds > 7200) and (walnutcms_backup_oldest_run_timestamp_seconds > 0) or (time() - walnutcms_restore_oldest_run_timestamp_seconds > 7200) and (walnutcms_restore_oldest_run_timestamp_seconds > 0))
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A backup or restore has been pending or running for over two hours
+          description: Check worker progress and leases. Tune this threshold for the database size and expected restore duration.

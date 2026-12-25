@@ -1,0 +1,57 @@
+---
+title: Claim the instance
+description: Create the first owner account with a one-time setup token.
+icon: UserRoundCheck
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+
+A new instance has no accounts. The first owner, a `super_admin`, is created
+with a one-time setup token that only someone with access to the server can
+create. Public sign-up can never create the first account.
+
+<Steps>
+<Step>
+### Run migrations [!toc]
+
+Run `walnutcms migrate`, or wait for the migration job of your deployment.
+</Step>
+<Step>
+### Create a token [!toc]
+
+On the server:
+
+```bash
+walnutcms setup token create
+```
+
+With Docker Compose, run `setup token create` in the `api` service, as shown in
+[Docker Compose](/docs/self-hosting/docker-compose#start). With systemd, run it
+with the service configuration, as shown in
+[Linux](/docs/self-hosting/linux#start). The
+[install script](/docs/self-hosting/install-script) prints a token for you at the
+end.
+</Step>
+<Step>
+### Claim the instance [!toc]
+
+Open `https://your-domain.example/setup`, paste the token, and enter the owner's
+name, email, and a password of at least 15 characters. You can add an
+authenticator app right away, then create your first site.
+</Step>
+</Steps>
+
+<Screenshot name="setup" alt="The setup screen, which asks for a one-time setup token and shows the command that creates one." />
+
+## About the token
+
+- It expires after one hour and can be used once.
+- The command refuses to run once any account exists.
+- If you lose an unused token, run the same command with `--rotate` at the end to
+  invalidate it and print a new one.
+- The setup page checks the token as soon as you paste it, so a mistyped or
+  expired token is caught before you fill in anything else. If you open the page
+  before creating the token, it waits and continues once the token exists.
+
+After setup, invite the rest of your team from **Users**. See
+[Users and roles](/docs/guides/users-and-roles).

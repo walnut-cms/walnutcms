@@ -1,0 +1,437 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    # No check here reads the documentation or the marketing site.
+    paths-ignore:
+      - docs/**
+      - www/**
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running checks. Every commit on
+# main is checked to the end.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  deployment-validation:
+    name: Deployment artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          shellcheck -x scripts/install.sh scripts/test_install.sh scripts/build.sh scripts/build_backend.sh scripts/build_update_manifest.sh scripts/publish_release_files.sh scripts/publish_release_image.sh scripts/promote_release.sh scripts/publish_installer.sh scripts/verify_published_release.sh scripts/test_publish_release.sh scripts/package_migrator.sh scripts/package_wp_migrator.sh scripts/package_ghost_migrator.sh
+          bash scripts/test_install.sh
+          bash scripts/test_publish_release.sh
+
+      - name: Validate Compose manifests
+        env:
+          WALNUTCMS_IMAGE: registry.walnutcms.com/walnutcms
+          WALNUTCMS_VERSION: test
+          CADDY_SITE_ADDRESS: cms.example.com
+          APP_URL: https://cms.example.com
+          DATABASE_URL: postgres://walnutcms:test@postgres:5432/walnutcms?sslmode=disable
+          POSTGRES_PASSWORD: test
+          JWT_SECRET: test-secret-key-at-least-32-characters
+          APP_ENCRYPTION_KEY: test-encryption-key-at-least-32-characters
+        run: |
+          docker compose -f deploy/compose/compose.yml config --quiet
+          docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.postgres.yml config --quiet
+          docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.updater.yml config --quiet
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint Helm chart
+        run: |
+          helm dependency build deploy/helm/walnutcms
+          helm lint deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345
+          upgrade_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms --is-upgrade \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            > "$upgrade_render"
+          grep -Fq '"helm.sh/hook": pre-upgrade' "$upgrade_render"
+          grep -Fq 'args: ["migrate", "--drain"]' "$upgrade_render"
+          grep -Fq 'changing the chart-managed database target during upgrade is unsafe' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'changing the chart-managed application encryption key during upgrade is unsafe' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'changing the chart-managed JWT secret during upgrade is unsafe' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'Secret %q was not found; cannot verify upgrade safety' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'switching to secrets.existingSecret during upgrade is unsafe' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'extraEnv must not set chart-managed variable' deploy/helm/walnutcms/templates/_helpers.tpl
+          grep -Fq 'include "walnutcms.validateChartManagedSecretChanges"' deploy/helm/walnutcms/templates/migration-job.yaml
+          grep -Fq 'include "walnutcms.validateChartManagedSecretChanges"' deploy/helm/walnutcms/templates/api-deployment.yaml
+          grep -Fq 'include "walnutcms.validateChartManagedSecretChanges"' deploy/helm/walnutcms/templates/worker-deployment.yaml
+          grep -Fq 'lookup "v1" "Namespace"' deploy/helm/walnutcms/templates/_helpers.tpl
+          legacy_proxy_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set config.trustProxyHeaders=true \
+            > "$legacy_proxy_render"
+          grep -A1 'name: TRUSTED_PROXY_HOPS' "$legacy_proxy_render" | grep -Fq 'value: "1"'
+          # A bad runner secret turns sidecars off at runtime; it must never
+          # stop the core from deploying.
+          helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set secrets.pluginRunnerSecret=short \
+            >/dev/null
+          if grep -Fq 'value: "postgres://' "$upgrade_render"; then
+            echo "migration Job exposed DATABASE_URL directly" >&2
+            exit 1
+          fi
+          existing_secret_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms --is-upgrade \
+            --show-only templates/migration-job.yaml \
+            --set secrets.existingSecret=walnutcms-runtime \
+            > "$existing_secret_render"
+          grep -Fq 'name: walnutcms-runtime' "$existing_secret_render"
+          grep -Fq 'key: DATABASE_URL' "$existing_secret_render"
+          credential_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms \
+            --set postgresql.enabled=true \
+            --set-string postgresql.auth.username='walnut user' \
+            --set-string postgresql.auth.password='test password@:/?#' \
+            --set-string postgresql.auth.database='cms database' \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            > "$credential_render"
+          grep -Fq 'postgres://walnut%20user:test%20password%40%3A%2F%3F%23@cms-postgresql:5432/cms%20database?sslmode=disable' "$credential_render"
+          allowed_extra_env_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set-json 'extraEnv=[{"name":"CUSTOM_FEATURE_FLAG","value":"1"}]' \
+            > "$allowed_extra_env_render"
+          grep -Fq 'name: CUSTOM_FEATURE_FLAG' "$allowed_extra_env_render"
+          if helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set-json 'extraEnv=[{"name":"APP_ENCRYPTION_KEY","value":"override-key-that-must-fail"}]' \
+            >/dev/null 2>"$allowed_extra_env_render"; then
+            echo "extraEnv was allowed to override APP_ENCRYPTION_KEY" >&2
+            exit 1
+          fi
+          grep -Fq 'extraEnv must not set chart-managed variable "APP_ENCRYPTION_KEY"' "$allowed_extra_env_render"
+          if helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set-json 'extraEnv=[{"name":"DATABASE_URL","value":"postgres://evil/db"}]' \
+            >/dev/null 2>"$allowed_extra_env_render"; then
+            echo "extraEnv was allowed to override DATABASE_URL" >&2
+            exit 1
+          fi
+          grep -Fq 'extraEnv must not set chart-managed variable "DATABASE_URL"' "$allowed_extra_env_render"
+          if helm template cms deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345 \
+            --set-json 'extraEnv=[{"name":"PROCESS_ROLE","value":"api"}]' \
+            >/dev/null 2>"$allowed_extra_env_render"; then
+            echo "extraEnv was allowed to override PROCESS_ROLE" >&2
+            exit 1
+          fi
+          grep -Fq 'extraEnv must not set chart-managed variable "PROCESS_ROLE"' "$allowed_extra_env_render"
+          # A runner setting must never block the core: with the runner off,
+          # its secret is not rendered or validated.
+          runner_off_render="$(mktemp)"
+          helm template cms deploy/helm/walnutcms             --set externalDatabase.databaseURL=postgres://user:pass@db/cms             --set secrets.jwtSecret=01234567890123456789012345678901             --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345             --set pluginRunner.enabled=false             --set secrets.pluginRunnerSecret=short             > "$runner_off_render"
+          if grep -Fq 'PLUGIN_RUNNER_SECRET' "$runner_off_render"; then
+            echo "disabled plugin runner still rendered its secret" >&2
+            exit 1
+          fi
+          # Rotating the runner secret rolls the runner Deployment.
+          runner_secret_render() {
+            helm template cms deploy/helm/walnutcms               --show-only templates/plugin-runner-deployment.yaml               --set externalDatabase.databaseURL=postgres://user:pass@db/cms               --set secrets.jwtSecret=01234567890123456789012345678901               --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345               --set secrets.pluginRunnerSecret="$1"
+          }
+          if [ "$(runner_secret_render runner-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaa)" = "$(runner_secret_render runner-secret-bbbbbbbbbbbbbbbbbbbbbbbbbbbb)" ]; then
+            echo "plugin runner Deployment does not roll when its secret changes" >&2
+            exit 1
+          fi
+
+      - name: Build production container
+        run: docker build --build-arg VERSION=ci --tag walnutcms:ci .
+
+  # The race detector more than doubles the test time, so it runs on main only.
+  # It is a second job there, not a replacement: the first one also builds the
+  # cache that pull requests start from.
+  backend-tests:
+    name: Backend Tests${{ matrix.mode == 'race' && ' (race detector)' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(github.event_name == 'push' && '["plain", "race"]' || '["plain"]') }}
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cms_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      JWT_SECRET: test-secret-key-at-least-32-characters
+      APP_URL: http://127.0.0.1:5173
+      ENV: development
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # setup-go's own cache is shared by every job with the same go.sum and is
+      # never refreshed, so the first job to finish decides what it holds. These
+      # tests keep their own, saved again for each commit on main.
+      - name: Set up Go
+        id: go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Restore the build cache
+        id: go-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: go-${{ matrix.mode }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ matrix.mode }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-${{ matrix.mode }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+
+      - name: Install restic
+        uses: ./.github/actions/install-restic
+
+      - name: Run Go tests
+        run: go test ${{ matrix.mode == 'race' && '-race' || '' }} ./...
+
+      - name: Static analysis
+        if: matrix.mode == 'plain'
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.1
+          staticcheck ./...
+
+      - name: Save the build cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/.cache/staticcheck
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # A newly published advisory fails this without any change to the code, so it
+  # does not hold up pull requests.
+  dependency-scan:
+    name: Dependency Scan
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+
+      - name: Scan Go dependencies
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.6.0
+          govulncheck ./...
+
+      - name: Audit production dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for project in web docs www; do
+            pnpm --dir "$project" audit --prod --ignore-registry-errors || status=1
+          done
+          exit "$status"
+
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint frontend
+        run: pnpm lint
+
+      - name: Type-check frontend
+        run: pnpm exec tsc -p tsconfig.app.json --noEmit
+
+      # Vitest leaves one CPU free by default, which is half of this runner.
+      - name: Run Vitest
+        run: pnpm test --maxWorkers=100%
+
+  e2e-tests:
+    name: Browser E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cms_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      JWT_SECRET: test-secret-key-at-least-32-characters
+      # Must match the key testsupport uses when seeding, so the server can
+      # decrypt site storage credentials written by the e2e_seed step.
+      APP_ENCRYPTION_KEY: test-encryption-key-at-least-32-characters
+      APP_URL: http://127.0.0.1:5173
+      ENV: development
+      E2E_API_BASE_URL: http://127.0.0.1:8080
+      E2E_SUPER_ADMIN_EMAIL: super@example.com
+      E2E_SUPER_ADMIN_PASSWORD: correct-horse-battery
+      CI: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Seed deterministic E2E fixtures
+        run: go run ./scripts/e2e_seed
+
+      - name: Start backend
+        run: nohup go run ./cmd/server > backend.log 2>&1 &
+
+      - name: Wait for backend
+        run: |
+          for _ in {1..60}; do
+            if curl -fsS http://127.0.0.1:8080/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat backend.log
+          exit 1
+
+      - name: Start frontend
+        working-directory: web
+        run: nohup pnpm dev --host 127.0.0.1 --port 5173 > ../frontend.log 2>&1 &
+
+      - name: Wait for frontend
+        run: |
+          for _ in {1..60}; do
+            if curl -fsS http://127.0.0.1:5173 > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat frontend.log
+          exit 1
+
+      - name: Run Playwright E2E suite
+        working-directory: web
+        run: pnpm test:e2e
+
+      - name: Upload E2E artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          retention-days: 7
+          path: |
+            backend.log
+            frontend.log
+            web/playwright-report
+            web/test-results

@@ -1,0 +1,156 @@
+---
+title: Import from WordPress
+description: Move posts, pages, categories, tags, and media from a WordPress export.
+icon: Download
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The WordPress importer is a [sidecar plugin](/docs/plugins): an import tool
+installed as a plugin package, approved by a super admin, and run for each import.
+It reads a WordPress WXR export, so it does not need access to your WordPress
+admin. To import from Ghost, see [Import from Ghost](/docs/guides/ghost).
+
+Imports are **safe to repeat**: every imported term, post, and media file is
+tracked by its WordPress ID, so running an import again updates or skips what is
+already there instead of creating duplicates, and an interrupted import picks up
+where it stopped.
+
+Images are downloaded from your WordPress site's public URLs, two at a time.
+
+<Callout type="info">
+What gets migrated: posts (including **drafts** and **scheduled** posts),
+categories, tags, featured images, and inline images. Pages are off by default
+(enable **Include pages** when starting the import). Comments are not migrated.
+</Callout>
+
+## How it works
+
+<WordPressImportDiagram />
+
+- **Terms** are imported first (categories with their hierarchy, then tags).
+- **Posts** are imported in batches. For each post the tool downloads the
+  featured and inline images, uploads them to the site's media storage, rewrites
+  the content to point at the new URLs, and creates the entry with its original
+  publish date and status (`published` / `draft` / `scheduled`).
+- Published posts keep their **historical publish date**. Scheduled posts land in
+  the `scheduled` stage and are published automatically by the CMS scheduler when
+  due.
+
+## Prerequisites
+
+- Super-admin access to the CMS (to install and approve the sidecar package).
+- A running [plugin runner](/docs/plugins/runner). Installs made with the
+  install script, Docker Compose, or Helm include one.
+- A WordPress **WXR export**: in WP admin, **Tools → Export → All content**.
+- The WordPress Migrator package (`wp-migrator.cms-plugin.zip`). Build it from
+  the repository with `make wp-migrator-package`.
+- Network access **from the plugin egress proxy** to the live WordPress media
+  URLs (only the image bytes are fetched live; if the site moved, set the
+  **media base URL** option to point at the new host).
+
+## Migrating a WordPress site
+
+<Steps>
+
+<Step>
+### Install the sidecar package [!toc]
+
+In the admin app, go to **Plugins → Sidecar → Install package**. Upload the
+WordPress Migrator `.cms-plugin.zip` package and pick the target **site**. The
+CMS validates the package and installs it disabled.
+</Step>
+
+<Step>
+### Approve and enable it [!toc]
+
+Click **Review permissions** on the plugin. The migrator asks for:
+
+- `content:import` to create entries and taxonomy terms in the site,
+- `media:import` to upload images into the media library,
+- `network:public` to download images from the old site.
+
+Approve them and enable the plugin. Nothing runs until you do.
+</Step>
+
+<Step>
+### Run the migration [!toc]
+
+On the sidecar's card, click **New import**. Upload the WXR export, set the
+options (media base URL, default author, author map, include pages), and start
+the import. The job is queued, and the plugin runner starts the migrator for
+it within seconds. The migrator streams the file and runs the import. Progress heartbeats show
+a live progress bar on the **Plugins** page, and the job's outcome appears on
+the card when it finishes.
+</Step>
+
+<Step>
+### Verify [!toc]
+
+The job outcome on the card shows how many entries were imported, how many have
+warnings, and how many media files failed. Open **Run history** for the run log:
+it ends with a list of every entry that needs review, with each warning, and
+every media file that could not be imported, with the reason.
+
+Browse the imported content in the admin app. The server-side import ledger is
+kept, so interrupted or repeated imports update or skip existing records instead
+of duplicating them.
+</Step>
+
+<Step>
+### Remove the sidecar [!toc]
+
+Back in **Plugins**, delete the sidecar. Its runs stop and their tokens are
+revoked.
+Imported content and the import ledger are **kept**, so if you ever reinstall and
+re-run, the migration resumes instead of duplicating.
+</Step>
+
+</Steps>
+
+## Resuming and retrying
+
+Every imported term, post, and media file is recorded by its WordPress ID. If a job fails or is interrupted
+(for example because the runner restarted mid-import), start a
+**new import with the same WXR file**: already-imported records are updated or
+skipped, never duplicated.
+
+Only one import job can be pending or running per sidecar at a time; a queued
+or running job can be **canceled** from the card.
+
+## Import options
+
+| Option | Description |
+|---|---|
+| WXR export file | The WordPress export to import. |
+| Media base URL | Download the site's own media from this scheme and host instead (the site moved). Only URLs on the export's site address and relative URLs change; images hosted elsewhere are downloaded from their own URLs. |
+| Default author email | CMS author for unmapped WP authors, and for mapped authors who are not active CMS users with access to the site. |
+| Author map | Map WP logins to CMS emails: `login=email,login2=email2`. |
+| Include pages | Also migrate WordPress pages (as articles). |
+
+## Notes and limitations
+
+- **Authors**: WordPress authors are matched to CMS users by email via the
+  **author map**. Unmapped authors, and mapped authors who are not active CMS
+  users with access to the site, fall back to the **default author email**, and
+  failing that, to the admin who started the import. Each fallback is
+  reported as a warning. New users are not created. Running the import again
+  with a corrected author map reassigns the entries it created.
+- **Status**: `private` and `pending` posts are imported as drafts.
+  **Password-protected** posts are imported as drafts with a warning, because the
+  CMS has no password protection and publishing them would expose their content.
+- **Media types**: the import endpoint accepts the same types as normal uploads
+  (JPEG, PNG, GIF, WebP, AVIF, PDF). Other media (video, SVG) is skipped and
+  reported; the original URL is kept in the content.
+- **SEO**: Rank Math and Yoast meta descriptions ride along in the WXR and are
+  imported into the entry's `meta_description`.
+- **Content**: block editor posts keep their structure; block comments are
+  ignored. Classic editor posts get WordPress's automatic paragraphs and line
+  breaks. `[caption]` becomes a captioned image and `[gallery]` becomes its
+  images (from `ids`, or the post's attached media). The editor has no embed
+  block, so oEmbed URLs, embed blocks, `[embed]`, `[audio]`, and `[video]` become
+  links, each with a warning. `[playlist]` is removed with a warning. Shortcodes from other plugins stay as literal text
+  with a warning.
+- **Other platforms**: to write an importer for another platform, see
+  [Build a plugin](/docs/plugins/build).

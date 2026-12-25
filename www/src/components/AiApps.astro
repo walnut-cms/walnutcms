@@ -1,0 +1,101 @@
+---
+import { ArrowRight } from '@lucide/astro';
+import { docs } from '../site';
+
+// The permissions on the consent screen and the MCP tools behind each one, from
+// internal/agentauth/scopes.go and internal/mcpserver.
+const permissions = [
+  { key: 'content:read', name: 'Read content', tools: ['search_entries', 'get_entry', 'list_versions', 'compare_versions', 'list_taxonomy_terms'] },
+  { key: 'schema:read', name: 'Read site structure', tools: ['get_site_schema'] },
+  { key: 'assets:read', name: 'Read media', tools: ['search_assets'] },
+  { key: 'content:write', name: 'Write drafts', tools: ['create_draft', 'create_translation', 'update_draft', 'create_taxonomy_term'] },
+  { key: 'assets:write', name: 'Upload media', tools: ['upload_asset'] },
+  { key: 'content:transition', name: 'Move through workflow', tools: ['transition_entry'] },
+];
+---
+<section class="section" id="ai-apps" aria-labelledby="ai-title">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="ai-title">Let AI draft. Keep the publish&nbsp;button.</h2>
+      <div>
+        <p>Choose what Claude, ChatGPT, or another MCP app can do on each site. The audit log records both the app and the person behind each change.</p>
+        <div class="links"><a class="link" href={docs('guides/ai-apps')}>Connect an AI app <ArrowRight size={16}/></a></div>
+      </div>
+    </div>
+    <div class="access" role="group" aria-label="Permissions for an AI app, and the tools each one gives it">
+      <canvas aria-hidden="true"></canvas>
+      <p class="source">Your AI&nbsp;app</p>
+      <ul>
+        {permissions.map(({ key, name, tools }) => (
+          <li data-gate>
+            <label><span>{name}</span><input type="checkbox" role="switch" name={key} checked /></label>
+            <div class="tools">{tools.map(tool => <code data-tool>{tool}</code>)}</div>
+          </li>
+        ))}
+        <li data-gate class="publish">
+          <label><span>Publish</span><input type="checkbox" role="switch" name="content:publish" aria-describedby="publish-note" /></label>
+          <div class="tools">
+            <p data-tool><b class="off">Waits for you</b><b class="on">Goes live</b></p>
+            <small id="publish-note">The site has to allow it too</small>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+<script>
+  import { mountRequests } from '../requests';
+  const access = document.querySelector<HTMLElement>('.access')!;
+  const input = (name: string) => access.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  const move = input('content:transition');
+  const publish = input('content:publish');
+  // Publishing is a workflow step, so it needs that permission as well.
+  publish.addEventListener('change', () => { if (publish.checked) move.checked = true; });
+  move.addEventListener('change', () => { if (!move.checked) publish.checked = false; });
+  mountRequests(access);
+</script>
+<style>
+  section { position: relative; overflow: clip; }
+  .access { position: relative; display: grid; grid-template-columns: 29% minmax(0, 1fr); align-items: center; margin-top: clamp(32px, 4vw, 56px); }
+  canvas { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .source { display: grid; place-items: center; justify-self: start; height: 72px; padding: 0 26px; border-radius: 16px; white-space: nowrap; font-size: 17.5px; font-weight: 600; letter-spacing: -.015em; color: var(--page); background: var(--ink); }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: clamp(72px, 13vw, 196px); align-items: center; min-height: 72px; }
+  label { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 72px; cursor: pointer; }
+  /* The name sits on its track, which runs on into the switch. */
+  label span { position: absolute; left: 0; bottom: calc(50% + 12px); font-size: 20px; font-weight: 580; letter-spacing: -.022em; line-height: 1.2; }
+  input { appearance: none; position: relative; width: 54px; height: 32px; margin: 0; border-radius: 16px; background: var(--page); box-shadow: inset 0 0 0 2px var(--frame-line); cursor: pointer; transition: background .25s, box-shadow .25s; }
+  input::before { content: ''; position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform .3s var(--out), background .25s; }
+  input:checked { background: var(--interactive); box-shadow: inset 0 0 0 2px var(--interactive); }
+  input:checked::before { transform: translateX(22px); background: #fff; }
+  .tools { display: grid; justify-items: start; }
+  code { font-size: 15.5px; line-height: 30px; color: var(--ink); transition: color .35s, opacity .35s; }
+  li:has(input:not(:checked)) code { color: var(--text); opacity: .5; }
+  .publish { min-height: 104px; }
+  .publish .tools { position: relative; }
+  .publish p { display: grid; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.1; letter-spacing: -.035em; color: var(--ink); }
+  .publish b { grid-area: 1 / 1; font-weight: 580; transition: opacity .3s, transform .45s var(--out); }
+  .publish:has(:checked) .off { opacity: 0; transform: translateY(-10px); visibility: hidden; }
+  .publish:has(:not(:checked)) .on { opacity: 0; transform: translateY(10px); }
+  .publish:has(:checked) .on { opacity: 1; transform: none; }
+  small { position: absolute; top: calc(100% + 5px); font-size: 14.5px; color: var(--text); white-space: nowrap; }
+  @media (hover: hover) { label:hover input:not(:checked) { box-shadow: inset 0 0 0 2px var(--purple); } }
+  @media (max-width: 1100px) {
+    li { grid-template-columns: minmax(0, 1fr) 190px; gap: 60px; }
+    label span { font-size: 18px; }
+    code { font-size: 14px; }
+  }
+  @media (max-width: 860px) {
+    .access { display: block; }
+    .source { width: fit-content; height: 48px; margin-bottom: 10px; padding: 0 18px; border-radius: 12px; font-size: 16px; }
+    ul { padding-left: 56px; }
+    li { display: block; min-height: 0; padding-bottom: 14px; }
+    label { height: 80px; }
+    .tools { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: -14px; }
+    code { font-size: 13px; line-height: 23px; }
+    .publish { padding-bottom: 32px; }
+  }
+  @media (max-width: 350px) {
+    ul { padding-left: 44px; }
+    label span { bottom: calc(50% + 17px); font-size: 16px; }
+  }
+</style>

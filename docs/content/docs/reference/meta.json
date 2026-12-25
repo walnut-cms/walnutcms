@@ -1,0 +1,10 @@
+{
+  "title": "API reference",
+  "description": "Every endpoint, generated from OpenAPI",
+  "icon": "Braces",
+  "root": true,
+  "pages": [
+    "index",
+    "endpoints"
+  ]
+}

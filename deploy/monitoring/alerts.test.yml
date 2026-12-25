@@ -1,0 +1,193 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 30s
+tests:
+  - name: "disabled features, empty or future work never alert"
+    interval: 1m
+    input_series:
+      - series: "up{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+      - series: "walnutcms_plugins_failed{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x60"
+      - series: "walnutcms_backup_enabled{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x60"
+      - series: "walnutcms_backup_freshness_deadline_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+      - series: "walnutcms_webhook_outbox_oldest_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x60"
+      - series: "walnutcms_webhook_delivery_oldest_due_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x60"
+      - series: "walnutcms_webhook_deliveries_pending{job=\"walnutcms\",instance=\"api\"}"
+        values: "1000+0x60"
+      - series: "walnutcms_audit_lost_total{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WalnutMetricsTargetDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutPluginUnhealthy
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutBackupOverdue
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutWebhookBacklog
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutAuditEventLost
+        exp_alerts: []
+  - name: "sustained plugin failure"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_plugins_failed{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x15"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: WalnutPluginUnhealthy
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: WalnutPluginUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              job: "walnutcms"
+            exp_annotations:
+              summary: "An enabled plugin remains unhealthy"
+              description: "Inspect plugin health and last error in the admin Plugins screen. Disabled plugins are excluded."
+  - name: "maintenance suppresses stale database state"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_plugins_failed{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+      - series: "walnutcms_maintenance_active{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+      - series: "walnutcms_collector_up{job=\"walnutcms\",instance=\"api\",component=\"plugins\"}"
+        values: "0+0x60"
+      - series: "walnutcms_backup_enabled{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+      - series: "walnutcms_backup_freshness_deadline_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: WalnutPluginUnhealthy
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutMetricsCollectionFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WalnutBackupOverdue
+        exp_alerts: []
+  - name: "overdue dispatch despite no delivery rows"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_webhook_outbox_oldest_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x30"
+      - series: "walnutcms_webhook_delivery_oldest_due_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x30"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: WalnutWebhookBacklog
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: WalnutWebhookBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              job: "walnutcms"
+            exp_annotations:
+              summary: "Webhook work is overdue"
+              description: "Inspect dispatch workers, delivery leases, and queue depth. Future retry delays, paused endpoints, and test deliveries are excluded."
+  - name: "overdue retry or expired lease"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_webhook_outbox_oldest_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x30"
+      - series: "walnutcms_webhook_delivery_oldest_due_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x30"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: WalnutWebhookBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              job: "walnutcms"
+            exp_annotations:
+              summary: "Webhook work is overdue"
+              description: "Inspect dispatch workers, delivery leases, and queue depth. Future retry delays, paused endpoints, and test deliveries are excluded."
+  - name: "enabled backup schedule is overdue"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_backup_enabled{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x30"
+      - series: "walnutcms_backup_freshness_deadline_timestamp_seconds{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x30"
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: WalnutBackupOverdue
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: WalnutBackupOverdue
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              job: "walnutcms"
+            exp_annotations:
+              summary: "A successful scheduled backup is overdue"
+              description: "Check the configured schedule, worker leadership, backup history, and storage plugin. Disabled backups are excluded."
+  - name: "audit loss before first scrape is critical"
+    interval: 1m
+    input_series:
+      - series: "walnutcms_audit_lost_total{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x5"
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: WalnutAuditEventLost
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              job: "walnutcms"
+              instance: "api"
+            exp_annotations:
+              summary: "An audit event could not be stored anywhere"
+              description: "Both PostgreSQL and the local retry store failed. Investigate immediately. This alert remains active for the process lifetime; silence it after incident acknowledgement."
+  - name: "unreachable scrape target"
+    interval: 1m
+    input_series:
+      - series: "up{job=\"walnutcms\",instance=\"api\"}"
+        values: "0+0x5"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: WalnutMetricsTargetDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: WalnutMetricsTargetDown
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              job: "walnutcms"
+              instance: "api"
+            exp_annotations:
+              summary: "CMS metrics target is unreachable"
+              description: "Check the process, METRICS_ADDRESS listener, and internal scrape network."
+  - name: "stalled collector is visible even when HTTP is up"
+    interval: 1m
+    input_series:
+      - series: "up{job=\"walnutcms\",instance=\"api\"}"
+        values: "1+0x10"
+      - series: "walnutcms_collector_up{job=\"walnutcms\",instance=\"api\",component=\"audit\"}"
+        values: "1+0x10"
+      - series: "walnutcms_collector_last_success_timestamp_seconds{job=\"walnutcms\",instance=\"api\",component=\"audit\"}"
+        values: "0+0x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: WalnutMetricsCollectionFailed
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              job: "walnutcms"
+              instance: "api"
+              component: "audit"
+            exp_annotations:
+              summary: "CMS operational state cannot be collected"
+              description: "Check database connectivity or audit spool access. Other gauges may contain the last successful snapshot."

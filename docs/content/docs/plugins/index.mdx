@@ -1,0 +1,68 @@
+---
+title: Overview
+description: Built-in plugins, sidecar plugins, and how to manage them.
+icon: Puzzle
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Plugins add optional features to WalnutCMS. Only super admins can manage them,
+on the **Plugins** page.
+
+<Screenshot name="plugins" alt="The plugins page with the built-in backup, email, and OpenAI plugins, and the email plugin configuration expanded." />
+
+<Callout type="info">
+A plugin that crashes, is misconfigured, or is not approved never affects the
+rest of the CMS. It is marked as failed and retried, and everything else keeps
+working.
+</Callout>
+
+## Built-in plugins
+
+Built-in plugins ship inside WalnutCMS. Turn them on and configure them from the
+**Plugins** page.
+
+| Plugin | What it does | Setup |
+|---|---|---|
+| **Email** (`email.aws_ses`) | Password reset, email verification, and account approval emails through Amazon SES | [Email](/docs/self-hosting/email) |
+| **OpenAI** (`ai.openai`) | AI writing help in the editor | [AI writing](/docs/guides/ai-writing) |
+| **Backups** (`backup.object_storage`) | Scheduled and manual backups, and restores | [Backups](/docs/self-hosting/backups) |
+
+## Sidecar plugins
+
+Sidecar plugins are separate programs installed as packages: the
+[WordPress](/docs/guides/wordpress) and [Ghost](/docs/guides/ghost) importers,
+one-off import tools, and plugins you [build yourself](/docs/plugins/build). They
+run on a [plugin runner](/docs/plugins/runner), outside the CMS, and talk to it
+only through the [plugin API](/docs/plugins/plugin-api).
+
+The same rule applies to every sidecar, including the ones that ship with
+WalnutCMS: **a plugin does nothing until a super admin approves the permissions
+it asks for, and it cannot reach anything it was not approved for.**
+
+1. **Install** the package from **Plugins → Sidecar → Install package**, and
+   choose the site it works on. It is installed turned off.
+2. **Approve** the permissions it asks for. See
+   [Permissions and approval](/docs/plugins/permissions).
+3. **Enable** it. Import plugins then show **New import** on their card.
+
+Each sidecar's card shows its import jobs, progress, and run history with the
+last output of each run. The **Sidecar** tab also shows whether a plugin runner
+is online, and anything the current setup cannot enforce. See
+[Isolation](/docs/plugins/isolation).
+
+## Plugin status
+
+| State | Meaning |
+|---|---|
+| `disabled` | Turned off |
+| `starting` | Starting up |
+| `running` | Working normally |
+| `failed` | Stopped with an error, shown on its card |
+| `stopped` | Stopped cleanly |
+
+A failed plugin is retried automatically, after 5 seconds at first and then
+less often, up to every 5 minutes. Saving its configuration, turning it on, or
+installing a new version retries it straight away.
+
+For the endpoints, see the [Plugins API](/docs/api/plugins).

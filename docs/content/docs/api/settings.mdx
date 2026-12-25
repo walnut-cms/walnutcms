@@ -1,0 +1,183 @@
+---
+title: Settings
+description: System-wide settings and configuration.
+icon: Settings2
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Settings endpoints are located at `/api/admin/settings`.
+
+## Get all settings
+
+```http
+GET /api/admin/settings
+```
+
+Returns all stored system settings as key-value pairs. Keys that have never been
+saved are omitted, except these, which report the default the server applies:
+`agent_access_enabled`, `allowed_origins`, `audit_log_retention_days`,
+`api_usage_retention_days`, `email_outbox_retention_days`,
+`session_lifetime_days` and `two_factor_requirement`.
+
+**Permissions:** `settings:view`
+
+## Update multiple settings
+
+```http
+PUT /api/admin/settings
+```
+
+**Body**
+
+```json
+{
+  "registration_enabled": true,
+  "require_admin_approval": true,
+  "site_name": "My WalnutCMS"
+}
+```
+
+**Permissions:** `settings:manage`
+
+## Update single setting
+
+```http
+PUT /api/admin/settings/{key}
+```
+
+**Body**
+
+```json
+{
+  "value": false
+}
+```
+
+**Permissions:** `settings:manage`
+
+Both write endpoints require recent reauthentication.
+
+---
+
+## Public settings
+
+These settings are accessible without authentication.
+
+```http
+GET /api/settings/public
+```
+
+**Response**
+
+```json
+{
+  "registration_enabled": true,
+  "require_email_verification": true,
+  "require_admin_approval": true,
+  "site_name": "WalnutCMS"
+}
+```
+
+<Callout type="info">
+The public endpoint only returns the four settings listed above, as a plain JSON object without the `data` envelope. `registration_enabled` and `site_name` fall back to their defaults when unset; the two other keys appear only after they have been saved. All other settings require authentication.
+</Callout>
+
+---
+
+## Built-in settings
+
+| Key                          | Type   | Default       | Description                                              |
+| ---------------------------- | ------ | ------------- | -------------------------------------------------------- |
+| `registration_enabled`       | bool   | `true`        | Allow new user registration                              |
+| `require_email_verification` | bool   | `true`        | Require email verification before login (needs email plugin) |
+| `require_admin_approval`     | bool   | `true`        | Require admin approval before login                      |
+| `site_name`                  | string | `"WalnutCMS"` | Instance name shown in the UI and authenticator apps, 1–80 characters |
+| `default_user_role`          | string | `"author"`    | Role assigned to new registrations                       |
+| `allowed_origins`            | string[] | `[]`       | Origins allowed by the CORS middleware, at most 50; empty denies cross-origin browser access outside development. Applies without a restart |
+| `max_upload_size_mb`         | int    | `50`          | Maximum size of one asset upload, `1`–`10240`, enforced for dashboard uploads and sidecar asset imports |
+| `restrict_users_to_single_site` | bool | `false`      | Limit users without a global `admin` or `super_admin` role to one site. New assignments past the limit return `409 single_site_limit`; existing memberships are kept. See [Sites](/docs/guides/sites#one-site-per-person) |
+| `audit_log_retention_days`   | int    | `365`         | Audit log retention in days. `0` keeps forever; otherwise `30`–`3650` |
+| `api_usage_retention_days`   | int    | `90`          | Hourly public API usage retention in days, `90`–`730` |
+| `email_outbox_retention_days` | int   | `7`           | Finished transactional email retention in days, `1`–`90` |
+| `session_lifetime_days`      | int    | `30`          | Lifetime of new sign-in sessions in days, `1`–`90` |
+| `two_factor_requirement`     | string | `"off"`       | `off`, `admins` or `everyone`; see [Two-factor authentication](/docs/api/two-factor#required-two-factor-authentication) |
+| `agent_access_enabled`       | bool   | `false`       | Let people connect AI apps over MCP; see [AI apps (MCP)](/docs/guides/ai-apps) |
+| `api_default_mode`           | string | `"rest"`      | Global default public API mode: `rest`, `graphql`, `both`, or `disabled` |
+
+Settings are stored as JSONB, but the write API accepts only its allowlisted keys
+and validates every value's type and range. Unknown keys and invalid values
+return `422 validation_error`. The registration role must be `viewer`,
+`author`, or `editor`. Origins are normalized to the form browsers send
+(lowercase scheme and host, no trailing slash or default port) and
+de-duplicated before they are stored. If a stored value is out of range, the
+server applies the default instead.
+Manage `api_default_mode` through the API Behavior endpoint below, not the generic
+settings write endpoint.
+
+Turning on `require_email_verification` or `require_admin_approval` returns
+`422 validation_error` when it would leave no super admin who can sign in.
+Verify and approve a super admin account first. Installs with no usable super
+admin yet, such as before first-owner setup, are not blocked.
+
+<Callout type="info">
+When `require_email_verification` is enabled, ensure the email plugin is configured and active. See [Plugins](/docs/api/plugins) for setup instructions.
+</Callout>
+
+## API behavior
+
+Super admins can manage public API protocol behavior separately from the generic settings endpoint:
+
+```http
+GET /api/admin/api-behavior
+PUT /api/admin/api-behavior
+```
+
+**PUT Body**
+
+```json
+{
+  "default_mode": "both"
+}
+```
+
+The initial default is `rest`; GraphQL remains disabled until explicitly enabled.
+
+## API cache policies
+
+Super admins can manage global and site-specific public API cache policies:
+
+```http
+GET /api/admin/api-cache-policies
+POST /api/admin/api-cache-policies
+PUT /api/admin/api-cache-policies/{id}
+DELETE /api/admin/api-cache-policies/{id}
+```
+
+**Policy Body**
+
+```json
+{
+  "site_id": null,
+  "name": "Public content",
+  "method": "GET",
+  "path_pattern": "/api/v1/{site}/content/*",
+  "graphql_operation_name": null,
+  "cache_enabled": true,
+  "browser_max_age_seconds": 60,
+  "shared_max_age_seconds": 3600,
+  "stale_while_revalidate_seconds": 600,
+  "server_ttl_seconds": 3600,
+  "priority": 10
+}
+```
+
+Policy fields, matching order, and the built-in default are described in
+[Caching](/docs/api/caching#cache-policies).
+
+## Permissions summary
+
+| Permission        | Description              |
+| ----------------- | ------------------------ |
+| `settings:view`   | View system settings     |
+| `settings:manage` | Update system settings   |

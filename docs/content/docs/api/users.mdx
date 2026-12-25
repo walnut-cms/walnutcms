@@ -1,0 +1,276 @@
+---
+title: Users & roles
+description: Manage users, roles, and site-level access.
+icon: Users
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All user endpoints are located at `/api/admin/users`.
+
+## List users
+
+```http
+GET /api/admin/users
+```
+
+Supports `search`, `role`, `status` (`active`, `pending`, or `disabled`), and
+`page` query parameters. Pages contain 20 users, newest first. The outer `data`
+contains a user-list object with its own `data` array, `total`, `page`, `per_page`,
+and `total_pages`. This endpoint uses page-based pagination rather than the
+`data`/`meta` format used by content lists.
+
+**Permissions:** `users:view`
+
+## Create user
+
+```http
+POST /api/admin/users
+```
+
+**Body**
+
+```json
+{
+  "email": "user@example.com",
+  "password": "secure-password",
+  "name": "Jane Doe",
+  "role": "editor",
+  "site_id": "my-site"
+}
+```
+
+`name`, `email`, and `password` are required, and an existing email returns `409 email_exists`. `site_id` is required for every role except `super_admin` and creates the user's membership for that site. Admins need this membership too: only super admins reach every site without one. Users created through this endpoint start verified, approved, active, and with `must_change_password: true`.
+Assigning the initial role requires `users:assign_roles`; the target role's permissions must be a subset of the caller's own permissions.
+
+**Permissions:** `users:manage` and `users:assign_roles`
+
+## Update user
+
+```http
+PUT /api/admin/users/{id}
+```
+
+**Body**
+
+```json
+{
+  "name": "Updated Name",
+  "role": "admin",
+  "is_active": true
+}
+```
+
+`is_verified` and `is_approved` can also be set.
+
+**Permissions:** `users:manage`; changing `role` also requires `users:assign_roles`
+
+With **One site per person** on, demoting an `admin` or `super_admin` who belongs
+to more than one site to any other role returns `409 single_site_limit`.
+
+An update cannot lock out the last super admin who can sign in. A super admin
+can sign in when they are active and, if the matching settings are on, verified
+and approved. Demoting, deactivating, unverifying or unapproving that account
+returns `403` until another super admin can sign in.
+
+## Delete user
+
+```http
+DELETE /api/admin/users/{id}
+```
+
+**Permissions:** `users:manage`
+Deleting elevated accounts (`super_admin` or `admin`) is restricted to `super_admin`.
+Users cannot delete their own account, and the last `super_admin` who can sign in
+cannot be deleted.
+
+What the person made stays: entries, versions, and uploads are kept without an
+author.
+
+---
+
+## Pending approvals
+
+### List pending users
+
+```http
+GET /api/admin/users/pending
+```
+
+Returns users awaiting approval. Pending status applies when `require_admin_approval` is enabled in settings.
+
+### Approve user
+
+```http
+POST /api/admin/users/{id}/approve
+```
+
+**Permissions:** `users:manage`
+Approving an elevated account is restricted to callers who are allowed to assign
+that role.
+
+---
+
+## Site roles
+
+Users can hold different roles on different sites.
+
+### Get user's site roles
+
+```http
+GET /api/admin/users/{id}/sites
+```
+
+Returns `user_sites` rows with the related site preloaded.
+
+### Assign site role
+
+```http
+POST /api/admin/users/{id}/sites
+```
+
+**Body**
+
+```json
+{
+  "site_id": "my-site",
+  "role": "editor"
+}
+```
+
+**Permissions:** `users:manage` and `users:assign_roles`
+The target role's permissions must be a subset of the caller's own permissions.
+
+When the `restrict_users_to_single_site` setting (**One site per person**) is on,
+adding a second site to a user whose global role is not `admin` or `super_admin`
+returns `409 single_site_limit`. Changing the role of an existing membership is
+always allowed.
+
+### Remove site role
+
+```http
+DELETE /api/admin/users/{id}/sites/{siteId}
+```
+
+**Permissions:** `users:manage` and `users:assign_roles`
+
+---
+
+## Roles
+
+Roles are DB-backed and editable. The roles below are seeded as **system roles**;
+administrators can also create custom roles and manage the permission matrix via
+the following routes (see [Users and roles](/docs/guides/users-and-roles)):
+
+```http
+GET /api/admin/roles
+POST /api/admin/roles
+PUT /api/admin/roles/{key}
+DELETE /api/admin/roles/{key}
+```
+
+The `role` field accepts any defined role key, not just the system roles.
+
+### System roles
+
+| Role          | Description                                      |
+| ------------- | ------------------------------------------------ |
+| `super_admin` | Full access to all permissions                    |
+| `admin`       | Content, user, and settings administration; see the seeded permission matrix |
+| `editor`      | Content creation, editing, and publishing         |
+| `author`      | Content creation and editing (no publishing)      |
+| `viewer`      | Read-only access                                  |
+
+<Callout type="info">
+Global roles govern platform operations. Non-super-admin users need an explicit
+site membership; that membership's role governs site-scoped operations. Assigning
+a role requires `users:assign_roles`, and its permissions must be a subset of the
+assigner's own.
+</Callout>
+
+### Per-site roles
+
+Users can be assigned a role scoped to a specific site. When a user has both a global role and a site role, the site role takes precedence for that site. Site-scoped roles can use any defined role key except `super_admin`.
+
+---
+
+## Permissions reference
+
+### Content
+
+| Permission         | Description             |
+| ------------------ | ----------------------- |
+| `content:view`     | View content entries    |
+| `content:create`   | Create new content      |
+| `content:edit`     | Edit existing content   |
+| `content:delete`   | Delete content          |
+| `content:delete_in_use` | Additionally required to delete an entry other entries point at |
+| `content:publish`  | Publish content         |
+| `content:archive`  | Archive content         |
+
+### Content types
+
+| Permission              | Description                  |
+| ----------------------- | ---------------------------- |
+| `content_types:view`    | View content type definitions |
+| `content_types:manage`  | Create and edit content types |
+
+### Taxonomies
+
+| Permission           | Description                 |
+| -------------------- | --------------------------- |
+| `taxonomies:view`    | View taxonomy definitions   |
+| `taxonomies:manage`  | Create and edit taxonomies  |
+
+### Workflows
+
+| Permission          | Description               |
+| ------------------- | ------------------------- |
+| `workflows:view`    | View workflow definitions |
+| `workflows:manage`  | Create and edit workflows |
+
+### Assets
+
+| Permission      | Description              |
+| --------------- | ------------------------ |
+| `assets:view`   | List and view assets     |
+| `assets:upload` | Upload and update assets |
+| `assets:delete` | Delete assets            |
+| `assets:delete_in_use` | Additionally required to delete assets that entries use |
+
+### Users
+
+| Permission     | Description              |
+| -------------- | ------------------------ |
+| `users:view`   | List and view users      |
+| `users:manage` | Create, update, delete users and manage account state |
+| `users:assign_roles` | Create/update role definitions and assign user roles |
+
+### Sites
+
+| Permission     | Description               |
+| -------------- | ------------------------- |
+| `sites:view`   | List accessible site summaries |
+| `sites:manage` | View detailed site config and manage sites |
+
+### Settings
+
+| Permission        | Description              |
+| ----------------- | ------------------------ |
+| `settings:view`   | View system settings     |
+| `settings:manage` | Update system settings   |
+
+### Forms
+
+| Permission      | Description                    |
+| --------------- | ------------------------------ |
+| `forms:view`    | List forms and view responses  |
+| `forms:manage`  | Create, update, and delete forms and responses |
+
+### Audit logs
+
+Audit reads require `audit:view_own` or `audit:view_all` in the effective site role.
+`audit:view_all` permits the complete site trail; `audit:view_own` alone restricts
+results to the caller's events. These permissions can be assigned to custom roles.
+The default admin role has both, while editor, author, and viewer have own-event
+access. See [Users and roles](/docs/guides/users-and-roles).

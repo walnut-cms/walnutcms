@@ -1,0 +1,49 @@
+---
+import '@/styles.css';
+import { Font } from 'astro:assets';
+import { ClientRouter } from 'astro:transitions';
+import { appName } from '@/lib/shared';
+
+interface Props {
+  title: string;
+  /** The name of the site, unless the title has it. */
+  suffix?: string;
+  description?: string;
+  image?: string;
+  markdown?: string;
+  /** Structured data for search engines, see https://schema.org. */
+  schema?: object;
+}
+
+const { title, suffix = `${appName} Docs`, description, image, markdown, schema } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+const imageUrl = image && new URL(image, Astro.site);
+---
+
+<!doctype html>
+<html lang="en" transition:animate="none">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <Font cssVariable="--font-inter" preload />
+    <title>{suffix ? `${title} | ${suffix}` : title}</title>
+    {description && <meta name="description" content={description} />}
+    <link rel="canonical" href={url} />
+    {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={`${appName} Docs`} />
+    <meta property="og:title" content={title} />
+    <meta property="og:url" content={url} />
+    {description && <meta property="og:description" content={description} />}
+    {imageUrl && <meta property="og:image" content={imageUrl} />}
+    {imageUrl && <meta property="og:image:width" content="1200" />}
+    {imageUrl && <meta property="og:image:height" content="630" />}
+    {imageUrl && <meta name="twitter:card" content="summary_large_image" />}
+    {schema && <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />}
+    <ClientRouter />
+  </head>
+  <body class="flex min-h-screen flex-col">
+    <slot />
+  </body>
+</html>

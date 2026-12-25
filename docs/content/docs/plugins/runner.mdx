@@ -1,0 +1,118 @@
+---
+title: Plugin runner
+description: Deploy and configure the service that runs sidecar plugins.
+icon: Cpu
+---
+
+Sidecar plugins run on a **plugin runner**: a small service that holds no
+database connection and no CMS secret. It asks the CMS for work, downloads
+approved packages, and runs them in a sandbox. The install script, Docker
+Compose, and Helm setups include one.
+
+## Where plugins run
+
+`PLUGIN_RUNNER_MODE` decides where the runner lives:
+
+| Mode | Where plugins run | Default for |
+|---|---|---|
+| `external` | A separate `walnutcms plugin-runner` service | `PROCESS_ROLE=api` and `worker` (Compose, native, Helm) |
+| `embedded` | Inside the CMS process, for single-process installs and development | `PROCESS_ROLE=all` |
+| `disabled` | Nowhere; sidecar plugins cannot run | — |
+
+The embedded runner uses the same sandbox, but plugins share the CMS
+container's CPU and memory and its filesystem is fenced only by Landlock. The
+plugins page shows a warning while it is in use.
+
+## Docker Compose
+
+The Compose stack runs two extra services from the same image:
+
+- `plugin-runner` sits only on an internal `plugins` network with no route to
+  the internet or the host. It is limited to 384 MB of memory and half a CPU,
+  with a read-only root filesystem and no capabilities.
+- `plugin-egress` is the only service on both networks. It is limited to 64 MB.
+
+The installer generates `PLUGIN_RUNNER_SECRET` in `.env`. Without it the stack
+still starts: the CMS runs normally, the
+runner waits idle, and the plugins page reports that sidecars are turned off. On a 1 GB server, keep `PLUGIN_RUNNER_MEMORY_MB` at its default
+of 256 so imports cannot squeeze the database or the API.
+
+## Native (systemd)
+
+The installer adds two units:
+
+- `walnutcms-plugin-runner.service` runs as its own `walnutcms-plugins` account.
+  It cannot read `/etc/walnutcms/walnutcms.env` or `/var/lib/walnutcms`, may
+  connect only to this host (`IPAddressDeny=any`, `IPAddressAllow=localhost`),
+  and is capped at 384 MB (`MemoryMax`). Its settings live in
+  `/etc/walnutcms/plugin-runner.env`. Every port on this host is still
+  reachable at the address level, so plugins are fully fenced only where
+  Landlock can limit ports (Linux 6.7 or newer, Landlock ABI 4). On older
+  kernels, such as Debian 12, the plugins page warns that plugins can open
+  network connections directly.
+- `walnutcms-plugin-egress.service` runs with a throwaway `DynamicUser` and
+  listens on `127.0.0.1:3128`.
+
+If the plugin services fail to start, the CMS keeps running. Check
+`systemctl status walnutcms-plugin-runner.service`.
+
+The installer enables both services only the first time it sets them up. If
+you turn them off with `systemctl disable --now`, upgrades and repairs leave
+them off.
+
+## Kubernetes (Helm)
+
+`pluginRunner.enabled` (on by default) adds a `plugin-runner` Deployment and a
+`plugin-egress` Deployment and Service. Neither mounts a service account token,
+a database secret, or the shared plugin volume.
+`pluginRunner.networkPolicy.enabled` (on by default) adds NetworkPolicies so the
+runner can reach only the API, the egress proxy, and cluster DNS, and tells the
+runner the deployment fences its network. The policies need a CNI that enforces
+them, such as Calico or Cilium. On a cluster without one, set it to `false`:
+the runner then reports that plugins are limited to the right ports but not to
+the right addresses. The chart generates `PLUGIN_RUNNER_SECRET` and keeps it across upgrades. With
+`secrets.existingSecret`, add a `PLUGIN_RUNNER_SECRET` key of at least 32
+characters. Changing `secrets.pluginRunnerSecret` restarts the runner with the
+new value. The chart never rejects a release over the runner secret: a value
+that is too short leaves the CMS running with sidecars turned off, and the
+Plugins page says why. With `pluginRunner.enabled=false` the chart does not
+render the runner secret.
+
+The runner's work directory is an `emptyDir` capped by
+`pluginRunner.workDirSizeLimit` (2 GiB). `pluginRunner.diskMB` (1536) keeps
+plugin runs below that cap so the runner kills a run before Kubernetes evicts
+the pod. Raise both to import files larger than about 1.5 GB.
+
+## Runner settings
+
+| Variable | Default | Description |
+|---|---|---|
+| `PLUGIN_RUNNER_CMS_URL` | — | CMS base URL the runner syncs with (required) |
+| `PLUGIN_RUNNER_SECRET` | — | Shared secret, at least 32 characters, also set on the API (required) |
+| `PLUGIN_RUNNER_NAME` | hostname | Name shown on the plugins page |
+| `PLUGIN_RUNNER_DIR` | `/var/lib/walnutcms-runner` | Package cache and run work directories |
+| `PLUGIN_RUNNER_MEMORY_MB` | `256` | Memory shared by concurrent runs |
+| `PLUGIN_RUNNER_MAX_RUNS` | `2` | Concurrent runs, whatever their memory |
+| `PLUGIN_RUNNER_DISK_MB` | `12288` | Scratch space concurrent runs may fill together, at least `64` (see [Disk space](/docs/plugins/how-plugins-run#disk-space)) |
+| `PLUGIN_RUNNER_EGRESS_PROXY` | — | Egress proxy URL; without it, plugins needing `network:public` are not scheduled here |
+| `PLUGIN_RUNNER_PLUGIN_CMS_URL` | `PLUGIN_RUNNER_CMS_URL` | CMS URL handed to plugins, when it differs from the runner's |
+| `PLUGIN_RUNNER_NETWORK_FENCE` | — | `deployment` when the deployment already gives plugins no direct route out; `loopback` when it limits plugins to this host only (the systemd unit) |
+| `PLUGIN_RUNNER_CGROUP_DIR` | — | Delegated cgroup v2 directory for per-run memory, CPU, and process limits |
+
+An invalid runner setting never stops the CMS. On the API, sidecar plugins are
+turned off and the plugins page names the setting. A runner or egress proxy
+process with a missing or invalid setting (including a number out of range)
+logs the problem and waits idle until it is fixed, instead of restarting in a
+loop.
+
+Landlock restricts which ports a plugin can connect to, not which hosts. Only
+the deployment (the Compose `plugins` network, systemd `IPAddressDeny`, or a
+Kubernetes NetworkPolicy) keeps a plugin from reaching other hosts on those
+ports, so a runner without one reports a partial network fence. With
+`loopback`, the reverse holds: the deployment limits hosts and Landlock must
+limit ports, so the runner reports no fence on a kernel without Landlock
+network rules.
+
+The egress proxy reads `PLUGIN_EGRESS_CMS_URL` (required) and
+`PLUGIN_EGRESS_LISTEN` (default `:3128`).
+

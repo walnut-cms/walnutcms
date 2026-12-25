@@ -1,0 +1,55 @@
+---
+title: OpenAPI and clients
+description: Download the OpenAPI 3.1 contract and generate API clients.
+icon: Braces
+---
+
+[Download the OpenAPI 3.1 contract](/openapi.yaml) and use any OpenAPI 3.1
+generator to build clients for the public, admin, authentication, setup, and
+plugin APIs. The contract is published with these docs; the CMS itself does not
+serve it.
+
+## Browsing and trying endpoints
+
+Every endpoint in the [API reference](/docs/reference) is generated from this
+contract.
+
+The browser playground calls the CMS directly. See the
+[reference introduction](/docs/reference#try-a-request) for choosing the server,
+CORS requirements, and the limitations of interactive admin requests with device-bound authentication.
+
+## Request formats
+
+Uploads use `multipart/form-data`. Asset uploads use the `file` field, while sidecar
+installation uses `package` together with `site_id`. Plugin asset imports also need
+`source` and `external_id`; a matching checksum can return an existing asset without
+reading a file.
+
+Plugin import jobs use the installed plugin's `import_job` declaration. Fetch the
+plugin details, use `import_job.file.field` for the file part, and send its declared
+option keys. The WordPress importer uses `wxr`. The contract describes the dynamic
+fields, but a generic playground cannot infer another plugin's manifest.
+
+Bulk asset and form-response deletion require a JSON body containing `ids` even
+though their method is `DELETE`. Asset metadata uses `alt_text` and `caption`.
+
+Content documents, settings, form submissions, plugin options, and GraphQL selections
+have fields determined at runtime. Their schemas identify those boundaries explicitly;
+the surrounding request and response structures remain typed.
+
+## Public authentication and filters
+
+Public content and GraphQL operations permit anonymous access on sites in `public`
+mode. Sites in `api_key_required` mode still require a valid key, sent as `X-API-Key`
+or `Authorization: Bearer <key>`. Optional security in this shared specification
+describes both site configurations; it does not bypass the site's access policy.
+
+Public REST content lists support `limit`, `offset`, `sort`, `order`, and comma-separated
+`include` expansions. Filter document fields with `filter[field_key]=value` for exact
+equality, and taxonomies with `taxonomy[taxonomy_key]=slug1,slug2`. Public lists do not
+have a general `search` parameter. Admin content and asset searches are documented
+on their respective operations.
+
+GraphQL is described in the contract only as the HTTP endpoint
+`POST /api/v1/{site}/graphql`. Its queries and mutations are documented in
+[GraphQL](/docs/api/graphql).

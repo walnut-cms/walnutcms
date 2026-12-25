@@ -1,0 +1,23 @@
+---
+title: Health checks
+description: Liveness and readiness endpoints for load balancers and orchestrators.
+icon: HeartPulse
+---
+
+| Endpoint | Meaning |
+|---|---|
+| `/livez` | Process is alive |
+| `/readyz` | Database and API coordination are reachable, schema matches, and maintenance permits traffic |
+| `/health` | Same as `/readyz` |
+
+Point load balancers and Kubernetes readiness probes at `/readyz`, and liveness
+probes at `/livez`. A process reports not ready while the database schema does
+not match its release, because starting the server never migrates the database;
+run `walnutcms migrate` first.
+
+Worker-only processes serve `/livez` and `/readyz` on `WORKER_HEALTH_PORT`
+(`8081` by default). They do not serve `/health`.
+
+A failing plugin never makes the CMS unready. For metrics and alerts, see
+[Monitoring](/docs/self-hosting/monitoring).
+

@@ -1,0 +1,170 @@
+---
+title: Forms
+description: Collect submissions from your website without building a backend.
+icon: FileInput
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Forms are site-specific data collection tools with flexible schemas. Use them for contact forms, surveys, registrations, or any custom data collection — without building separate endpoints.
+
+## Creating forms
+
+Create forms on the **Forms** page in the dashboard or through the API.
+
+<Screenshot name="form-editor" alt="The form editor with the details card collapsed to a summary of name, endpoint and status, and the list of fields with their type and whether each is required." />
+
+| Field | Description |
+|---|---|
+| `name` | Display name in the dashboard |
+| `slug` | URL-friendly identifier (used in the public endpoint). Generated from the name when left blank |
+| `description` | Optional internal notes for editors |
+| `is_active` | Whether the endpoint accepts submissions |
+| `schema` | Required field schema used to validate submissions |
+| `settings` | Optional JSON object for behavior like honeypot detection |
+
+<Callout type="info">
+The dashboard editor includes a field builder for adding, removing, reordering, and configuring form fields. The details section and each field collapse to a one-line summary, so a long form stays easy to scan. Settings such as the honeypot field can also be managed through the API.
+</Callout>
+
+## Form schema
+
+The schema is the canonical definition of the fields a form accepts. WalnutCMS normalizes it when an administrator saves the form and validates every public submission against it. A form must have at least one field.
+
+```json
+{
+  "fields": [
+    {
+      "key": "name",
+      "label": "Full Name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "key": "email",
+      "label": "Email Address",
+      "type": "email",
+      "required": true
+    },
+    {
+      "key": "message",
+      "label": "Your Message",
+      "type": "textarea",
+      "required": true
+    }
+  ]
+}
+```
+
+Supported field types:
+
+| Type | Accepted submission value |
+|---|---|
+| `text` | String up to 1,000 characters |
+| `textarea` | String up to 64 KiB |
+| `email` | Valid email address |
+| `phone` | International-friendly phone string |
+| `number` | JSON number or numeric string |
+| `select` | One configured option value |
+| `checkbox` | JSON boolean; a required checkbox must be `true` |
+| `date` | String in `YYYY-MM-DD` format |
+
+Keys must be unique, at most 64 characters, and contain only lowercase letters, numbers, and underscores. A form can define at most 50 fields. Dropdown fields require between 1 and 100 `{ "label", "value" }` options with unique values; other field types must not define options. Empty optional values are dropped, and numeric strings submitted to `number` fields are stored as numbers.
+
+<Callout type="warn">
+Submissions with missing required fields, unknown keys, or invalid values are rejected with `422 Unprocessable Entity`.
+</Callout>
+
+## Form settings
+
+| Setting | Description |
+|---|---|
+| `honeypot_field` | Field name used for spam detection (hidden from users) |
+
+## Translating forms
+
+When a site has more than one language, the form editor has a **Translations**
+section with each field's label, placeholder, and option labels per language.
+Option values are never translated. The labels on the form itself are the
+default text.
+
+The frontend reads the labels in a visitor's language with
+`GET /api/v1/{site}/form/{formId}?locale=fr`, which walks the language's
+fallback chain. See [Public content](/docs/api/public-content#get-a-form).
+
+## Public submission
+
+<FormSubmissionDiagram />
+
+Submit forms via the public endpoint:
+
+```
+POST /api/v1/{site}/form/{formId}
+```
+
+The `{formId}` can be either the form's **UUID** or its **slug**. The request body should be a single JSON object matching your form schema. Add `?locale=` with the visitor's language to record it on the response. A field that fails validation returns `422` with the field name and a stable reason, such as `required` or `invalid_email`, for the frontend to show in the visitor's language. A successful submission returns `201 Created` with the response `id` and `submitted_at`; an inactive form returns `403 Forbidden`. The route is rate-limited to 20 requests per minute per client IP.
+
+<Callout type="info">
+The public REST form submission route is open and is not wrapped by the site API
+key middleware used by public content endpoints. It still requires the site to be
+active and its API mode to allow REST. GraphQL `submitForm` follows the GraphQL
+endpoint's API-key policy instead.
+</Callout>
+
+## Spam detection
+
+WalnutCMS uses a **honeypot field** for spam detection:
+
+<Steps>
+<Step>
+### Set honeypot [!toc]
+Set `honeypot_field` in the form settings (e.g., `website_url`).
+</Step>
+<Step>
+### Hide field [!toc]
+Your frontend should render this field but hide it with CSS (e.g., `display: none`).
+</Step>
+<Step>
+### Bot detection [!toc]
+Bots fill in hidden fields; humans skip them.
+</Step>
+<Step>
+### Spam marking [!toc]
+If a submission contains a value in the honeypot field, it is saved with `is_spam: true`.
+</Step>
+</Steps>
+
+<Callout type="info">
+The honeypot key must be separate from all schema field keys. It is removed before schema validation, including when a legitimate submission sends it as an empty string. Submissions marked as spam are still saved for review. Spam responses are deleted after **7 days**; legitimate responses are never deleted by retention cleanup.
+</Callout>
+
+## Response metadata
+
+Each submission automatically captures metadata:
+
+| Field | Description |
+|---|---|
+| `ip` | Submitter's IP address |
+| `user_agent` | Browser/client user agent string |
+| `referer` | Page that referred the submission |
+| `origin` | Request origin header |
+| `submitted_at` | Timestamp of submission |
+
+## Response management
+
+Open a form from the **Forms** page to manage its submissions:
+
+<Screenshot name="form-responses" alt="A form's responses page with a search box and a table of responses showing the submission time and the first three answers." />
+
+- **View**: Browse responses with pagination. The table shows the first three fields of the schema so it fits the page.
+- **Read**: Click a response to see every answer in full, with its submission metadata (IP address, device, referrer, and origin). Use the arrow keys or **Previous** and **Next** to step through the responses on the page.
+- **Unread**: Responses nobody has opened yet have a dot and bold text. Opening a response marks it read. Read state is shared by the team, so a response someone else opened is read for you too. Switch to the **Unread** tab to see only unread responses. The Forms list shows how many unread responses each form has.
+- **Mark read or unread**: Select responses and choose **Mark read** or **Mark unread**, or choose **Mark all read** to clear the form's unread responses. **Mark unread** in a response's dialog closes it and marks it unread again.
+- **Search**: Filter responses by payload content.
+- **Language**: On sites with more than one language, filter responses by the language the visitor submitted in.
+- **Delete**: Delete one response from its row or its dialog, or select several and delete them together.
+
+<Callout type="warn">
+Each submission is limited to **1 MB** of payload data. Requests exceeding this limit will be rejected with a `413 Payload Too Large` response.
+</Callout>

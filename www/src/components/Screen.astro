@@ -1,0 +1,23 @@
+---
+import type { ComponentProps } from 'astro/types';
+import { slides } from '../tour';
+import Screenshot from './Screenshot.astro';
+
+/** A framed screenshot that opens the full screen in the product tour. */
+interface Props extends ComponentProps<typeof Screenshot> {
+  class?: string;
+}
+const { class: className, ...screenshot } = Astro.props;
+const { slide } = screenshot;
+---
+<button class:list={['screen', className]} data-tour={slides.indexOf(slide)} aria-label={`Open ${slide.title.toLowerCase()} in the product tour`}>
+  <Screenshot {...screenshot} />
+</button>
+<style>
+  .screen {
+    display: block; width: 100%; overflow: hidden; cursor: zoom-in; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--frame-line); transition: border-color .2s;
+  }
+  .screen:active { transform: none; }
+  @media (hover:hover) { .screen:hover { border-color: var(--purple); } }
+</style>

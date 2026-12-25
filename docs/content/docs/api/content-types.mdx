@@ -1,0 +1,193 @@
+---
+title: Content types
+description: Manage content type schemas and configurations.
+icon: Boxes
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All content type endpoints require JWT authentication and site access. Base path:
+
+```
+/api/admin/{site}/content-types
+```
+
+## Endpoints
+
+### List content types
+
+```
+GET /api/admin/{site}/content-types
+```
+
+Returns all content types defined for the specified site.
+
+### Create content type
+
+```
+POST /api/admin/{site}/content-types
+```
+
+**Request Body:**
+
+```json
+{
+  "key": "blog_post",
+  "name": "Blog Post",
+  "description": "A blog post entry",
+  "schema": {
+    "fields": [
+      {
+        "key": "title",
+        "label": "Title",
+        "type": "text",
+        "required": true
+      },
+      {
+        "key": "content",
+        "label": "Content",
+        "type": "rich_text",
+        "required": true
+      },
+      {
+        "key": "featured_image",
+        "label": "Featured image",
+        "type": "media"
+      }
+    ]
+  },
+  "title_field": "title",
+  "slug_field": "title",
+  "is_public": true,
+  "is_single": false,
+  "bylines_enabled": true,
+  "is_localized": true,
+  "preview_path": "/{locale}/blog/{slug}",
+  "workflow_key": "editorial_default",
+  "taxonomies": [
+    {
+      "taxonomy_key": "categories",
+      "is_required": false,
+      "is_multiple": true,
+      "position": 0
+    },
+    {
+      "taxonomy_key": "tags",
+      "is_required": false,
+      "is_multiple": true,
+      "position": 1
+    }
+  ]
+}
+```
+
+The `key` must be unused on the site. Creating a content type with a key the site already has fails with `409`; use the update endpoint to change an existing type.
+
+| Field | Default | Description |
+|---|---|---|
+| `is_single` | `false` | The type holds one entry, or one per locale on a translatable type. Turning it on for a type with more entries returns `409 too_many_entries_for_single`, and creating a second entry returns `409 single_entry_exists`. See [One entry only](/docs/guides/content-types#one-entry-only). |
+| `bylines_enabled` | `false` | The public API may return an entry's author. See [Bylines](/docs/guides/content-types#bylines). |
+
+An update that leaves either field out keeps its current value.
+
+### Get content type
+
+```
+GET /api/admin/{site}/content-types/{typeKey}
+```
+
+Returns the full content type definition including schema and taxonomy bindings.
+
+### Update content type
+
+```
+PUT /api/admin/{site}/content-types/{typeKey}
+```
+
+Accepts the same body as the create endpoint; the `key` comes from the URL. Partial updates are not supported — the entire content type must be provided, and its taxonomy bindings are replaced by the submitted list.
+
+### Update byline, translation, and preview settings
+
+```
+PATCH /api/admin/{site}/content-types/{typeKey}/settings
+```
+
+```json
+{ "bylines_enabled": true, "is_localized": true, "preview_path": "/articles/{slug}" }
+```
+
+Changes only `bylines_enabled`, `is_localized`, and `preview_path`, each
+optional. It also works on system content types, whose schema is otherwise
+locked. Requires `content_types:manage`.
+
+- `bylines_enabled` lets readers see who entries are by.
+- `is_localized: true` makes entries translatable. Turning it off returns
+  `409 localization_in_use` while any entry has more than one locale.
+- `preview_path` is the frontend path of an entry, starting with `/`, with the
+  placeholders `{slug}`, `{id}`, `{locale}`, and `{type}`. Each value is
+  URL-escaped. It holds a path only, with no scheme, host, or other `{…}`
+  tokens; otherwise it returns `400 invalid_preview_path`. Empty turns preview
+  off for the type. See [Preview](/docs/guides/preview).
+
+### Delete content type
+
+```
+DELETE /api/admin/{site}/content-types/{typeKey}
+```
+
+<Callout type="warn">
+A content type can only be deleted if it has no existing entries. Otherwise the request fails with `409 content_type_has_entries`; the database foreign key enforces the same rule, so an entry created during deletion is never removed with its type. System content types (such as the bootstrapped `article` type) are protected and cannot be updated or deleted through the API.
+</Callout>
+
+## Schema structure
+
+The `schema.fields` array defines the content structure. Each field requires a `key`, `label`, and `type`.
+
+### Supported field types
+
+| Type        | Description                                   |
+|-------------|-----------------------------------------------|
+| `text`      | Single-line text input                        |
+| `textarea`  | Multi-line text input                         |
+| `rich_text` | WYSIWYG editor with formatting                |
+| `number`    | Numeric value                                 |
+| `boolean`   | Toggle / checkbox                             |
+| `date`      | Date string in `YYYY-MM-DD` format            |
+| `datetime`  | RFC3339 datetime string                       |
+| `select`    | Dropdown with predefined `options` array      |
+| `media`     | Asset reference stored as an ID string        |
+| `reference` | Reference to another content entry ID         |
+| `block_list`| Repeatable structured content blocks          |
+| `json`      | Raw JSON data for advanced use cases          |
+
+### Field properties
+
+| Property       | Type      | Description                                              |
+|----------------|-----------|----------------------------------------------------------|
+| `key`          | string    | Unique identifier within the content type                |
+| `label`        | string    | Display label shown in the admin UI                      |
+| `type`         | string    | Field type (see table above)                             |
+| `required`     | boolean   | Whether the field must be filled                         |
+| `multiple`     | boolean   | Allow multiple values                                    |
+| `options`      | array     | Available choices for `select` fields                     |
+| `allowed_types`| array     | Allowed content type keys for `reference` fields         |
+| `blocks`       | array     | Nested block definitions for `block_list` fields         |
+| `help_text`    | string    | Guidance shown to editors under the field label          |
+| `default_value`| any       | Value a new entry takes when created without the field   |
+| `min`, `max`   | number    | Inclusive bounds for `number` fields                     |
+| `min_length`, `max_length` | integer | Character length bounds for `text` and `textarea` fields |
+| `pattern`      | string    | RE2 regular expression for `text` and `textarea` fields  |
+| `shared`       | boolean   | On a translatable type, one value for every translation of an entry. Top-level fields only, and not the title or slug field. |
+
+See [field constraints](/docs/guides/content-types#field-constraints) for how these are validated.
+
+<Callout type="info">
+`workflow_key` selects the workflow for the content type. When it is omitted, the type uses `editorial_default`; an unknown key is rejected. Switching an existing type to a workflow that lacks a stage its entries are in returns `409` naming those stages; move the entries first. `title_field` defaults to `title`, and `slug_field` defaults to the title field.
+</Callout>
+
+## Permissions
+
+| Permission            | Description               |
+|-----------------------|---------------------------|
+| `content_types:view`  | List and view content types |
+| `content_types:manage`| Create, update, delete content types |

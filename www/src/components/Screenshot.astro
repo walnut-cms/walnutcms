@@ -1,0 +1,43 @@
+---
+import type { Slide } from '../tour';
+
+/** Part of a capture, in its own pixels. */
+export interface Region { x: number; y: number; w: number; h: number }
+interface Props {
+  slide: Slide;
+  /** Show only this part, so small interface text stays readable. */
+  region?: Region;
+  /** A tighter region for narrow screens. */
+  mobile?: Region;
+  priority?: boolean;
+}
+const { slide, region, mobile = region, priority } = Astro.props;
+
+const { width, height } = slide.image;
+const place = (r: Region, prefix: string) => ({
+  [`--${prefix}ratio`]: `${r.w} / ${r.h}`,
+  [`--${prefix}width`]: `${(width / r.w) * 100}%`,
+  [`--${prefix}left`]: `${(-r.x / r.w) * 100}%`,
+  [`--${prefix}top`]: `${(-r.y / r.h) * 100}%`,
+});
+const style = region && { ...place(region, ''), ...place(mobile!, 'm-') };
+---
+<span class:list={['screenshot', { region }]} style={style}>
+  {[slide.image, slide.darkImage].map(image => (
+    <img loading="lazy" fetchpriority={priority ? 'high' : 'auto'} src={image.src}
+      width={width} height={height} alt={slide.alt} />
+  ))}
+</span>
+<style>
+  .screenshot { display: block; width: 100%; }
+  img { width: 100%; height: auto; }
+  .region { position: relative; overflow: hidden; aspect-ratio: var(--ratio); }
+  .region img { position: absolute; max-width: none; width: var(--width); left: var(--left); top: var(--top); }
+  @media (max-width: 700px) {
+    .region { aspect-ratio: var(--m-ratio); }
+    .region img { width: var(--m-width); left: var(--m-left); top: var(--m-top); }
+  }
+  /* Lazy images hidden by the active theme stay off the network. */
+  :global(html[data-theme=dark]) img:first-child,
+  :global(html:not([data-theme=dark])) img:last-child { display: none; }
+</style>

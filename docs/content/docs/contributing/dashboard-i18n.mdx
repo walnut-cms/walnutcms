@@ -1,0 +1,177 @@
+---
+title: Dashboard translations
+description: How dashboard strings are stored, formatted, and translated.
+icon: Languages
+---
+
+Every string the dashboard shows comes from a translation catalog: page text,
+buttons, toasts, dialogs, empty states, validation messages, and `aria-label`s.
+The dashboard ships in English only, but adding a language needs no code
+changes outside `web/src/i18n` and the catalogs.
+
+The dashboard uses `i18next` with `react-i18next`. Each user picks a language
+under **Account → Language**, saved as `users.ui_locale`. Before sign-in, the
+dashboard uses the browser's preferred language if it ships, else English.
+`<html lang>` and `dir` follow the language shown.
+
+## Catalogs
+
+Catalogs live in `web/src/locales/<language>/<namespace>.json`, one namespace
+per dashboard area:
+
+| Namespace | Holds |
+|---|---|
+| `common` | The app shell and shared components: actions, confirmations, table and pagination labels |
+| `errors` | Generic errors and the API error codes (`errors.codes.<code>`) |
+| `auth`, `account` | Sign-in, setup, password flows, and the account pages |
+| `content`, `contentTypes` | The content list and editor, and the content type builder |
+| `taxonomies`, `assets`, `forms` | Their pages and translation rows |
+| `sites`, `settings`, `users` | Site and instance settings, users and roles |
+| `dashboard`, `plugins`, `webhooks`, `workflows`, `audit`, `ai` | Their pages |
+
+The English `common`, `errors`, and `auth` catalogs are part of the app's own
+code, because the first screen needs them. Every other catalog is a separate
+chunk. A page names the ones it shows in its `lazyPage` entry in
+`web/src/App.tsx`, so they download alongside the page. A catalog missing from
+that list still loads, but only once the page asks for it. A namespace is
+registered in three places: `NAMESPACES` in `web/src/i18n/index.ts`, the type
+map in `web/src/i18n/i18next.d.ts`, and the English file itself.
+
+Keys are typed against the English catalogs, so a typo or a key missing from
+English fails `tsc` instead of rendering the raw key.
+
+## Using strings
+
+In a component, ask for the namespaces it uses. Keys from a namespace other
+than the first take a prefix:
+
+```tsx
+const { t } = useTranslation(['webhooks', 'common']);
+
+<Button>{t('common:actions.cancel')}</Button>
+<p>{t('editor.description')}</p>
+```
+
+Outside components, such as in validation functions and query callbacks, use
+the shared instance:
+
+```ts
+import { i18n } from '@/i18n';
+
+toast.error(i18n.t('webhooks:editor.validation.urlRequired'));
+```
+
+A label defined at module level must be a getter, so it reads the catalog when
+it renders, not when the module loads:
+
+```ts
+export const FIELD_TYPES = FIELD_TYPE_VALUES.map((value) => ({
+  value,
+  get label() {
+    return i18n.t(`contentTypes:fieldTypes.${value}.label`);
+  },
+}));
+```
+
+Template-literal keys type-check when the varying part is a closed union, as
+above. Don't build keys from free-form server strings: map them first, or fall
+back to `sentenceCase` for values the dashboard does not know.
+
+### Plurals
+
+Counts use i18next plural keys. Write both forms, and pass `count`:
+
+```json
+{
+  "deleted_one": "{{count}} asset deleted",
+  "deleted_other": "{{count}} assets deleted"
+}
+```
+
+```ts
+t('page.deleted', { count: ids.length });
+```
+
+Don't build plurals with `count === 1 ? … : …`. Other languages have more than
+two forms, and i18next picks them from `Intl.PluralRules`.
+
+### Markup inside a string
+
+Use `Trans` when a sentence contains a link or emphasis, so translators can
+move it within the sentence:
+
+```json
+{ "noKeys": "No API keys yet. <anchor>Create one</anchor> to read drafts." }
+```
+
+```tsx
+<Trans t={t} i18nKey="api.noKeys" components={{ anchor: <Link to={path} /> }} />
+```
+
+Never name a placeholder after an HTML void element: `link`, `img`, `br`,
+`input`, `hr`, `meta`, and the like. `Trans` parses the string as HTML, so
+`<link>Create one</link>` renders an empty link followed by loose text. Use
+`<anchor>` for links.
+
+## Formatting dates and numbers
+
+`web/src/lib/format.ts` formats every date, time, number, list, and size with
+`Intl`, in the Intl locale of the dashboard language. Formatters are cached per
+locale. Don't call `toLocaleString`, `Intl`, or `date-fns` formatting directly.
+
+| Helper | Example |
+|---|---|
+| `formatDate`, `formatDateTime` | `3 Oct 2026`, `3 Oct 2026, 17:43` |
+| `formatLongDate`, `formatLongDateTime` | `3 October 2026` |
+| `formatRelativeTime` | `5 minutes ago`, `in 2 days` |
+| `formatCount`, `formatCompact`, `formatPercent` | `12,480`, `12.5K`, `42.5%` |
+| `formatList` | `title, slug and body` |
+| `formatBytes`, `formatShortDuration` | `2.4 MB`, `2h` |
+
+Built-in role names come from `roleLabel` in `lib/constants.ts`.
+
+## API errors
+
+API errors carry a stable `error.code`. `errorMessage(error, fallback)` in
+`lib/utils.ts` shows `errors:codes.<code>` when the catalog has it,
+interpolated with the error's `details`. Otherwise it shows the server's
+message, so a new server error still reads well before it is translated.
+
+When a server error needs dashboard wording, add `errors.codes.<code>` to
+`errors.json` rather than matching on the message text.
+
+## Emails
+
+Transactional emails, such as password resets and email verification, render
+from the string table in `internal/services/email.go`, keyed by the
+recipient's `ui_locale` and then the email kind. A recipient whose language
+has no entry gets English.
+
+## Checks
+
+`web/src/i18n/catalog.test.ts` runs with the unit tests. It fails when:
+
+- a namespace in `NAMESPACES` has no English file,
+- a `Trans` placeholder uses a void element name, or
+- a `_one` plural key has no `_other` form.
+
+To find strings that never reached a catalog, pick **Pseudo (development)**
+under **Account → Language**. It is offered only in development builds, applies
+to the open dashboard without being saved to your account, and shows
+every catalog string accented and padded (`[Šáṽé ~~]`), so plain English text
+stands out, as does layout that breaks under longer text.
+
+## Adding a language
+
+1. Copy `web/src/locales/en/` to `web/src/locales/<code>/` and translate the
+   values. Keep the keys, placeholders (`{{name}}`), and `Trans` tags.
+2. Add the language to `UI_LOCALES` in `web/src/i18n/locales.ts`, with its
+   `Intl` locale and text direction.
+3. Add the same code to `DashboardLocales` in
+   `internal/services/site_locales.go`. The server only accepts saved
+   languages from this list.
+4. Add the language's emails to `emailStrings` in `internal/services/email.go`.
+   `TestEmailStringsCoverDashboardLocales` fails until every kind is there.
+
+A namespace missing from a new language falls back to English, so a partial
+translation can ship.

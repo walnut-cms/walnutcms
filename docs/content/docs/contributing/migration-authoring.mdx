@@ -1,0 +1,41 @@
+---
+title: Migration authoring
+description: Write schema changes that keep rollback safe, and repair failed migrations.
+icon: GitPullRequest
+---
+
+How the database decides which releases can run is described in
+[Updates and rollback](/docs/self-hosting/updates#which-releases-can-run).
+This page is for people writing migrations. Generate them as described in
+[Schema workflow](/docs/contributing/schema-workflow).
+
+Keep GORM models and the Atlas schema loader as the source of truth. Generate SQL with Atlas. Once stable history is published, never edit, renumber, reuse, or insert behind published migration IDs. Development baseline replacement never automatically resets an installation.
+
+Use **expand, synchronize/backfill, switch, contract**. Old inserts must remain valid; old updates must preserve newer values. Renames/type changes need retained representations and synchronization covering old writers too. Constraints, defaults, JSON formats, deletion behavior, and background processing are part of compatibility. Preserve originals when conversion is lossy. Purging retained user data is a separate explicit action.
+
+`make schema-diff` runs the migration safety check after Atlas generates SQL (`make schema-review` runs it alone, and `go test ./...` runs it in CI). It flags statements that can break older releases: dropping or renaming tables, columns, types, or enum values; changing a column type; making a column required or adding a required column without a default; adding a check, foreign key, unique, or primary key constraint or unique index to an existing table; and deleting rows. Changes to tables created by the same migration are ignored. A flagged migration needs an entry in `migrations/compatibility.go`:
+
+```go
+var Reviews = map[int64]Review{
+	20261015120000: {Compatibility: BreaksOlderReleases, Reason: "drops sites.legacy_theme, which releases before 2.4 read"},
+	20261020090000: {Compatibility: OlderReleasesCompatible, Reason: "the new unique index covers a column no release writes duplicates to"},
+}
+```
+
+`BreaksOlderReleases` raises the rollback floor when the migration is applied, so releases before it stop being rollback targets. Prefer a compatible expand step now and the breaking contract step in a later release, so a rollback window remains. A migration the check does not flag can still be marked breaking when it changes data in a way older releases cannot handle.
+
+Transactional schema SQL, receipt, rollback floor, attempt completion, and generation commit together with synchronous durability. A crash after commit but before golang-migrate clears `dirty` is repaired from the matching receipt, without replaying SQL.
+
+Generated SQL cannot issue transaction control or change session settings. The coordinator owns those settings; quoted PL/pgSQL function bodies remain supported. A failed transaction can retry only after the repair command verifies its immutable attempt checksum, missing receipt, and complete predecessor history. A committed nontransactional repair also reconciles interrupted attempts before clearing the dirty cursor.
+
+Register data transformations with `database.RegisterDataMigration`, naming the schema migration they need in `RequiredSchema`. Each runs right after that migration and before any later one, so a skipped-version upgrade (2.0 to 2.2) runs 2.1's backfill before 2.2's migrations that may depend on it. Batches commit data and checkpoints together. IDs are immutable and applied work never replays; a changed transformation needs a new ID. After older writers run, maintain synchronization or introduce a new reconciliation task instead of resetting migration success.
+
+Nontransactional SQL requires a compiled `RegisterNonTransactionalProcedure`, bound to the Atlas SQL checksum. Inspection must prove physical validity, including `pg_index.indisvalid` for indexes. The declared resume procedure handles partial state without discarding user data. Undeclared concurrent-index SQL is rejected. Required work completes before traffic opens.
+
+
+## One-way features
+
+A feature that writes a data format older releases cannot read must be activated
+explicitly. Declare it in `internal/releasecompat/capabilities.go`, and call
+`database.RequireFeatureActivation` inside the write transaction. A UI flag is
+not authorization.

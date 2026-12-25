@@ -1,0 +1,69 @@
+---
+title: Plugin API
+description: The API a running sidecar plugin uses to read its job and import content.
+icon: Code
+---
+
+A running plugin calls `/api/plugin/v1` with `Authorization: Bearer
+$CMS_TOKEN`. Each route needs the listed permission, requests are rate limited
+per run, and a `429` carries `Retry-After`.
+
+## Routes
+
+| Route | Permission | Purpose |
+|---|---|---|
+| `GET /run` | any | Run ID, plugin, site, approved permissions, and the job of a job run |
+| `POST /heartbeat` | any | Report `{"progress": {...}, "message": "..."}` for the admin UI |
+| `GET /jobs/{jobId}/file` | any | Stream the staged source file (supports `Range`) |
+| `POST /jobs/{jobId}/status` | any | Claim (`running`) and finish (`completed`, `failed`) a job |
+| `GET /{site}/limits`, `GET /{site}/import/refs` | `content:import` or `media:import` | Upload limit and import ledger |
+| `POST /{site}/import/terms:batch`, `entries:batch` | `content:import` | Import taxonomy terms and entries |
+| `POST /{site}/import/assets` | `media:import` | Import one media file |
+| `POST /egress/authorize` | `network:public` | Used by the egress proxy, not by plugins |
+
+Heartbeats are optional; runs are kept alive by the runner, not by the plugin.
+A service plugin finds work in the heartbeat response, which carries the oldest
+pending job. A job run only ever sees its own job.
+
+## Job flow
+
+1. Read the job from `GET /run` (job plugins) or a heartbeat (service plugins).
+2. Claim it with `POST /jobs/{jobId}/status` and `{"status": "running"}`. The
+   claim binds the job to the claiming run; other runs get `404` for it. A
+   second claim, or a claim of a canceled job, gets `409`.
+3. Stream the staged file from `GET /jobs/{jobId}/file`.
+4. Import through `/{site}/import/*`.
+5. Report `{"status": "completed"}` or `{"status": "failed"}` with a message.
+
+Terminal statuses delete the staged file. If a job's run is lost or stopped
+before it claims the job (its runner went away or shut down, the plugin was
+updated, the runner was full), the job is retried with a new run, up to three
+attempts. A run that ends while a job it claimed is still running fails the job
+with the reason, for job and service plugins alike. Only an active run can
+claim or finish a job: a claim from a run that is ending gets `409`.
+
+## Upload limit
+
+```http
+GET /api/plugin/v1/{site}/limits
+Authorization: Bearer cmsp_...
+```
+
+Returns `{ "data": { "asset_upload_max_bytes": 52428800 } }`, the authoritative
+per-asset upload limit derived from the `max_upload_size_mb` setting. Importers
+must honor this value instead of guessing CMS settings.
+
+## Runner API
+
+Plugin runners use `/api/runner/v1` with `Authorization: Bearer
+$PLUGIN_RUNNER_SECRET` and an `X-Walnut-Runner-ID` header. The API answers
+`503 runner_api_disabled` until `PLUGIN_RUNNER_SECRET` is set. Runners never
+receive database access; everything they need arrives through these routes:
+
+| Route | Purpose |
+|---|---|
+| `POST /sync` | Report owned runs; receive runs to start, stop, and forget |
+| `GET /runs/{runId}/package` | Download the package of an active run the runner owns |
+| `POST /runs/{runId}/package-mismatch` | Record a package that failed its checksum in the audit log |
+
+See the [API reference](/docs/reference) for the exact payloads.

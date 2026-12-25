@@ -1,0 +1,328 @@
+---
+title: Admin design system
+description: Visual, responsive, and component conventions for the WalnutCMS admin UI.
+icon: Palette
+---
+
+The WalnutCMS admin uses a compact neutral interface designed for content-heavy
+workflows. Shared tokens and primitives live under `web/src`, and reachable
+pages should compose those primitives instead of recreating page headers,
+panels, tables, or empty states locally.
+
+## Themes
+
+Light mode puts a white workspace on a pale grey page. Dark mode uses a near-black
+workspace on a slightly darker page, and separates surfaces with borders. The
+neutrals carry the interface, with one lavender accent, the `--brand` token. It
+marks:
+
+- the screen's primary action,
+- the current place, such as the icon of the current page in the sidebar,
+- keyboard focus, checked controls, and selected rows,
+- an active filter, and links in text,
+- the first series in a chart.
+
+`--violet` is the accent's text tone and `--brand-soft` its faint fill. Do not
+tint whole cards or page regions. The editor's **Ask AI** button keeps a violet
+tint, because AI is a separate mode.
+
+Light text on a dark surface looks brighter and heavier than the same text on
+white. Dark mode compensates in `index.css`: text sits at 91% lightness instead
+of near white, and the font weights are lighter (380, 480, 560).
+
+Use semantic Tailwind tokens such as `bg-background`, `bg-card`, `bg-sidebar`,
+`text-foreground`, `text-muted-foreground`, and `border-border`. Do not hard-code
+light or dark surface colors in a page component.
+
+Theme preference is managed by `ThemeContext` and stored under `cms_theme` as
+`light`, `dark`, or `system`.
+
+## Logo
+
+The mark is four lobes, three in the foreground colour and one in violet. The
+violet is `--brand-mark`, which is lighter in dark mode. In the dashboard, use
+`BrandIcon`; it is inline SVG, so it follows the chosen theme. Show the mark
+without a tile, border, or shadow behind it.
+
+`logo.svg` at the repository root is the master. The browser tab icons
+(`web/public/icon.svg`, `docs/public/icon.svg`, `www/public/favicon.svg`) are
+copies of it and follow the operating system's theme. The docs and marketing
+sites draw the same paths in `docs/src/components/brand-icon.tsx` and
+`www/src/components/Brand.astro`. The marketing site's social preview image
+(`www/public/og.png`) shows it too. After changing the mark, update all of these
+and record the screenshots and films again.
+
+## Buttons and actions
+
+Each screen has one primary action, the `default` Button: a solid fill in the
+`--brand` token. Everything else uses `outline`, `secondary`, or `ghost`. Actions
+inside a card or section are `outline`, and small (`sm`) buttons are never the
+screen's primary action, with one exception: saving a settings group that has its
+own save.
+
+- `neutral` is a solid fill in the `--primary` token, near-black in light mode and
+  near-white in dark mode. The content editor uses it for steps that do not move
+  an entry forward: **Save draft**, and a workflow step back to draft.
+- `destructive` is a solid red fill, for confirming something that cannot be
+  undone. `link` is accent-coloured text.
+- In the content editor, unsaved edits give **Save draft** the solid fill.
+  Otherwise the workflow's next step has it, chosen by `primaryTransitionKey`, and
+  **Save draft** is `ghost`. The workflow steps are one split button
+  (`WorkflowActions`): the next step, and a menu with the others.
+- Page-level save actions go top right in `PageActions`. A settings group saves
+  from the row under its frame, aligned right.
+- Icons inside a Button rely on the Button's gap. Do not add margin to them.
+- A `default` or `sm` Button with an icon and a label trims 2px of padding on the
+  icon side only, so the label side does not look cramped. When an icon trails
+  bare text, wrap the text in a `<span>` so the icon is the last element. A Button
+  with only an icon uses an `icon` size.
+- Buttons come in three heights: 36px (`default`, `icon`), 32px (`sm`,
+  `icon-sm`) and 28px (`xs`, `icon-xs`, for dense toolbars such as the editor's).
+  On phones each steps up 4px for touch.
+- Inputs, selects, textareas, checkboxes, and outline buttons share the
+  `--border-strong` border. Structure (cards, tables, dividers) uses the
+  `--border` hairline.
+
+## Row actions
+
+`RowAction`, `RowActions`, and `RowMenuButton` are the only row action patterns.
+Up to two actions are neutral icon buttons with a tooltip; more than two go in a
+`…` menu. Colour appears only on hover, and only for a destructive action.
+
+## Colour and status
+
+Colour carries meaning. `StatusBadge` shows a state that can change, using these
+tones:
+
+| Tone | Meaning |
+|---|---|
+| `success` | Active, enabled, published, healthy |
+| `warning` | Needs attention, in review, pending |
+| `info` | Scheduled, running |
+| `danger` | Failed, disabled, revoked, spam |
+| `neutral` | Draft, inactive, or anything without a stronger meaning |
+
+`Badge` is a neutral chip for metadata such as a type, key, role, or count. Roles
+are never colour-coded. Content stage colours come only from
+`contentStagePresentation`, so a stage looks the same on every screen. `Notice`
+is the inline message for a page or form.
+
+Body and muted text meet 7:1 in both themes, and status text meets 4.5:1 on its
+tinted background. Status dots and stage colours in charts use the `-solid` colour
+tokens, such as `bg-success-solid`; the plain tokens are for text. In light mode
+most solid tones fall below 3:1 on white, so a dot or segment always has a text
+label beside it. Avoid lowering text opacity with classes such as
+`text-muted-foreground/70`. Disabled text fields stay legible: they use muted text
+on a muted background instead of opacity, because people still need to read their
+values. The image crop workspace is always dark, so it uses fixed colours.
+
+## Charts
+
+Charts use the shared components in `web/src/components/charts`: `ColumnChart`
+for daily counts (stacked when it has more than one series), `Sparkline` for a
+stat tile trend, `BarList` for ranked counts, `SegmentedBar` for parts of a
+whole, `StatusDonut` for entries by workflow stage, and `Meter`, `TickMeter`, and
+`RingMeter` for a rate. They draw with plain HTML and SVG, so there is no chart
+library.
+
+Series colours come from the `chart-1` to `chart-5` tokens (lavender, peach, teal,
+yellow, pink). They mean identity, not status, so a status colour is never used
+for a series. A measure keeps one colour everywhere on a page, so a tile's
+sparkline matches its full chart. All but lavender fall below 3:1 on white, so
+every chart also shows its values as text or in a screen reader table, and labels
+and values use text colours, never the series colour. `ColumnChart` shows every
+series for a day on hover, and on keyboard focus with the arrow keys.
+
+## Typography
+
+The interface face is Geist, self-hosted through the
+`@fontsource-variable/geist` package and imported in `main.tsx`, so the admin
+does not depend on a font CDN.
+
+JetBrains Mono is for text people copy or type exactly: API keys, secrets, code
+blocks, hashes, and the inputs where a key or slug is edited. A slug, key, ID or
+path that is only shown, such as the slug under a title or the request path in
+the audit log, is 12px muted interface text. Monospace in a list makes a second
+typeface the texture of the page.
+
+Muted text (`text-muted-foreground`) is for metadata: descriptions, helper
+text, timestamps, counts, captions, table headers, and stat labels. Row content
+and sentences such as "Maya created asset" use the foreground colour. So does the
+selected tab; the others are muted. When muted text becomes the default voice of a
+screen the interface reads grey even though every pair passes 7:1.
+
+The Tailwind size names resolve to five sizes in `index.css`: 12, 14, 16, 20, and
+24px. Shared components
+add 11px, 13px, and 15px for small steps between them, so take text styles from a
+component instead of setting a size on a page.
+
+| Size | Use |
+|---|---|
+| 11px | Table headers and sidebar group labels, in uppercase |
+| 12px | Captions, badges, and counts |
+| 13px | Small buttons, tabs, stat labels, and card descriptions |
+| 14px | Body text, controls, and navigation |
+| 15px | Card and section titles, and page descriptions |
+| 16px | Dialog titles |
+| 20px | Stat values, and page titles on mobile |
+| 24px | Page titles |
+
+24px belongs to the page title alone, so a screen has one largest element.
+
+The content editor's writing canvas is the one exception. Its title, summary
+and body are the article being written, not interface, so they use a reading
+scale defined in `index.css`: the title is 44px (32px on phones) through
+`.editor-title`, the summary 20px (18px on phones) through `.editor-summary`,
+and the body 18px with headings at 32, 26, 21, 18, 16 and 14px through the
+editor's `canvas` variant (`.editor-canvas`). Nothing outside the canvas uses
+these sizes. A rich text field framed among other fields keeps smaller headings,
+from 28px down to 14px.
+
+Card and section titles have no icon. `CardHeading` renders a card's title and
+description as a heading. All labels, buttons, and titles use sentence case,
+keeping acronyms and product names. Only table headers and sidebar group labels
+are uppercase. Never use CSS `capitalize`: turn a stored token such as
+`super_admin` into a label with `sentenceCase` from `lib/format.ts`. Use regular
+weight for body text, and medium for titles, labels, buttons, badges and the key
+value in a row. Outside headings in the content editor, semibold is rare.
+
+## Wording
+
+- Seeded names follow the same sentence case as the interface: `In review`,
+  `Submit for review`, `Super admin`, `Featured image`.
+- A page-level button that starts something new says **New** (`New site`,
+  `New user`), and so does the page or dialog it opens. The button that
+  confirms says **Create** (`Create site`). **Add** is for adding an item to
+  the record already open, such as a field, an option or a stage.
+- One thing has one name. The sidebar item, the page title and the stat all
+  say `Assets`.
+- Say a fact once. Do not put a chip beside a label that already says it
+  (`Local filesystem` and `Local`), repeat a count that the page already shows,
+  or title a card with the page's own title.
+- A page description is a sentence and ends with a full stop.
+- A count on a tab uses `TabsCount`: a bare number after the label.
+
+Titles, buttons and navigation use slight negative tracking, set by their
+components. Every size uses its scale line height. Figures are tabular across the app so
+counts, dates and table columns line up; editor prose resets to proportional
+figures.
+
+## Dates
+
+`lib/format.ts` holds the shared formatters. Tables and records use `formatDate`
+(`3 Oct 2026`) or `formatDateTime` (`3 Oct 2026, 17:43`). Activity feeds use
+`formatRelativeTime`, with the exact time in a `title`. `formatDeviceName` turns a
+user agent into `Chrome 156 on Windows`.
+
+## Surfaces and depth
+
+- Radius follows size. A 16px checkbox uses 4px, menu items 6px (`rounded-sm`),
+  and 28px buttons 8px (`rounded-md`).
+- Controls of 32px and up use a 10px radius (`rounded-lg`, the `--radius` token).
+- Cards, tables, menus and the workspace use a 14px radius (`rounded-xl`), and
+  dialogs 18px (`rounded-2xl`).
+- Nested corners stay concentric: an element inset by a gap uses the outer
+  radius minus the gap. Tabs are a 36px track with a 10px corner and a 3px inset,
+  holding 28px triggers with a 7px corner.
+- Content images (editor images, the asset preview) take the `image-outline`
+  utility: a 1px inset outline at 10% black, or 10% white in dark mode. Never a
+  tinted grey, which shows as a coloured fringe. Logos and other transparent
+  artwork have none.
+- Pills (`rounded-full`) are for avatars, badges and status. `UserAvatar` is the
+  one avatar style.
+- A `Card` with a header is a shell: the header sits on a muted fill, and the
+  content is a bordered well that sits flush with the frame. In dark mode the
+  shell has the card colour and the well is one step lighter. A card without a
+  header, and a `StatCard`, is one flat frame.
+- A table fills its `DataTableFrame`. With a footer such as `TablePager`, the table
+  becomes the well and the footer sits on the muted fill.
+- A `SettingsCard` puts its title and description on the page, its rows in one flat
+  frame split by hairlines, and its save under the frame.
+- Overlays (dialogs, menus, popovers, floating panels) use `shadow-overlay`. Solid
+  buttons, fields, the selected tab and `Surface` have a faint shadow of their own.
+  In dark mode `shadow-card` is a hairline ring instead. Do not add other shadows.
+- Avoid placing a card inside another card. Use sections, separators, or muted
+  surfaces to express hierarchy inside a panel.
+
+`Page`, `BackLink`, `Surface`, `StatCard`, `DataTableFrame`, `EmptyState`,
+`Notice`, `StatusBadge`, and `UserAvatar` provide the standard page and
+content-building APIs. `BackLink` is the one way back to a parent page.
+
+## Responsive shell
+
+At desktop widths, the integrated sidebar is 260px wide and can collapse to a
+72px navigation rail. The content editor opens with it collapsed, and keeps its
+own collapsed state so expanding it there does not change other pages. The
+workspace is a separately rounded, bordered surface with an 8px outer gutter.
+Sidebar groups use spacing and labels, or a short rule on the collapsed rail. They
+run in order: Workspace, Content, Configuration, Administration. Below 1024px the sidebar becomes
+a modal drawer and the workspace returns to an edge-to-edge canvas below a
+compact top bar. Pages use 16px padding on mobile and expand to 24–32px on
+larger screens.
+
+Idle navigation labels use the foreground colour, the same as body text, and
+only their icons are muted. The current page is a grey chip with a hairline edge
+and an accent-coloured icon, so it is the strongest item in the list.
+
+Tables must remain inside an overflow-safe data frame. Rows are 44px for one
+line of content, and about 50px when a cell stacks a second line, such as a
+slug under a title. Cells use 6px vertical padding. In a checkbox
+matrix, such as role permissions, the whole cell is the click target. A list page puts its status tabs and its filter on one toolbar
+row, and the entry count in the table footer. A `StatCard` is a label
+and a value, with an optional icon, trend, meter, and caption. Toolbars and page headers
+wrap or stack on narrow screens, and essential actions must not depend on hover.
+
+A column of free text, such as a title, must not set the table's width. Give
+that cell `w-full min-w-28 max-w-0`, truncate its content, and give the `Table`
+`min-w-0` (its default `min-w-max` would let a full-width column stretch the
+table without limit). The cell then takes the width the other columns leave. Decide which columns a narrow screen keeps
+instead of letting the table scroll. The content list follows the width of its
+own container, not the window. It keeps the title and row actions when narrow and
+shows the status under the title, then adds Status at 448px, Updated at 576px,
+Author at 640px and the languages at 720px.
+
+## Icons
+
+Icons are Phosphor at regular weight, 16px in body and controls and 18px in the
+sidebar. The fill weight marks a completed step in setup, and the checkbox tick is
+bold so it reads at 14px. The build drops the weights the dashboard does not use
+(`web/vite/iconWeights.ts`). An icon and its label sit 6px apart in
+buttons and 10px apart in navigation.
+
+An icon has to tell items apart. Two navigation items never share one, and a
+list does not repeat the same icon on every row as decoration. When an icon
+sits in a container, the container is the `EmptyStateIcon` shape: 48px, 10px
+radius, hairline border. Every empty state is built from `EmptyState` and its
+parts. A row's name opens the row, so the action is next to its label as well
+as in the row actions.
+
+## Interaction
+
+Keep transitions short and limited to state changes, navigation collapse, and
+overlays. All controls require visible keyboard focus in both themes. Hover-only
+styling applies only on hover-capable pointers: Tailwind's `hover:` already
+does, and plain CSS goes under `@media (hover: hover)`. Every scrollable
+dialog, menu, drawer and side panel uses `overscroll-contain`, so scrolling past
+its end never moves the page behind. Preserve accessible names when changing
+visual structure because route automation and assistive technology use the same
+labels.
+
+Motion follows how often something is seen. The more often, the less it moves:
+
+- Two easing tokens: `--ease-out` (`cubic-bezier(0.23, 1, 0.32, 1)`) for
+  enters, exits and presses, and `--ease-in-out` (`cubic-bezier(0.77, 0, 0.175,
+  1)`) for things that move on screen, such as the sidebar collapsing. Never
+  `ease-in`. Name the properties a transition covers; never `transition-all`.
+- Menus, selects, popovers and tooltips scale in from their trigger, then close
+  faster than they open (100ms). Dialogs and the mobile drawer open in 200ms
+  and close in 150ms, rising out of a 4px blur. Dialogs stay centred. Switching
+  tabs fades the new panel in out of a 2px blur.
+- A Button scales to 0.97 while pressed.
+- Tooltips share one app-wide provider. The first waits 400ms. Once one is
+  open, its neighbours open at once with no animation.
+- A page fades in over 120ms (`.page-enter`, set by `Page`).
+- An icon that swaps for another (the copy tick, the theme toggle) goes through
+  `IconSwap`, which blurs and scales the new icon in. It does not animate on
+  first render.
+- Under `prefers-reduced-motion`, movement goes (scale, slide, transforms,
+  size changes and loops) and short opacity and colour fades stay.

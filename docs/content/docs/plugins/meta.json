@@ -1,0 +1,18 @@
+{
+  "title": "Plugins",
+  "description": "Built-in and sidecar plugins",
+  "icon": "Puzzle",
+  "root": true,
+  "pages": [
+    "---Use plugins---",
+    "index",
+    "permissions",
+    "how-plugins-run",
+    "isolation",
+    "---Deploy---",
+    "runner",
+    "---Build a plugin---",
+    "build",
+    "plugin-api"
+  ]
+}

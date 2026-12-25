@@ -1,0 +1,112 @@
+---
+title: Sites
+description: Run many websites from one instance, each with its own content, media, and API keys.
+icon: Globe
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+One WalnutCMS instance can run many sites. Each site keeps its own content, schemas, media, and API keys, while people and platform settings are shared. A media company running three news sites, for example, can assign editors to specific sites while super admins oversee everything.
+
+<MultiSiteDiagram />
+
+## Creating a site
+
+In the dashboard, open **Sites** and select **New site**. To use the API, send a `POST` request to `/api/admin/sites-management` with the site details.
+
+<Screenshot name="sites" alt="The sites page listing two sites with their domain, storage provider, and status." />
+
+The **site ID** is the string identifier used in API routes (for example, `marketing` or `docs`). Using lowercase letters, numbers, and hyphens is the safest convention. A few IDs are reserved because API routes use them next to the site ID: `agents`, `api-behavior`, `api-cache-policies`, `backups`, `egress`, `heartbeat`, `jobs`, `plugins`, `roles`, `run`, `settings`, `sites`, `sites-management`, `system`, and `users`.
+
+<Callout type="warn" title="Site ID vs site name">
+The site ID is not the same as the site name. The site name is an editable display label in the dashboard. The site ID is the permanent identifier used in admin paths, public REST paths, GraphQL endpoints, API keys, cache policies, and related foreign keys.
+</Callout>
+
+<Callout type="info">
+When a site is created, the backend bootstraps a default editorial workflow, `categories` and `tags` taxonomies, and a public `article` content type.
+</Callout>
+
+**Default language** sets the language content is written in first, such as `en`
+or `pt-BR`. Add more languages later in the site's **Languages** section. See
+[Localization](/docs/guides/localization).
+
+## Managing a site
+
+Select a site's row in **Sites** to open its page at `/sites/{id}`. The page
+splits the site's configuration into sections, each with its own URL such as
+`/sites/{id}/api-keys`:
+
+| Section | What it holds |
+| --- | --- |
+| **General** | Name, domain, description, and the fixed site ID |
+| **Storage** | The storage provider and its bucket settings |
+| **Languages** | The languages the site publishes in, the default, and each language's fallback |
+| **API** | API mode, whether an API key is required, and the public REST and GraphQL URLs |
+| **Preview** | The frontend route that opens drafts. See [Preview](/docs/guides/preview) |
+| **API keys** | Creating, revoking, and deleting the site's API keys |
+| **Caching** | Cache policies that apply only to this site |
+| **AI apps** | Whether [AI apps](/docs/guides/ai-apps) may use this site, and whether they may publish |
+| **Danger zone** | Deactivating, reactivating, and deleting the site |
+
+Each group saves on its own and sends only what changed. Unsaved edits survive
+switching sections, and the section list marks sections that have them.
+Deactivating and deleting are also in each row's menu on the **Sites** list.
+
+## Per-site storage
+
+Each site can use a different storage provider: R2 or S3 with its own credentials and bucket, or the server's local filesystem. The provider is chosen when a site is created, bucket credentials are required for R2 and S3, and the settings can be updated later in the site's **Storage** section. Access keys left blank there keep the stored ones.
+
+| Field | Description |
+|---|---|
+| `storage_provider` | `r2` (default), `s3`, or `local` |
+| `r2_bucket`, `r2_access_key`, `r2_secret_key`, `r2_endpoint`, `r2_public_url` | Cloudflare R2 bucket, credentials, endpoint, and public base URL |
+| `s3_bucket`, `s3_access_key`, `s3_secret_key`, `s3_region`, `s3_endpoint` | AWS S3 (or S3-compatible) bucket, credentials, region, and optional endpoint |
+| `s3_is_private`, `cloudfront_url`, `cloudfront_key_id` | Private S3 delivery through CloudFront |
+
+Access and secret keys are encrypted at rest and never returned by the API.
+
+<Callout type="info">
+See [Storage](/docs/self-hosting/storage) for setting up each provider.
+</Callout>
+
+## Per-site user access
+
+People can hold a different role on each site. When someone opens a site, WalnutCMS uses their role on that site.
+
+| Scenario | Effective Role |
+|---|---|
+| User has a site-specific role | Use the site role |
+| User has no site-specific role | Deny access to the site |
+| User is a super admin | Automatic access to all sites |
+
+Admins still need to be added to each site they work on. See [Users and roles](/docs/guides/users-and-roles).
+
+### One site per person
+
+Turn on **One site per person** in **Settings → Access** (the
+`restrict_users_to_single_site` setting) to keep people without a global `admin`
+or `super_admin` role on a single site. While it is on:
+
+- Assigning such a user to a second site returns `409 single_site_limit`.
+- Demoting an admin who belongs to several sites to a non-admin role returns the
+  same error. Remove the extra memberships first.
+- Memberships that already exceed the limit when you turn it on are kept. The
+  setting blocks new assignments; it does not remove access.
+
+## Deactivate or delete a site
+
+Deactivating a site takes it offline: every public URL for it returns `404`,
+while the dashboard, admin API, and plugins can still use it. Reactivate it at
+any time.
+
+A site can be deleted only when it holds nothing beyond the defaults it was
+created with: no entries, assets, forms, webhooks, API keys, members, or custom
+types, workflows, and taxonomies. If anything is left, deletion is refused with a
+list of what is blocking it. Deleting a site never deletes files from its storage.
+Deactivation is the usual way to retire a site.
+
+## Public API access
+
+API keys, the REST and GraphQL switch, and cache policies are covered in
+[Public API access](/docs/guides/api-access).

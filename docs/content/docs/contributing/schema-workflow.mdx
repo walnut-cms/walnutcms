@@ -1,0 +1,123 @@
+---
+title: Schema workflow
+description: Define database changes in Go models, generate SQL with Atlas, and apply migrations.
+icon: Database
+---
+
+This workflow is for contributors changing the CMS database. A normal installation
+applies the migrations already in the repository; it does not generate new ones.
+
+<SchemaPipelineDiagram />
+
+## Source of truth
+
+Define tables, indexes, unique constraints, checks, defaults, nullability, and
+foreign-key behavior in the GORM models under `internal/models/`. The loader at
+`cmd/schema-loader/main.go` selects the current models for Atlas. Retired models
+must not remain in that loader.
+
+Production uses `golang-migrate` to apply Atlas-generated SQL. It does not use
+GORM `AutoMigrate`.
+
+## Inspect and generate
+
+Install the [Atlas CLI](https://atlasgo.io/docs) and Docker, then run these
+commands from the repository root. Each starts a throwaway PostgreSQL 17 dev
+database through `scripts/atlas_dev.sh`, so run Atlas commands that need a dev
+database through these targets rather than calling `atlas` directly:
+
+```bash
+make schema-inspect
+make schema-diff name=describe_change
+```
+
+Update the Go models before generating SQL. `make schema-diff` also runs
+`make schema-review`, which fails when the new migration contains a statement
+that can break older releases and has no review entry in
+`migrations/compatibility.go` (see
+[Migration authoring](/docs/contributing/migration-authoring)).
+Review the generated migration for the intended constraints and indexes. Do not maintain schema rules only in SQL
+or hand-write migrations unless a documented tool limitation requires it.
+
+### PostgreSQL extensions
+
+GORM cannot declare extensions, and Atlas Community rejects a desired schema
+that contains `CREATE EXTENSION`. This is the only tool limitation that puts
+hand-written SQL in a migration:
+
+- `scripts/atlas_dev.sh` installs the extensions the models use in the dev
+  database before Atlas connects. Indexes that depend on them, such as the
+  `gin_trgm_ops` trigram indexes on content entry titles and slugs, stay in the
+  model tags.
+- The baseline migration starts with a hand-written
+  `CREATE EXTENSION IF NOT EXISTS` statement and its down migration ends with
+  the matching `DROP EXTENSION`.
+
+To depend on another extension, add it to the list in `scripts/atlas_dev.sh`
+and to those hand-written statements. The CMS uses only `pg_trgm`, which
+PostgreSQL 13 and later trust: a role with `CREATE` on the database can install
+it without superuser rights.
+
+### Restore working tables
+
+A restore creates `restore_carryover_*` tables at run time and drops them when
+it finishes (see [Architecture](/docs/contributing/architecture)). They have no
+model and no migration, because neither tool can express them:
+
+- Each table is a copy of the live table or query it comes from, made with
+  `CREATE TABLE ... AS`, so its columns follow whatever schema the restore
+  started from. A GORM model or an Atlas migration fixes the columns in advance
+  and would need a second definition of every copied table.
+- Their presence is the signal that a restore is unfinished. Startup looks for
+  them to decide whether to merge state back, so permanent tables would break
+  that check.
+
+They are left out of backups and never hold application data after a restore, so
+`make schema-inspect`, which reads the models, does not list them. Add a table
+here only for state that must outlive `pg_restore`; anything else belongs in a
+model.
+
+## Apply
+
+With `DATABASE_URL` and the required application environment configured:
+
+```bash
+make migrate
+# Equivalent:
+go run ./cmd/server migrate
+```
+
+The normal server startup checks schema readiness and asks for migration when
+needed. It does not automatically apply pending migrations.
+
+## The baseline migrations
+
+Until the first stable release, `migrations/` holds one Atlas-generated baseline
+that is regenerated, not appended to. Schema changes may replace that baseline. Developers
+must explicitly recreate affected local databases and development backups; the
+application and migration commands never drop a developer's database automatically.
+
+The baseline is a fixed pair of migrations, not a single file:
+
+| Migration | Contents |
+|---|---|
+| `20260822220207_initial_schema` | The application schema, applied before the migration ledger exists |
+| `20260930204152_release_compatibility` | The migration ledger tables (`SchemaCompatibilityState`, `MigrationReceipt`, `MigrationAttempt`, `DataMigrationProgress`, `TrustedReleaseManifest`) |
+
+The migration runner treats these first two migrations as the ledger bootstrap
+and recovers them differently from later ones, so collapsing them into one file
+breaks it. Do not append a third migration before the first stable deployment.
+To change the schema, regenerate the pair:
+
+1. Delete both migrations and `atlas.sum`.
+2. Remove the five ledger models from `cmd/schema-loader` for the moment.
+3. Run `bash scripts/atlas_dev.sh migrate diff --env gorm initial_schema`.
+4. Restore the ledger models, then run
+   `bash scripts/atlas_dev.sh migrate diff --env gorm release_compatibility`.
+5. Rename the generated files back to the IDs above.
+6. Re-add the hand-written extension statements described above, then run
+   `make schema-hash`.
+
+After the first stable deployment, preserve the existing migrations and append
+Atlas-generated migrations for compatible changes. The repository instructions
+in `AGENTS.md` define when that transition happens.

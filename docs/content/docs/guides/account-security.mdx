@@ -1,0 +1,71 @@
+---
+title: Account security
+description: Edit your profile, change your password, set up two-factor authentication, and manage signed-in devices.
+icon: Lock
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Every account has a personal **Account security** page. Open it from your name
+in the sidebar, or go to `/account/security`. Any role can use it.
+
+<Screenshot name="account-security" alt="The account security page with password, two-factor authentication, and device session sections." />
+
+## Profile
+
+Your name, a link to a picture, and a short bio. Readers see them on entries you
+are the author of, when the content type
+[shows bylines](/docs/guides/content-types#bylines). Your email address is never
+shown. Changes apply to everything you have already published.
+
+## Password
+
+Passwords must be at least 15 characters and must not be on a list of common
+passwords.
+
+When you change your password, your other devices are signed out. If you use
+two-factor authentication, you confirm the change with a code from your
+authenticator app within 30 minutes; until then your old password keeps
+working.
+
+## Two-factor authentication
+
+Add an authenticator app (any TOTP app, such as 1Password, Google Authenticator,
+or Authy) under **Two-factor authentication**:
+
+1. Scan the QR code, or type the key into your app.
+2. Enter the six-digit code the app shows.
+3. Save the ten recovery codes somewhere safe. They are shown only once. Each
+   one can replace an authenticator code a single time.
+
+After that, signing in asks for a code after your password. You can regenerate
+recovery codes or remove the authenticator from the same page. Changing your
+two-factor setup signs out your other devices.
+
+<Callout type="info" title="When two-factor authentication is required">
+An administrator can require two-factor authentication for admins or for
+everyone in **Settings → Security**. If it is required for you and you have not
+set it up, the dashboard shows only the setup screen until you do, and you
+cannot turn it off. If you lose your authenticator and your recovery codes, a
+super admin can reset two-factor authentication for your account.
+</Callout>
+
+## Devices
+
+Each browser you sign in from is a separate session, listed under **Device
+sessions**. Sign out any one of them without affecting the others. Sessions
+last 30 days by default (**Session lifetime** in **Settings → Security**).
+
+A session is tied to the browser that created it: copying its cookie to another
+browser does not sign that browser in.
+
+## Connected AI apps
+
+AI apps you connected over MCP are listed under **Connected AI apps**, where you
+can disconnect them. See [AI apps](/docs/guides/ai-apps).
+
+## Confirming sensitive actions
+
+Some actions, such as changing settings, managing users, or rotating webhook
+secrets, ask you to confirm your password (or an authenticator code) if you have
+not done so in the last 30 minutes.

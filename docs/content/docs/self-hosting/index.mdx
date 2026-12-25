@@ -1,0 +1,47 @@
+---
+title: Overview
+description: What you need to run WalnutCMS, and which install method to choose.
+icon: Server
+---
+
+import { Card, Cards } from 'fumadocs-ui/components/card';
+
+WalnutCMS is a single Go binary that serves the API and the dashboard. Releases
+are published for Linux on `amd64` and `arm64`, as native binaries and as
+container images.
+
+## Requirements
+
+| Component | Requirement |
+|---|---|
+| Server | Linux, `amd64` or `arm64` |
+| Database | PostgreSQL 14 or newer |
+| File storage | Cloudflare R2, AWS S3 or an S3-compatible service, or a local directory |
+| Backups (optional) | `restic` 0.17 or newer, `pg_dump` and `pg_restore` at least as new as the database, and an S3-compatible bucket |
+| Email (optional) | Amazon SES, for password reset and email verification |
+| HTTPS | A domain name. The install script and Compose setup can configure Caddy for you |
+
+## Choose an install method
+
+<Cards>
+  <Card title="Install script" href="/docs/self-hosting/install-script">
+    Recommended. One command sets up Docker Compose or native services on Debian or Ubuntu.
+  </Card>
+  <Card title="Docker Compose" href="/docs/self-hosting/docker-compose">
+    One server, with the bundled or your own PostgreSQL.
+  </Card>
+  <Card title="Linux (systemd)" href="/docs/self-hosting/linux">
+    Native services on Debian or Ubuntu, without containers.
+  </Card>
+  <Card title="Kubernetes (Helm)" href="/docs/self-hosting/kubernetes">
+    Separate API, worker, and plugin runner Deployments that scale independently.
+  </Card>
+</Cards>
+
+## After installing
+
+1. [Claim the instance](/docs/self-hosting/first-owner) and create the owner account.
+2. Set up [storage](/docs/self-hosting/storage) for your first site.
+3. Configure [email](/docs/self-hosting/email) so people can reset passwords.
+4. Turn on [backups](/docs/self-hosting/backups).
+5. Add [monitoring](/docs/self-hosting/monitoring) and [health checks](/docs/self-hosting/health-checks).

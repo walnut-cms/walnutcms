@@ -1,0 +1,54 @@
+---
+title: Scheduling
+description: Publish an entry automatically at a set time.
+icon: CalendarClock
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Transitions with `requires_schedule: true` require a `scheduled_at` timestamp and
+move the entry to `scheduled` immediately. `scheduled_at` is an absolute
+RFC 3339 instant; send it with a UTC `Z` or an explicit offset. A background worker checks for due entries
+every minute and publishes their scheduled versions when the time arrives.
+
+<Steps>
+<Step>
+### Configure scheduling [!toc]
+Set a transition to require scheduling in the workflow editor.
+</Step>
+<Step>
+### User selection [!toc]
+When users select that transition, a date/time picker appears. The picker uses
+the browser's time zone and shows it below the field, including its offset on the
+selected date, so daylight-saving changes are accounted for.
+</Step>
+<Step>
+### Scheduled stage [!toc]
+The entry stays in the `scheduled` stage until the scheduled time. Its scheduled version is frozen; unschedule it to make further edits.
+</Step>
+<Step>
+### Auto-execution [!toc]
+The worker publishes the saved scheduled version and moves the entry to `published`.
+</Step>
+</Steps>
+
+## Schedule an entry in the editor
+
+1. Save the draft.
+2. In the side panel's **Publish** section, set **Publish at**.
+3. Save, then run the scheduling step (for example **Schedule**) from the action bar.
+
+The entry moves to the `scheduled` stage right away and is published at that
+time. Scheduling needs the `content:publish` permission, which `editor`,
+`admin`, and `super_admin` have by default.
+
+## Change or cancel a schedule
+
+A scheduled entry cannot be edited. Run **Unschedule and edit** to move it back to draft,
+make your changes, and schedule it again.
+
+<Callout type="info">
+Scheduled publishing needs a running worker process. Single-process installs
+(`PROCESS_ROLE=all`) include one. See [Scaling](/docs/self-hosting/scaling).
+</Callout>

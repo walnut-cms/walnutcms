@@ -1,0 +1,51 @@
+---
+import { ArrowRight } from '@lucide/astro';
+import { docs, github } from '../site';
+import Field from './Field.astro';
+import Film from './Film.astro';
+---
+<section class="hero" data-field-scene aria-labelledby="title">
+  <Field logo />
+  <div class="wrap">
+    <div class="intro" data-field-quiet>
+      <h1 id="title">One CMS for every site you&nbsp;run</h1>
+      <p>WalnutCMS is a headless CMS you host yourself. Give each site its own content, media, languages, and team, and publish to any frontend over REST or GraphQL.</p>
+      <div class="actions">
+        <a href={docs('guides/quick-start')} class="button primary">Get started <ArrowRight size={17}/></a>
+        <button class="button secondary" data-tour="0">Look around</button>
+      </div>
+      <p class="facts">In beta, under the <a href={github || '/license.txt'}>MIT license</a></p>
+    </div>
+    <div class="window" data-field-front>
+      <Film name="sites" priority
+        alt="Recording of the dashboard switching from the Marketing site to the Docs site. The articles, the content types and the counts all change."
+        shots={[{ chapter: 'first', wide: [0, 0, 1280], narrow: [0, 0, 640] }]} />
+    </div>
+  </div>
+</section>
+<script>
+  import type { ChapterEvent } from '../film';
+  // The logo lights its next lobe each time the recording moves to another site.
+  const hero = document.querySelector('.hero')!;
+  hero.addEventListener('film:chapter', event => {
+    if ((event as ChapterEvent).detail.chapter !== 'first') hero.dispatchEvent(new Event('field:turn'));
+  });
+</script>
+<style>
+  .hero { position: relative; isolation: isolate; overflow: clip; padding: calc(var(--header) + clamp(48px, 9.5svh, 108px)) 0 clamp(64px, 8vw, 128px); }
+  .intro { width: fit-content; max-width: 660px; }
+  h1 { font-size: clamp(45px, 6vw, 84px); line-height: .98; letter-spacing: -.05em; }
+  p { margin-top: 22px; max-width: 33em; font-size: clamp(17px, 1.3vw, 18.5px); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+  .facts { margin-top: 18px; font-size: 14.5px; }
+  .facts a { text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+  .intro > * { animation: enter .8s var(--out) both; }
+  .intro > :nth-child(2) { animation-delay: .07s; }
+  .intro > :nth-child(3) { animation-delay: .14s; }
+  .intro > :nth-child(4) { animation-delay: .2s; }
+  .window { margin-top: clamp(44px, 7svh, 76px); border-radius: 16px; background: var(--screen); outline: 1px solid var(--frame-line); box-shadow: var(--shadow); animation: enter 1s .22s var(--out) backwards; }
+  @media (max-width: 700px) {
+    .window { border-radius: 12px; }
+    .window :global(dashboard-film) { aspect-ratio: 4 / 5; }
+  }
+</style>

@@ -1,0 +1,121 @@
+---
+title: Media library
+description: Upload, organize, crop, and resize images and files.
+icon: Image
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+**Assets** is each site's media library. Upload files, sort them into folders,
+search, edit alt text and captions, and create cropped or resized versions of
+images.
+
+<Screenshot name="assets" alt="The media library showing a grid of image thumbnails with folders, filters, and a search box." />
+
+Files are stored in the site's storage: Cloudflare R2, AWS S3, or the server's
+disk. An administrator sets this per site; see [Storage](/docs/self-hosting/storage).
+
+## Browsing files
+
+Switch between **Grid view** for thumbnails and **List view** for long filenames.
+Grid previews fit each image without enlarging it. Choose **Crop image previews**
+to fill the tiles, or **Fit image previews** to see the whole image. These
+controls only change the library display. The browser remembers your choices.
+The folder sidebar appears when the site has folders.
+
+## Upload
+
+Drag files onto the library or choose **Upload**. One file can be up to 50 MB by
+default; a super admin can change this with **Maximum file size** in
+**Settings → Uploads**. The server checks that each file really is the type it
+claims to be.
+
+The library shows a small thumbnail of each image. Thumbnails are made in your
+browser while you upload; when that is not possible, the server makes them in
+the background, and the original is shown until the thumbnail is ready.
+
+<AssetUploadDiagram />
+
+## Details
+
+Each asset keeps:
+
+| Field | Description |
+|---|---|
+| File name, type, and size | Taken from the upload |
+| Width and height | For images, corrected for camera rotation |
+| Animated | Whether the image is animated |
+| Alt text | Description for screen readers and search engines |
+| Caption | Optional caption |
+| Uploaded by | Who uploaded it |
+| Folder | Where it sits in the library |
+
+Set alt text from the asset's details after you upload. It matters for
+accessibility and search.
+
+When a site has more than one language, the details also have a
+**Translations** section with the alt text and caption in each language. The
+fields above stay the default text, used for languages without a translation.
+Public content returns the text in the requested language. See
+[Localization](/docs/guides/localization).
+
+### Where an asset is used
+
+The details list the entries that use the asset, in a media field or inside
+text, including drafts and scheduled versions. Entries that show it to readers
+now are marked **Live**. Older versions do not count.
+
+## Image variants
+
+<Screenshot name="image-editor" alt="The image editor dialog with a crop selection over an image, ratio buttons, output bounds, and a variant name field." />
+
+Open an image and choose **Edit image** to create a named **variant**, such as
+`hero` or `square`. The original is never changed.
+
+- **Crop** freely, or to 1:1, 4:3, 3:2, 16:9, 9:16, or the original ratio.
+- **Rotate** by 90°, **flip** horizontally or vertically, and **zoom**.
+- **Resize** by setting maximum output bounds. Images are never enlarged.
+
+Variants keep the original's file format. JPEG, PNG, GIF, WebP, and AVIF images
+can be edited. Animated images and images over 40 megapixels can be downloaded
+but not edited, and outputs are limited to 8192 px on each side.
+
+Variant names are lowercase slugs. Saving over an existing name asks for
+confirmation and gives the new version a new URL, so caches never serve the old
+image. Existing variants can be copied or deleted from the same editor.
+
+Variants are rendered in your browser when possible. When it is not (for
+example a GIF, a very large output, or a bucket that does not allow
+cross-origin reads), the editor lists the variant under **Rendering on server**
+and updates once it is ready.
+
+<Callout type="info">
+For the browser to render variants of stored images, the bucket must allow `GET`
+requests from the dashboard's origin (CORS). Without it, variants are rendered
+on the server instead. See [Storage](/docs/self-hosting/storage).
+</Callout>
+
+In the editor, rich text images and media fields can use the original or any
+variant. The [public API](/docs/api/public-content#including-related-data) returns
+the original, the thumbnail, and every variant, so your frontend picks the right
+size.
+
+## Delete
+
+Delete one asset, or select several and delete them together. Deleted assets
+disappear from the library immediately; their files, thumbnails, and variants are
+removed from storage in the background and retried if storage is unavailable.
+Deletion cannot be undone.
+
+If entries use what you are deleting, the confirmation names them. You can still
+delete it, and those entries stop showing it. Roles without
+`assets:delete_in_use` are asked to remove it from the entries first.
+
+## Permissions
+
+| Permission | Allows |
+|---|---|
+| `assets:view` | Browse and search the library |
+| `assets:upload` | Upload, edit details and variants, manage folders |
+| `assets:delete` | Delete assets and folders |
+| `assets:delete_in_use` | Delete assets that entries use. Needs `assets:delete` too |

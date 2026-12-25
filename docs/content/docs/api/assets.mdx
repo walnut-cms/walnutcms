@@ -1,0 +1,396 @@
+---
+title: Assets
+description: Manage media files and asset storage.
+icon: Image
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All asset endpoints are scoped to a site and located at `/api/admin/{site}/assets`.
+
+## List assets
+
+```http
+GET /api/admin/{site}/assets
+```
+
+**Query Parameters**
+
+| Parameter   | Type   | Description                       |
+| ----------- | ------ | --------------------------------- |
+| `search`    | string | Search by filename or alt text    |
+| `limit`     | int    | Number of results per page (default: 50) |
+| `offset`    | int    | Pagination offset                 |
+| `folder_id` | string | Restrict to a folder UUID, or `root` for assets in no folder |
+| `type`      | string | Restrict by media kind: `image` (any `image/*` MIME type) or `document` (everything else) |
+
+## Get asset
+
+```http
+GET /api/admin/{site}/assets/{id}
+```
+
+Returns one non-pending asset. This endpoint is useful for resolving stored asset
+references that are not present in the current page of the asset list.
+
+**Permissions:** `assets:view`
+
+## Check where assets are used
+
+```http
+GET /api/admin/{site}/assets/usage?ids={id},{id}
+```
+
+Returns the entries that use any of the given assets (at most 100), in a media
+field or by their URL inside text. Draft, live, and scheduled versions count;
+older ones do not. The response has the same shape as
+[entry usage](/docs/api/content-entries#check-where-entries-are-used). Without
+`content:view`, `entries` is empty and only the counts are returned.
+
+**Permissions:** `assets:view`
+
+## Asset stats
+
+```http
+GET /api/admin/{site}/assets/stats
+```
+
+Returns aggregate numbers for the media library: total asset count, total storage
+bytes, counts by media kind, and direct (non-recursive) asset counts per folder.
+A `folder_id` of `null` is the count of assets in no folder.
+
+```json
+{
+  "data": {
+    "total": 42,
+    "total_bytes": 10485760,
+    "types": { "image": 30, "document": 12 },
+    "folders": [
+      { "folder_id": null, "count": 20 },
+      { "folder_id": "550e8400-e29b-41d4-a716-446655440000", "count": 22 }
+    ]
+  }
+}
+```
+
+**Permissions:** `assets:view`
+
+## Folders
+
+Assets can be organised into nested folders. Folders are scoped to a site.
+Creating a folder with an omitted or blank `parent_id` creates a root folder.
+A malformed, missing, or other site's parent ID returns `400 invalid_parent`.
+A database failure during parent lookup returns `500 internal_error`.
+
+| Method & Path | Description |
+| --- | --- |
+| `GET /api/admin/{site}/assets/folders` | List all folders (flat; build the tree from `parent_id`) |
+| `POST /api/admin/{site}/assets/folders` | Create a folder (`{ "name", "parent_id"? }`) |
+| `PUT /api/admin/{site}/assets/folders/{id}` | Rename a folder |
+| `DELETE /api/admin/{site}/assets/folders/{id}` | Delete a folder |
+| `PUT /api/admin/{site}/assets/{id}/folder` | Move an asset (`{ "folder_id": "<uuid>" \| null }`) |
+| `PUT /api/admin/{site}/assets/bulk/folder` | Move several assets (`{ "ids": ["<uuid>"], "folder_id": "<uuid>" \| null }`) |
+
+Deleting a folder **reparents** its contents up one level: child folders adopt the
+deleted folder's parent, and assets in it move to that parent (or the root when the
+folder was top-level). Uploads accept an optional `folder_id` form field.
+
+<Callout type="info">
+Folder create/rename requires `assets:upload`; folder delete requires `assets:delete`.
+</Callout>
+
+### Asset list response
+
+```json
+{
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "site_id": "my-site",
+      "filename": "hero-image.png",
+      "storage_key": "uploads/550e8400-e29b-41d4-a716-446655440000/original.png",
+      "url": "https://cdn.example.com/uploads/550e8400-e29b-41d4-a716-446655440000/original.png",
+      "mime_type": "image/png",
+      "size_bytes": 204800,
+      "width": 2400,
+      "height": 1600,
+      "is_animated": false,
+      "transformable": true,
+      "transform_block_reason": null,
+      "thumbnail": {
+        "name": "thumbnail",
+        "url": "https://cdn.example.com/uploads/550e8400-e29b-41d4-a716-446655440000/system/thumbnail-a1b2c3.png",
+        "mime_type": "image/png",
+        "size_bytes": 16384,
+        "width": 480,
+        "height": 320,
+        "transform": { "width": 480, "height": 480 }
+      },
+      "variants": {
+        "hero-16x9": {
+          "name": "hero-16x9",
+          "url": "https://cdn.example.com/uploads/550e8400-e29b-41d4-a716-446655440000/variants/hero-16x9-d4e5f6.png",
+          "mime_type": "image/png",
+          "size_bytes": 92160,
+          "width": 1600,
+          "height": 900,
+          "transform": { "crop": { "x": 0, "y": 125, "width": 2400, "height": 1350 }, "width": 1600 }
+        }
+      },
+      "alt_text": "Hero banner",
+      "caption": "Main homepage hero",
+      "uploaded_by": "editor@example.com",
+      "uploader_id": "user-uuid",
+      "created_at": "2026-04-17T10:00:00Z"
+    }
+  ],
+  "meta": {
+    "total": 42,
+    "limit": 50
+  }
+}
+```
+
+Image responses include EXIF-corrected dimensions, animation state, a derived
+transformability result, the ready admin thumbnail (or `null` while unavailable),
+and ready custom variants keyed by their semantic name. Admin responses also
+include `render_jobs` while the server is rendering custom variants (see
+[Server rendering](#server-rendering)); it is omitted when none are queued.
+
+**Permissions:** `assets:view`
+
+## Upload asset
+
+```http
+POST /api/admin/{site}/assets
+```
+
+Send as `multipart/form-data`.
+
+**Fields**
+
+| Field      | Type   | Required | Description       |
+| ---------- | ------ | -------- | ----------------- |
+| `file`     | binary | Yes      | The file to upload |
+| `thumbnail` | binary | No      | A client-rendered admin thumbnail: the same format as `file`, fitted within 480 × 480 px without upscaling |
+| `alt_text` | string | No       | Alternative text  |
+| `folder_id` | string | No      | Target folder UUID. An invalid or foreign folder ID is ignored and the asset is stored at the root |
+
+Returns `201` with the created asset object. Files larger than the
+`max_upload_size_mb` setting (default 50 MB) return `413`, unsupported types
+return `415`, and structurally invalid images return `422 invalid_image`. The
+MIME type is detected from the file contents, not the client-supplied header.
+
+Images are validated from their container structure without decoding pixels.
+JPEG, PNG, GIF, WebP, and AVIF uploads record orientation-corrected dimensions
+(EXIF for JPEG and WebP, `irot` for AVIF) and animation state. A file whose
+headers are valid but whose pixel data is corrupt is accepted as an original;
+its thumbnail fails to render and it cannot be transformed. The original is
+immutable and upload success never depends on the thumbnail. Images over 40
+megapixels and animated images remain valid originals but do not get a thumbnail
+and cannot be transformed.
+
+The dashboard renders the thumbnail in the browser and sends it as `thumbnail`.
+The server checks only its header: same format as the original and exactly the
+planned size. A missing or mismatched thumbnail is discarded and the server
+renders one in the background instead.
+
+**Permissions:** `assets:upload`
+
+## Create or replace an image variant
+
+```http
+PUT /api/admin/{site}/assets/{id}/variants/{name}
+```
+
+`name` is a required lowercase slug of 1–64 characters, such as `hero-16x9`.
+The transform accepts geometric operations only:
+
+```json
+{
+  "crop": { "x": 0, "y": 125, "width": 2400, "height": 1350 },
+  "width": 1600,
+  "height": 900,
+  "rotation": 90,
+  "flip_horizontal": false,
+  "flip_vertical": false
+}
+```
+
+Crop coordinates apply to the displayed, orientation-corrected image after
+clockwise rotation and flips. With both `width` and `height`, the result fits
+within that box; with only one, that edge is exact and the other keeps the
+aspect ratio. Images never upscale. Rotation must be `0`, `90`, `180`, or
+`270`. The result has the same MIME type and extension as the original;
+`format` and `quality` are rejected as unknown fields. Processing is limited to
+40 megapixels and an 8192 px output edge.
+
+There are two ways to send the request:
+
+- **Client-rendered** (what the dashboard does): `multipart/form-data` with a
+  `transform` field holding the JSON above and the rendered image as `file`.
+  The server validates the file's header against the planned output size and
+  format and publishes it. It returns `201` for a new name or `200` when
+  replacing one, with the updated asset. A rendition that does not match returns
+  `422 invalid_rendition`.
+- **Server-rendered**: `application/json` with only the transform. The server
+  validates the transform against the stored image (invalid transforms return
+  `422 invalid_transformation`), queues the render, and returns
+  `202 { "status": "pending", "name": "…" }`. The current variant of that name
+  keeps serving until the new one is published, which emits `asset.updated`.
+
+**Permissions:** `assets:upload`
+
+### Server rendering
+
+Renders that no browser produced (variant requests without a file, and
+thumbnails for API, plugin-imported, or dashboard uploads the browser could not
+render) are durable jobs processed by a worker process. Each job runs in a
+short-lived child process started from the server binary, at low priority, with
+one CPU thread and a capped heap. The process exits after one render, so an idle
+server holds no image codecs or decoded pixels, and a codec crash affects only
+that job.
+
+The worker is woken by PostgreSQL `NOTIFY` when a job is queued on any replica,
+sleeps until the next scheduled retry, and also checks every five minutes in
+case a notification was missed. Failed renders retry with exponential backoff up
+to five attempts. An image that cannot render, such as corrupt pixel data, fails
+immediately without retrying.
+
+While a custom variant is queued, admin responses list it in `render_jobs`:
+
+```json
+"render_jobs": {
+  "hero-16x9": {
+    "status": "pending",
+    "retrying": true,
+    "transform": { "width": 1600 },
+    "updated_at": "2026-01-15T10:30:00Z"
+  }
+}
+```
+
+`status` is `pending` or `failed`. A failed job with `retrying: false` has
+exhausted its attempts; send the variant request again to retry it. Deleting the
+variant name also cancels its queued job.
+
+## Delete an image variant
+
+```http
+DELETE /api/admin/{site}/assets/{id}/variants/{name}
+```
+
+The variant disappears from responses immediately. The endpoint returns `204`
+when object cleanup succeeds or `202` when cleanup is queued for retry.
+
+**Permissions:** `assets:upload`
+
+## Update asset metadata
+
+```http
+PUT /api/admin/{site}/assets/{id}
+```
+
+**Body**
+
+```json
+{
+  "alt_text": "Updated description",
+  "caption": "Updated caption"
+}
+```
+
+**Permissions:** `assets:upload`
+
+The alt text and caption on the asset are the default values, used when no
+translation matches the request's locale.
+
+## Asset translations
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/admin/{site}/assets/{id}/translations` | `assets:view` |
+| `PUT` | `/api/admin/{site}/assets/{id}/translations/{locale}` | `assets:upload` |
+| `DELETE` | `/api/admin/{site}/assets/{id}/translations/{locale}` | `assets:upload` |
+
+```json
+{ "alt_text": "Un phare au coucher du soleil", "caption": "Phare de Cordouan" }
+```
+
+`PUT` creates or replaces the asset's text in one locale. Expanded media in
+public content returns the translated alt text and caption along the request's
+fallback chain.
+
+## Delete asset
+
+```http
+DELETE /api/admin/{site}/assets/{id}
+```
+
+Records the deletion request in the database before removing the storage object.
+Successful deletion returns `204`. If storage is temporarily unavailable, the
+asset is hidden immediately and `202` is returned; the scheduler retries until
+the original, thumbnail, and all custom variant objects are removed, then deletes
+the database row.
+
+**Permissions:** `assets:delete`, and `assets:delete_in_use` when an entry uses
+the asset. Without the second one the request returns `403 asset_in_use`.
+
+## Bulk delete assets
+
+```http
+DELETE /api/admin/{site}/assets/bulk
+```
+
+**Body**
+
+```json
+{
+  "ids": [
+    "550e8400-e29b-41d4-a716-446655440000",
+    "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+  ]
+}
+```
+
+Returns `{ "data": { "deleted": number, "pending": number } }`. Pending assets are hidden
+and retried automatically, using the same durable process as single deletion.
+
+**Permissions:** `assets:delete`, and `assets:delete_in_use` when an entry uses
+any of the assets. Without it nothing is deleted.
+
+---
+
+## Storage
+
+Each site stores its files in Cloudflare R2, in AWS S3 or an S3-compatible service, or on the server's own disk. Choose the provider in the site settings; see [Storage](/docs/self-hosting/storage).
+
+Originals use `uploads/{assetID}/original.{ext}`. Versioned thumbnails and custom
+variants live below the same asset prefix, and their hash-bearing keys provide
+CDN cache busting when a semantic variant name is replaced.
+
+<Callout type="info">
+Uploads accept JPEG, PNG, GIF, WebP, AVIF, and PDF. Transformations apply only to
+static images and never convert formats.
+</Callout>
+
+<Callout type="info">
+The upload handler keeps only the first 1 MiB of a multipart body in memory; larger file parts are spooled to disk before being streamed to storage. Upstream proxy and server limits still apply.
+</Callout>
+
+## Permissions summary
+
+| Permission      | Description              |
+| --------------- | ------------------------ |
+| `assets:view`   | List and view assets     |
+| `assets:upload` | Upload and update assets |
+| `assets:delete` | Delete assets            |
+| `assets:delete_in_use` | Additionally required to delete assets that entries use |
+
+### Background thumbnails
+
+Uploads return after storing the original and committing the asset together
+with either the client-rendered thumbnail or a durable thumbnail job. Jobs run
+through [server rendering](#server-rendering). The original is usable
+immediately; `thumbnail` remains `null` until the job succeeds. Storage failures
+retry with backoff and never interrupt the CMS.

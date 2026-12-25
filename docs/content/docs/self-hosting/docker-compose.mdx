@@ -1,0 +1,122 @@
+---
+title: Docker Compose
+description: Run WalnutCMS on one server with Docker Compose.
+icon: Container
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The Compose deployment runs migration, API, worker, reverse proxy, plugin runner,
+and (optionally) PostgreSQL as separate services. An optional updater service
+adds updates from the dashboard. The
+[install script](/docs/self-hosting/install-script) can set all of this up for
+you; this page covers doing it by hand.
+
+## Configure
+
+From the repository root, prepare a local configuration file.
+
+```bash
+cd deploy/compose
+cp .env.example .env
+```
+
+Set `CADDY_SITE_ADDRESS` and `APP_URL` for your domain. For bundled PostgreSQL,
+generate a password for `POSTGRES_PASSWORD` and put the same password in
+`DATABASE_URL` using the example in the file. For managed PostgreSQL, set
+`DATABASE_URL` to your provider's connection string and remove
+`compose.postgres.yml` from `COMPOSE_FILE`.
+
+`COMPOSE_FILE` lists the Compose files to use, so the commands below need no
+`-f` options. To change a service, put your changes in a file of your own and
+add it at the end of the list. Upgrades replace the files that come with
+WalnutCMS and leave yours alone.
+
+Generate separate values for `JWT_SECRET` and `APP_ENCRYPTION_KEY`. To run
+[sidecar plugins](/docs/plugins), also set `PLUGIN_RUNNER_SECRET`. Run this
+command once for each secret you need.
+
+```bash
+openssl rand -hex 32
+```
+
+## Start
+
+```bash
+docker compose up -d
+docker compose run --rm --no-deps api setup token create
+```
+
+The last command prints a one-time setup token. Open `/setup` on your domain and
+paste it; see [Claim the instance](/docs/self-hosting/first-owner).
+
+## PostgreSQL shared memory
+
+The bundled PostgreSQL service sets `shm_size: 256mb`. Docker otherwise limits
+`/dev/shm` to 64 MB, and parallel queries then fail under concurrent load with
+"could not resize shared memory segment". Apply the same setting to any
+PostgreSQL container you run yourself.
+
+
+## Plugins
+
+The stack includes a `plugin-runner` and a `plugin-egress` service for
+[sidecar plugins](/docs/plugins). See [Plugin runner](/docs/plugins/runner#docker-compose).
+
+## Upgrades
+
+If you used the install script, update from
+[Settings → Updates](/docs/self-hosting/updates) or run
+`sudo bash install.sh upgrade`.
+
+If you set up Compose by hand, back up the database, change `WALNUTCMS_VERSION`
+in `.env` to the new release, and remove `WALNUTCMS_UPDATER_VERSION` if it is
+there. Then run:
+
+```bash
+docker compose pull
+docker compose run --rm migrate migrate --drain
+docker compose up -d
+```
+
+`--drain` pauses the running CMS while the database changes. It also lets you
+switch by hand after an update from the dashboard, which otherwise allows only
+the release it installed to start.
+
+## Updates from the dashboard
+
+The `updater` service in `compose.updater.yml` installs updates, rollbacks, and
+recovery points that a super admin chooses in **Settings → Updates**. The install
+script sets it up for you. It uses the same image as the CMS, so there is nothing
+else to install.
+
+<Callout type="warn">
+The updater can control Docker, which amounts to root access on the server. Only
+this service gets that access. The API can ask it to install signed WalnutCMS
+releases and nothing else, and no other service can reach it. If you do not want
+this on your server, leave `compose.updater.yml` out and upgrade from the command
+line.
+</Callout>
+
+To add it by hand:
+
+1. In `.env`, add `compose.updater.yml` to `COMPOSE_FILE`, set
+   `WALNUTCMS_VERSION` to an exact release instead of `latest`, and set
+   `WALNUTCMS_INSTALL_DIR` to the full path of the directory that holds `.env`.
+   All your Compose files have to be in that directory.
+2. Set `WALNUTCMS_RECOVERY_ENCRYPTION_KEY` to a new secret and keep a copy
+   somewhere else. The updater saves an encrypted backup before each update, and
+   this key opens it. See
+   [Recovery settings](/docs/self-hosting/release-controller#recovery-settings)
+   to keep these backups in S3 or R2.
+3. Download the key that verifies releases, using your version:
+
+   ```bash
+   curl -fsSL https://updates.walnutcms.com/releases/v1.2.3/walnutcms_deploy.tar.gz \
+     | tar -xz ./update-public-key.pem
+   ```
+
+4. Run `docker compose up -d`.
+
+An update changes `WALNUTCMS_VERSION` in `.env` and replaces the Compose files
+and `Caddyfile`, so `docker compose up -d` keeps running the release you chose.

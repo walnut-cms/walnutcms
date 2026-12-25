@@ -1,0 +1,37 @@
+---
+title: Audit log
+description: See who changed what, and when.
+icon: ScrollText
+---
+
+The audit log records administrative, authentication, and content events, with
+the actor, the target, the IP address, and the time.
+
+<Screenshot name="audit-log" alt="The audit log table listing events with their actor, target, IP address, and time." />
+
+Changing several assets or form responses at once is one event that lists the ID
+of each one changed. Searching the log for an ID finds these events too. Marking
+all of a form's responses read is logged without listing them.
+
+## Who can see it
+
+| Permission | What you see |
+|---|---|
+| `audit:view_all` | Every event on the site |
+| `audit:view_own` | Only events you performed |
+
+By default `super_admin` and `admin` have both permissions, and `editor`,
+`author`, and `viewer` have only `audit:view_own`. Change this per role in
+**Roles & permissions**. See [Users and roles](/docs/guides/users-and-roles).
+
+Changes made by [AI apps](/docs/guides/ai-apps) appear under the account of the
+person who connected the app, together with the app's name.
+
+## Retention
+
+Audit events are kept for 365 days by default. Change this with **Audit log** in
+**Settings → Retention** (`audit_log_retention_days`): `0` keeps
+events forever, otherwise `30`–`3650` days.
+
+For how audit events are stored when the database is unavailable, see
+[Logs and audit storage](/docs/self-hosting/logs-and-audit).

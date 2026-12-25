@@ -1,0 +1,176 @@
+---
+import { ArrowRight, Code, Database, GitBranch, Globe, type LucideIcon, Package, PenLine, Rocket, Server, ShieldCheck, Webhook } from 'lucide-react';
+import { Home } from '@/components/home';
+import Layout from '@/layouts/Layout.astro';
+import { appName } from '@/lib/shared';
+import screenshots from '@/screenshots.json';
+
+const paths: { title: string; text: string; href: string; icon: LucideIcon }[] = [
+  {
+    title: 'Run it locally',
+    text: 'Install the prerequisites, start the API and dashboard, and claim your instance.',
+    href: '/docs/guides/quick-start',
+    icon: Rocket,
+  },
+  {
+    title: 'Write and publish',
+    text: 'Model your content, write in the editor, and move work through a workflow.',
+    href: '/docs/guides/content-types',
+    icon: PenLine,
+  },
+  {
+    title: 'Connect a frontend',
+    text: 'Read published content over REST or GraphQL from any website or app.',
+    href: '/docs/api/public-content',
+    icon: Code,
+  },
+  {
+    title: 'Operate an instance',
+    text: 'Deploy to production, schedule backups, monitor health, and manage releases.',
+    href: '/docs/self-hosting',
+    icon: Server,
+  },
+];
+
+const features: { title: string; text: string; href: string; icon: LucideIcon }[] = [
+  {
+    title: 'Many sites, one instance',
+    text: 'Each site has its own content types, workflows, taxonomies, API keys, and storage bucket.',
+    href: '/docs/guides/sites',
+    icon: Globe,
+  },
+  {
+    title: 'Editorial workflows',
+    text: 'Role-based stages, scheduled publishing, and revisions that keep the live version online.',
+    href: '/docs/guides/workflows',
+    icon: GitBranch,
+  },
+  {
+    title: 'A single binary',
+    text: 'Go serves the API and the embedded dashboard. Production needs no Node.js runtime.',
+    href: '/docs/contributing/architecture',
+    icon: Package,
+  },
+  {
+    title: 'Access control',
+    text: 'Editable roles, per-site membership, audit logs, and device-bound sessions.',
+    href: '/docs/guides/users-and-roles',
+    icon: ShieldCheck,
+  },
+  {
+    title: 'Signed webhooks',
+    text: 'Events leave through a transactional outbox, with retries and delivery evidence.',
+    href: '/docs/guides/webhooks',
+    icon: Webhook,
+  },
+  {
+    title: 'Backups and recovery',
+    text: 'Scheduled archives, safe restores, and release rollback that keeps your data.',
+    href: '/docs/self-hosting/backups',
+    icon: Database,
+  },
+];
+
+const { width, height } = screenshots.dashboard;
+const screenshotAlt =
+  'The WalnutCMS dashboard showing content totals, a chart of entries by workflow stage, and recent activity.';
+
+const schema = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: `${appName} Docs`,
+  url: Astro.site,
+};
+---
+
+<Layout
+  title={`${appName} documentation`}
+  suffix=""
+  image="/og/home.png"
+  schema={schema}
+  description="Guides, self-hosting instructions, and the API reference for WalnutCMS, a self-hosted headless CMS."
+>
+  <Home client:load pathname={Astro.url.pathname} params={Astro.params}>
+    <main class="mx-auto flex w-full max-w-[1100px] flex-col gap-20 px-6 pb-24 pt-16 md:pt-24">
+      <section class="flex flex-col items-center text-center">
+        <h1 class="max-w-3xl text-4xl font-semibold tracking-tight text-fd-foreground md:text-6xl">
+          A self-hosted headless CMS for running many sites
+        </h1>
+        <p class="mt-5 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
+          WalnutCMS is one Go binary with the React dashboard embedded. Bring PostgreSQL and an R2
+          or S3 bucket, then model, review, and publish content for every site from one place.
+        </p>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+          <a
+            href="/docs/guides"
+            class="inline-flex items-center gap-2 rounded-lg bg-fd-primary px-5 py-2.5 text-sm font-medium text-fd-primary-foreground transition-opacity hover:opacity-90"
+          >
+            Read the docs <ArrowRight className="size-4" />
+          </a>
+          <a
+            href="/docs/reference"
+            class="inline-flex items-center gap-2 rounded-lg border px-5 py-2.5 text-sm font-medium text-fd-foreground transition-colors hover:bg-fd-accent"
+          >
+            API reference
+          </a>
+        </div>
+        <div class="mt-14 w-full overflow-hidden rounded-xl border">
+          <img
+            src="/screenshots/dashboard-light.webp"
+            alt={screenshotAlt}
+            width={width}
+            height={height}
+            loading="eager"
+            class="block h-auto w-full dark:hidden"
+          />
+          <img
+            src="/screenshots/dashboard-dark.webp"
+            alt={screenshotAlt}
+            width={width}
+            height={height}
+            loading="lazy"
+            class="hidden h-auto w-full dark:block"
+          />
+        </div>
+      </section>
+
+      <section aria-labelledby="paths-heading">
+        <h2 id="paths-heading" class="text-2xl font-semibold tracking-tight text-fd-foreground">
+          Start with what you need
+        </h2>
+        <div class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {paths.map((path) => (
+            <a
+              href={path.href}
+              class="group flex flex-col gap-2 rounded-xl border p-5 transition-colors hover:bg-fd-accent/50"
+            >
+              <path.icon className="size-5 text-(--viz-accent)" aria-hidden="true" />
+              <span class="mt-1 flex items-center gap-1.5 font-medium text-fd-foreground">
+                {path.title}
+                <ArrowRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+              </span>
+              <span class="text-sm leading-relaxed text-fd-muted-foreground">{path.text}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="features-heading">
+        <h2 id="features-heading" class="text-2xl font-semibold tracking-tight text-fd-foreground">
+          What is included
+        </h2>
+        <div class="mt-6 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((feature) => (
+            <a href={feature.href} class="group flex gap-3">
+              <feature.icon className="mt-0.5 size-5 shrink-0 text-fd-muted-foreground" aria-hidden="true" />
+              <span class="flex flex-col gap-1">
+                <span class="font-medium text-fd-foreground group-hover:underline">{feature.title}</span>
+                <span class="text-sm leading-relaxed text-fd-muted-foreground">{feature.text}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+    </main>
+  </Home>
+</Layout>

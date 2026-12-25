@@ -1,0 +1,204 @@
+---
+title: AI generation
+description: Admin API for OpenAI-powered content generation.
+icon: Sparkles
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+AI generation endpoints require JWT authentication, site access, and `content:edit` permission. The global `ai.openai` plugin must be enabled and configured by a `super_admin`.
+
+Clients learn whether generation is available from the `ai_available` flag on
+the [sites payload](/docs/api/sites#list-sites), which reflects the plugin's
+runtime health; there is no dedicated status endpoint.
+
+## Generate content assistance
+
+```http
+POST /api/admin/{site}/ai/generate
+```
+
+Generates reviewable suggestions for a content entry. This endpoint does not save content. Clients apply selected output locally and then call the normal create or update content endpoint.
+
+**Request Body**
+
+```json
+{
+  "type_key": "article",
+  "entry_id": "optional-entry-id",
+  "operation": "metadata",
+  "field_key": "content",
+  "selected_text": "Optional selected text",
+  "document": {
+    "title": "My First Post",
+    "excerpt": "",
+    "content": {
+      "type": "doc",
+      "content": []
+    }
+  },
+  "taxonomy_term_ids": {
+    "tags": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8"]
+  },
+  "brief": "Optional outline or draft brief",
+  "tone": "professional",
+  "candidate_count": 3
+}
+```
+
+## Operations
+
+| Operation | Description |
+|---|---|
+| `rewrite` | Adjust wording while preserving meaning |
+| `expand` | Lengthen a short thought |
+| `shorten` | Trim wordy text |
+| `tone` | Change tone to professional, casual, or urgent |
+| `grammar` | Clean up grammar and spelling |
+| `metadata` | Generate multiple structured metadata fields |
+| `title_suggestions` | Suggest titles from body content |
+| `excerpt` | Generate a short excerpt or summary |
+| `seo` | Generate SEO metadata fields |
+| `slug` | Suggest a URL-friendly slug |
+| `outline` | Generate a structured outline |
+| `draft_from_brief` | Turn a brief into draft blocks |
+
+Field-scoped rewrite, expand, shorten, tone, and grammar requests only send the target field text to the AI provider. Title generation sends only the current title and body content. Excerpt generation sends only the title, body content, and current excerpt when present. Broad metadata, SEO, slug, outline, and draft operations may include the wider document context needed for their output.
+
+When a field-scoped request targets a `rich_text` field, the server serializes the field's TipTap value to Markdown before calling the AI provider and instructs the model to return Markdown that preserves headings, paragraph breaks, lists, blockquotes, inline emphasis, code, and links. Each suggestion's `text` is therefore a Markdown string; the admin UI parses it back into TipTap nodes when the suggestion is applied. Non-rich-text fields continue to send and receive plain text.
+
+The `/ai/generate` endpoint enforces a 300-second handler timeout, which is normally well above what upstream models need but lets long rich-text rewrites finish. The OpenAI plugin's `timeout_seconds` setting (default 180, max 300) bounds the upstream HTTP call within that window.
+
+## Response
+
+The response wraps this result in `data`:
+
+```json
+{
+  "operation": "metadata",
+  "suggestions": [
+    {
+      "id": "suggestion-1",
+      "label": "Option 1",
+      "text": "Suggested text"
+    }
+  ],
+  "fields": {
+    "title": ["Suggested title"],
+    "excerpt": "A short excerpt.",
+    "meta_description": "SEO description.",
+    "slug": "suggested-title"
+  },
+  "taxonomy_term_ids": {
+    "tags": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8"]
+  },
+  "outline": [
+    {
+      "heading": "Section heading",
+      "bullets": ["Point one", "Point two"]
+    }
+  ],
+  "draft": {
+    "blocks": [
+      {
+        "type": "heading",
+        "level": 2,
+        "text": "Section heading"
+      },
+      {
+        "type": "paragraph",
+        "text": "Draft paragraph."
+      }
+    ]
+  }
+}
+```
+
+The backend filters structured field output to fields that exist on the content type schema. `slug` is allowed separately because it maps to the entry slug.
+
+<Callout type="info">
+Taxonomy suggestions are limited to existing terms from taxonomies attached to the content type. The API never creates taxonomy terms automatically.
+</Callout>
+
+## Translate
+
+### Translate an entry
+
+```http
+POST /api/admin/{site}/ai/translate
+```
+
+```json
+{
+  "type_key": "article",
+  "source_locale": "en",
+  "target_locale": "fr",
+  "document": { "title": "Hello world", "body": { "type": "doc", "content": [] } },
+  "field_keys": ["body"]
+}
+```
+
+Translates an entry document, as the editor holds it, into another site locale
+for review. Nothing is saved. `field_keys` limits the request to some top-level
+fields, for retrying the ones that failed; empty means every translatable field.
+
+- Text, textarea, and rich text fields are translated, including those inside
+  block lists. Text fields with a validation `pattern` are not, because they
+  usually hold codes.
+- Shared fields and a dedicated slug field are never sent. A slug taken from
+  the title leaves the title translatable. Fields of other types are not
+  returned.
+- Rich text travels as Markdown, split into chunks at block boundaries and sent
+  with a concurrency of three. A chunk whose headings, lists, images, tables, or
+  code blocks change is rejected rather than applied, as is one with a link the
+  source does not have.
+
+```json
+{
+  "data": {
+    "source_locale": "en",
+    "target_locale": "fr",
+    "fields": { "title": "Bonjour le monde", "body": { "type": "doc", "content": [] } },
+    "failed_fields": [{ "path": "body", "reason": "structure_changed" }]
+  }
+}
+```
+
+`fields` holds each field with at least one translated part. A failed part of
+such a field keeps its source text, and a field that failed entirely is left out
+of `fields`. `reason` is
+`ai_request_failed`, `missing_from_response`, `structure_changed`, `too_long`,
+or `invalid_markdown`. Both locales must belong to the site, and the type must
+be translatable. One request can translate up to 200,000 characters. Requests are
+limited to 30 per minute per user, and a provider that does not answer in time returns `504 ai_timeout`.
+
+### Translate labels
+
+```http
+POST /api/admin/{site}/ai/translate-strings
+```
+
+```json
+{
+  "source_locale": "en",
+  "target_locale": "fr",
+  "strings": { "name": "News", "description": "Company announcements" }
+}
+```
+
+Translates short labels, such as term names, alt text, or form field labels,
+keyed by any key you choose, at most 200 per request and 4,000 characters each. Requires `content:edit`,
+`taxonomies:manage`, `assets:upload`, or `forms:manage`, and is limited to 30
+requests per minute per user. The response returns
+`strings` keyed like the request, and `failed` lists the keys that could not be
+translated. Nothing is saved.
+
+## Errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `bad_request` or `validation_error` | The request body is invalid, `type_key` is missing, or the operation is unsupported |
+| `403` | `forbidden` | The user does not have `content:edit` permission |
+| `502` | `ai_upstream_error` | The OpenAI request failed or returned an unusable result |
+| `503` | `ai_unavailable` | The OpenAI plugin is disabled, unhealthy, or missing configuration |
+| `504` | `ai_timeout` | The provider did not answer in time |

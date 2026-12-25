@@ -1,0 +1,73 @@
+---
+title: How plugins run
+description: How the plugin runner starts, stops, and limits sidecar plugin runs.
+icon: Play
+---
+
+Plugins run on a **plugin runner**, a small process that holds no database
+connection and no CMS secret. The runner asks the CMS for work every few
+seconds. For each run it:
+
+1. downloads the plugin package from the CMS and checks it against the checksum
+   recorded at install;
+2. gives the run a fresh **run token** that carries only the approved
+   permissions and stops working the moment the run ends or its runner stops
+   checking in;
+3. starts the plugin with a clean environment, its own work directory, and its
+   own process group (a job object on Windows), so stopping the plugin also
+   stops every process it started;
+4. stops it when the admin disables it, revokes it, cancels its job, or it runs
+   past its time limit;
+5. kills it when it fills too much disk (see [Disk space](#disk-space)).
+
+## Lifecycles
+
+Plugins have one of two **lifecycles**:
+
+| Lifecycle | When it runs | Examples |
+|---|---|---|
+| `job` | Starts for one import job and exits when it is done | WordPress and Ghost migrators |
+| `service` | Runs while it is enabled and is restarted if it crashes | Long-running integrations |
+
+## Crashes, retries, and lost runners
+
+A service that crashes is restarted with a growing delay (5 seconds, doubling up
+to 5 minutes). A job whose run ends before the plugin picks the job up, because
+the runner was lost or shut down, the plugin was updated, or the runner was
+full, goes back to the queue and is retried up to three times; after that the
+job fails with the reason. A job the plugin already started fails when its run
+ends early, since an import cannot resume halfway.
+
+A run stopped by the CMS or by its runner (a shutdown, a lost connection, no
+room left) is recorded as **stopped**, not failed, so a service is started again
+without a crash delay.
+
+If every connected runner is unable to run a plugin, for example because none
+has an egress proxy for a `network:public` plugin, a binary for its platform,
+or enough memory, the plugins page shows the reason. A job that waits like this
+for 15 minutes fails with it.
+
+If the CMS is unreachable for about 40 seconds, the runner stops every run on
+its own. The CMS would revoke their tokens at that point anyway. A run token
+already stops working 45 seconds after the runner's last check-in, even if the
+worker that records lost runs is down.
+
+A runner that shuts down tells the CMS on its last check-in. It gets no new
+work, and a job it was handed but never started goes straight back to the
+queue for another runner.
+
+## Disk space
+
+Plugins write only in their run work directory, but that directory sits on the
+runner's disk, which is often the disk PostgreSQL and the CMS use. Every two
+seconds the runner measures the work directories and kills the run holding the
+most when:
+
+- the runs together hold more than `PLUGIN_RUNNER_DISK_MB` (12 GB by default,
+  room for an import at the default `PLUGIN_IMPORT_MAX_SIZE_MB`), or
+- less than 1 GB is free on the disk, whatever filled it.
+
+The run fails with the reason, which the plugins page shows. Import plugins
+download the import's source file into the work directory, so keep
+`PLUGIN_RUNNER_DISK_MB` above `PLUGIN_IMPORT_MAX_SIZE_MB`.
+

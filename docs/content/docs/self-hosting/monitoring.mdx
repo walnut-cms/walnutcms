@@ -1,0 +1,115 @@
+---
+title: Monitoring
+description: Collect CMS metrics and evaluate health rules for plugins, webhooks, audit retries, and backups.
+icon: Activity
+---
+
+WalnutCMS exposes Prometheus metrics for plugins, webhooks, audit retries, and backups. Collecting them never affects CMS readiness.
+
+<MonitoringFlowDiagram />
+
+## Enable metrics
+
+Set `METRICS_ADDRESS=127.0.0.1:9091` on a single process to expose
+`GET /metrics` on a dedicated listener. It is disabled when the setting is empty.
+Use different ports for API and worker processes on the same host. In containers,
+use `0.0.0.0:9091` on the private container network and scrape every API and worker
+replica. The public API router does not expose these metrics.
+
+The listener has no authentication. Keep it on loopback or a private network with
+access restricted to the monitoring system. Do not forward it through the public
+reverse proxy or expose its port publicly.
+
+Application events increment in-memory counters. Durable-state probes run once
+every 30 seconds, sequentially, with a two-second database deadline per probe.
+Audit queue locks have a one-second acquisition timeout. Scrapes read cached
+snapshots and never query PostgreSQL, decrypt audit events, or call plugin code.
+Listener failures and recovered collection panics do not stop the CMS.
+
+`walnutcms_collector_up` and
+`walnutcms_collector_last_success_timestamp_seconds` carry a `component` label.
+If collection fails, gauges retain their last successful values while collector
+health reports the failure. Database probes pause during maintenance; the supplied
+rules suppress database-state and replay alerts during that period. Scrape-target
+and audit-loss alerts remain active.
+
+## Metrics
+
+CMS metric names start with `walnutcms_`. Labels contain bounded operation or outcome
+names, not user data, endpoint URLs, payloads, or error messages.
+
+| Area | Metrics | Meaning |
+| --- | --- | --- |
+| Plugins | `plugin_failures_total{operation}`, `plugin_panics_total`, `plugins_failed`, `plugin_restarts` | Start/runtime/exit failures, recovered panics, enabled plugins with failed durable health, and persisted restart counts. Restart counts are a gauge because removal or restore can decrease them. |
+| Webhooks | `webhook_delivery_results_total{outcome}`, `webhook_errors_total{operation}` | Committed success/retry/terminal-failure outcomes and infrastructure errors. Test delivery outcomes are excluded. |
+| Webhook backlog | `webhook_outbox_pending`, `webhook_outbox_oldest_timestamp_seconds`, `webhook_deliveries_pending`, `webhook_delivery_oldest_due_timestamp_seconds` | Undispatched events and active-endpoint work. Due timestamps exclude future retries and live processing leases; paused endpoints and test deliveries are excluded from delivery backlog. |
+| Audit | `audit_queued_total`, `audit_lost_total`, `audit_replayed_total`, `audit_replay_failures_total` | Durable fallback, unrecoverable loss, successful replay acknowledgement, and replay failures. |
+| Audit capacity | `audit_queue_events`, `audit_queue_bytes`, `audit_queue_capacity_bytes` | Local store occupancy. Bytes include encrypted payloads and keys, excluding database page overhead. Shared spool paths report the same occupancy in each process; do not sum those gauges. |
+| Backups | `backup_results_total{outcome}`, `backup_enabled`, `backup_last_success_timestamp_seconds`, `backup_next_scheduled_timestamp_seconds`, `backup_freshness_deadline_timestamp_seconds` | Backup/restore execution outcomes, schedule, and successful-backup freshness. |
+| Running jobs | `backup_oldest_run_timestamp_seconds`, `restore_oldest_run_timestamp_seconds` | Oldest pending or running job. Zero means there is no such job. |
+| HTTP | `http_request_duration_seconds{method,route,status}` | Request latency histogram. `route` is the matched route pattern, such as `/api/v1/{site}/content/{typeKey}` (`unmatched` when none matched), and `status` is the class (`2xx` to `5xx`). Its `_count` gives request and error rates. |
+
+Each process also exports the standard Prometheus client metrics without the
+`walnutcms_` prefix:
+
+- `go_*` for the Go runtime: goroutines, heap, and garbage collection.
+- `process_*` for CPU time, resident memory, and open file descriptors.
+- `go_sql_*{db_name="main"}` for the primary PostgreSQL pool: open, in-use, and
+  idle connections, plus `go_sql_wait_count_total` and
+  `go_sql_wait_duration_seconds_total`. A rising wait count means requests are
+  queuing for a connection; raise `DB_MAX_OPEN_CONNS` within PostgreSQL's
+  `max_connections`, or add replicas.
+
+Counters belong to each process and reset on restart; use `increase` or `rate` over
+time and aggregate across replicas. Durable database gauges describe shared state;
+use `max` rather than `sum` across replicas. The supplied rules group shared-state
+alerts by scrape job. Use a separate job name for each independent CMS deployment.
+
+The backup freshness deadline is based on the later of plugin enablement and the
+last retained successful backup, plus the configured interval. An earlier next
+scheduled time also makes the backup overdue, so a stalled scheduler stays visible.
+The rule allows 15 minutes beyond that deadline plus a five-minute persistence
+window. Tune that grace period and the two-hour stuck-job threshold for your data size.
+A successful backup means its data reached the bucket; it does not verify a full restore.
+
+## Prometheus health rules
+
+`deploy/monitoring/prometheus.yml` scrapes the Compose `api` and `worker` services
+and loads `alerts.yml`. The rules cover unreachable targets, stale collectors,
+plugin failures, overdue webhooks, terminal delivery failures, audit loss and
+capacity, replay failures, failed backups/restores, overdue backups, and stuck jobs.
+
+`WalnutAuditEventLost` fires even when a loss occurred before the first scrape.
+It stays active for the lifetime of that process. After investigating the loss,
+record incident acknowledgement in your operations workflow; restarting merely to clear this metric
+does not recover the event. Other counter-based alerts require multiple scrapes to
+calculate an increase. Logs and durable histories remain necessary for failures
+that occurred before monitoring started.
+
+For an existing Prometheus deployment, copy the rules into its configuration and
+add each CMS metrics target. The sample `prometheus.yml` uses `api:9091` and
+`worker:9091` targets; replace these with the addresses of your internal listeners.
+Enable `METRICS_ADDRESS` on those processes before scraping them. The sample keeps
+rules and scrape configuration together under `/etc/prometheus`.
+
+Alert delivery is not configured. Prometheus can evaluate and display the rules
+without sending notifications. No Alertmanager, receiver credentials, or monitoring
+services are added to the CMS deployment.
+
+For integration details, see the official
+[Go instrumentation guide](https://prometheus.io/docs/guides/go-application) and
+[alerting rules documentation](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/).
+
+### Validate configuration
+
+Run these from `deploy/monitoring` with Prometheus 3.15.0 tooling, or mount that
+directory read-only at `/etc/prometheus` into `prom/prometheus:v3.15.0`:
+
+```bash
+promtool check config prometheus.yml
+promtool check rules alerts.yml
+promtool test rules alerts.test.yml
+```
+
+After enabling collection, verify that all configured scrape targets are up and
+every collector is healthy before relying on the health rules.

@@ -1,0 +1,19 @@
+[Unit]
+Description=Apply WalnutCMS database migrations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=walnutcms
+Group=walnutcms
+EnvironmentFile=/etc/walnutcms/walnutcms.env
+ExecStart=/usr/local/bin/walnutcms migrate --drain
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/walnutcms
+
+[Install]
+WantedBy=multi-user.target

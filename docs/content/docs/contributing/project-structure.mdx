@@ -1,0 +1,483 @@
+---
+title: Project structure
+description: Understand how the codebase is organized.
+icon: FolderTree
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+This page maps the repository for contributors: where each part of the backend, dashboard, and docs lives, and how the packages depend on each other.
+
+## Root layout
+
+```
+walnutcms/
+├── cmd/                  # server (also plugin-runner and plugin-egress), schema-loader, wp-migrator, ghost-migrator
+├── deploy/               # Compose, Helm charts, systemd units, monitoring
+├── docs/                 # Astro (Fumadocs) documentation site
+├── internal/             # Go application packages
+├── migrations/           # Atlas-generated SQL and compatibility reviews
+├── sidecars/             # shared migration pipeline and source parsers
+├── scripts/              # build, packaging, install, and release scripts
+├── web/                  # React admin dashboard
+├── www/                  # Astro marketing website
+├── atlas.hcl
+├── openapi.yaml
+├── Dockerfile
+├── Dockerfile.controller
+├── Makefile
+├── go.mod
+├── go.sum
+└── .env.example          # copy to .env (not committed)
+```
+
+---
+
+## Migration sidecars (`sidecars/`)
+
+`sidecars/migration` owns the source-neutral contracts, CMS API client, import
+pipeline, checkpoint store, and shared CLI input utilities, including the `job`
+command a plugin runner starts for each import. Both `cmd/wp-migrator` and
+`cmd/ghost-migrator` use these packages directly. WordPress WXR parsing stays
+in `sidecars/wordpress/wxr`; Ghost export handling stays in `sidecars/ghost`.
+Each command retains its own checkpoint fingerprint format and author-key policy:
+WordPress keys are case-sensitive, while Ghost email keys are lowercased.
+
+## Backend (`cmd/`, `internal/`)
+
+### `cmd/server/main.go`
+
+The application entry point. Loads configuration, initializes the database
+connection, checks schema readiness, and starts the services selected by
+`PROCESS_ROLE`. Run `walnutcms migrate` separately to apply migrations.
+
+### `internal/config/`
+
+Environment configuration loader. Reads `.env` and environment variables for the
+database, process role, authentication/encryption keys, and worker configuration.
+Per-site R2/S3 credentials are stored in the database and managed through Sites.
+
+### `internal/database/`
+
+Database connection setup using GORM with PostgreSQL. Schema changes are
+code-first in `internal/models/`, generated with Atlas, and applied with
+golang-migrate. Production does **not** use GORM `AutoMigrate`.
+
+### `internal/models/`
+
+GORM model definitions covering all database entities:
+
+| Package Path | Responsibility |
+|---|---|
+| `internal/models/` | Content types, content entries, content versions, workflow definitions, stages, transitions |
+| `internal/models/` | Sites, users, user-site relationships |
+| `internal/models/` | Assets, taxonomies, taxonomy terms |
+| `internal/models/` | Forms, form responses |
+| `internal/models/` | Plugins, plugin configs, settings, API keys, audit logs |
+
+All editorial content uses content types, entries, and versions.
+
+<Callout type="info" title="Single models package">
+All GORM models live under `internal/models/` rather than being split across packages. This avoids circular import issues since many entities reference each other.
+</Callout>
+
+### `internal/handlers/admin/`
+
+Handlers for the admin API (`/api/admin/*`) plus the authentication, setup, and
+public-settings routes. Admin routes require a device-bound JWT session and the
+appropriate permissions.
+
+| Handler | Responsibility |
+|---|---|
+| `auth.go`, `two_factor.go` | Login, registration, password reset and change, email verification, sessions, reauthentication, TOTP |
+| `setup.go` | First-owner setup status and claim |
+| `content.go` | Content types, content entries, workflows, archive, taxonomies, versions, and the dashboard |
+| `ai.go` | AI generation and translation |
+| `agents.go` | Consent screen and connected AI apps |
+| `analytics.go` | Site analytics |
+| `localization.go` | Site languages, translations, and preview links |
+| `profile.go` | The signed-in user's profile |
+| `usage.go` | Where assets and entries are used, and the author list |
+| `assets.go`, `folders.go`, `image_variants.go` | Asset upload, listing, metadata, deletion, folders, and image variants |
+| `forms.go` | Form CRUD and response management |
+| `users.go`, `roles.go` | User management, site-role assignment, and role definitions |
+| `sites.go`, `site_api_keys.go`, `api_behavior.go` | Site configuration, API keys, API mode, and cache policies |
+| `settings.go` | Global and public settings |
+| `webhooks.go` | Webhook endpoints and deliveries |
+| `audit.go`, `audit_helpers.go` | Audit log reads and handler audit recording |
+| `backups.go` | Backup configuration, runs, and restores |
+| `system_updates.go` | Releases, rollback, and recovery |
+| `plugins.go` | Plugin configuration, status, sidecar packages, and jobs |
+| `plugin_approval.go` | Sidecar permission approval and revocation, run history, and runner status |
+| `handler.go` | The `Handler` type; handlers are its methods and use its injected database |
+| `dependencies.go` | Shared handler dependencies and factories |
+
+### `internal/handlers/plugin/`
+
+Handlers for the sidecar machine API (`/api/plugin/v1/*`), authenticated with
+run-scoped `cmsp_` plugin tokens: run context, heartbeat, job file and status,
+import limits, batch term, entry, and asset imports, and egress authorization.
+Each route requires the permission it serves.
+
+### `internal/handlers/runner/`
+
+Handlers for the plugin runner API (`/api/runner/v1/*`), authenticated with
+`PLUGIN_RUNNER_SECRET`: sync, package download, and package mismatch reports.
+
+### `internal/handlers/oauth/`
+
+The OAuth 2.1 endpoints that connect AI apps: discovery metadata, authorization,
+token, and revocation. The consent screen is a dashboard page that uses `agents.go`.
+
+### `internal/handlers/public/`
+
+Handlers for the public API. Content routes live under `/api/v1/*`; form submission lives under `/api/v1/{site}/form/*`.
+
+| Handler | Responsibility |
+|---|---|
+| `content.go` | Retrieve published content entries |
+| `forms.go` | Read a form and submit responses |
+| `media.go` | Serve files from local storage |
+
+### `internal/handlers/response/`
+
+Shared response helpers write JSON envelopes, structured errors, and pagination metadata directly. Admin and authentication handlers must use these helpers; middleware does not buffer or normalize their responses. Public settings and form submission responses retain their endpoint-specific shapes.
+
+### `internal/middleware/`
+
+Key HTTP middleware registered on the Chi router:
+
+| Middleware | Responsibility |
+|---|---|
+| `jwt.go` | JWT validation from the auth cookie or bearer header |
+| `rbac.go` | Role-based access control checks |
+| `cors.go` | Cross-origin resource sharing configuration |
+| `cache.go` | Public API response caching and ETag handling |
+| `logger.go` | Structured request logging |
+| `site_access.go` | Verifies user has access to the requested site |
+| `api_key.go` | API key authentication for public content routes |
+| `public_site.go`, `api_mode.go` | Active-site gate and per-site REST/GraphQL protocol gate for public routes |
+| `ratelimit.go` | Process-local rate limits |
+| `plugin_token.go` | Plugin token authentication for `/api/plugin/v1` |
+| `audit.go` | Generic admin mutation auditing |
+| `runner_auth.go` | `PLUGIN_RUNNER_SECRET` authentication for `/api/runner/v1` |
+| `preview.go` | Preview token checks on public content reads |
+| `api_usage.go` | Counts public API requests for analytics |
+| `two_factor_gate.go` | Requires two-factor setup when the instance does |
+| `security_headers.go`, `body_limit.go`, `compress.go` | Browser protections, request size limits, and gzip |
+| `maintenance.go` | Rejects traffic during restore maintenance |
+
+<Callout type="info" title="Middleware ordering">
+Middleware executes in registration order. Request ID and trusted client-IP
+resolution run before recovery, compression, logging, security headers, CORS,
+and maintenance checks. Route-specific auth and RBAC run before their handlers.
+</Callout>
+
+### `internal/services/`
+
+Business logic separated from HTTP handlers. Services are called by handlers and can be reused across different entry points.
+
+| Service | Responsibility |
+|---|---|
+| `content_service.go` | Shared service handle, request context, and webhook recorder binding |
+| `content_types.go`, `content_workflows.go`, `content_taxonomies.go` | Content definitions and their validation and associations |
+| `content_entries.go`, `content_versions.go`, `content_lifecycle.go` | Entry reads/writes, version history, optimistic concurrency, and workflow transitions |
+| `content_public.go`, `content_public_includes.go` | Published content queries and batched related-data expansion |
+| `content_validation.go`, `content_events.go`, `content_bootstrap.go` | Document validation, transactional webhook events, and site defaults |
+| `public_content.go` | Shared public content reads and related-data expansion |
+| `slug.go` | Slug generation from titles |
+| `scheduler.go` | Scheduled content publishing |
+| `email.go` | Email composition and sending |
+| `audit.go` | Audit log recording |
+| `settings.go` | Settings read/write with caching |
+| `operational_metrics.go` | Context-bounded, read-only probes for persisted operational state |
+| `backup.go`, `backup_run.go`, `backup_repository.go` | Backup settings, the job queue, backup runs, and the restic repositories they write to, including retention and history rebuilt from storage |
+| `backup_restore.go`, `backup_new_server.go`, `restore_carryover.go` | Restores in place and onto a new server, and the current state a restore keeps |
+
+`internal/restic` runs the `restic` command for backups with a minimal
+environment, reads its JSON output, and maps its exit codes to errors.
+
+The content files remain in the same services package and share `ContentService`.
+Entry/version changes and webhook outbox records retain their existing transaction
+boundaries. Splitting files does not create independent service instances or
+additional queries.
+
+### Shared request and monitoring infrastructure
+
+`internal/handlers/request` owns required, optional, and strict JSON decoding.
+`internal/pagination` owns bounded normalization shared by handlers and services,
+including overflow-safe next-page metadata. Body-size enforcement remains in
+route middleware.
+
+`internal/apperror` marks errors whose message is written for API clients
+(invalid input, forbidden action, state conflict). `response.ServiceError`
+maps them to `400`, `403`, and `409` and turns every other error into a logged,
+generic `500`.
+
+`internal/releaseversion` defines the release version format, ordering, and
+channel (stable or beta) for the updater and compatibility metadata.
+
+`internal/logging` configures the process-wide `log/slog` logger from
+`LOG_LEVEL` and `LOG_FORMAT` and routes the standard `log` package through it.
+
+`internal/observability` owns process counters, cached gauge snapshots, background
+collection, and a separate optional metrics listener. Probes in services read
+durable state without invoking plugin runtimes. Prometheus scrape and alert-rule
+configuration lives under `deploy/monitoring`.
+
+### `internal/services/storage/`
+
+Storage clients for asset persistence:
+
+| Client | Description |
+|---|---|
+| `r2.go` | Cloudflare R2 client using S3-compatible API |
+| `s3.go` | AWS S3 client |
+| `local.go` | Local filesystem client; files live under `LOCAL_STORAGE_DIR` and are served at `/api/media/{site}/...` |
+
+The storage provider is selected per-site based on the `storage_provider` column.
+
+### `internal/plugins/`
+
+Plugin system infrastructure:
+
+| Package | Responsibility |
+|---|---|
+| `internal/plugins/` | Plugin registry and lifecycle reconciliation, the built-in Amazon SES email, OpenAI, and object-storage backup plugins, the sidecar installer, permission approval, run dispatch to plugin runners, and the import-job queue |
+| `internal/pluginmanifest/` | `plugin.json` parsing and validation, and the permission registry |
+| `internal/pluginpkg/` | Bounded `.cms-plugin.zip` inspection and extraction |
+| `internal/plugintokens/` | Run-scoped plugin token issue and verification |
+| `internal/runnerproto/` | Wire types shared by the CMS and plugin runners |
+| `internal/pluginrunner/` | The plugin runner: sync loop, package cache, process supervision, and the Landlock sandbox shim |
+| `internal/pluginegress/` | The egress proxy that gives `network:public` plugins public-internet access only |
+| `internal/procenv/` | Minimal environments for child processes, used by the image worker |
+
+### GraphQL and AI apps
+
+| Package | Responsibility |
+|---|---|
+| `internal/graphqlapi/` | GraphQL schema and resolvers for the public API |
+| `internal/mcpserver/` | The MCP server at `/mcp` and its tools |
+| `internal/agentauth/` | OAuth authorization server: clients, scopes, grants, and tokens |
+| `internal/agentaccess/` | What a connected AI app may do on each site |
+
+### Image processing
+
+| Package | Responsibility |
+|---|---|
+| `internal/imageprocessing/` | Header-only image analysis and rendition validation, the output plan shared with the browser renderer, and the pixel transform used by the image worker |
+| `internal/imageworker/` | Runs one render in a short-lived, low-priority child process re-executed from the server binary, so the server never decodes pixels |
+
+### `internal/router/`
+
+Chi route definitions. Registers all middleware, mounts handler groups, and configures route-specific middleware chains for admin and public APIs.
+
+### `internal/embed/`
+
+Go `embed` integration. In production builds, the compiled React frontend is embedded here and served directly by the Go binary. The build stores its text and WebAssembly files already compressed with Brotli and gzip, and the server sends whichever the browser accepts.
+
+---
+
+## Frontend (`web/`)
+
+```
+web/
+├── src/
+│   ├── pages/
+│   ├── components/
+│   ├── hooks/
+│   ├── lib/
+│   └── contexts/
+├── public/
+├── package.json
+├── vite.config.ts
+└── tsconfig.json
+```
+
+### `web/src/pages/`
+
+React page components organized by feature area. Each page corresponds to a route defined in React Router. Pages compose hooks and components to render the admin UI for content editing, asset management, user administration, and site configuration.
+
+### `web/src/components/`
+
+UI components are grouped by feature area:
+
+| Folder | Description |
+|---|---|
+| `layout/` | App shell, sidebar, header, navigation |
+| `editor/` | Content editor fields, TipTap editor, AI panels, and version history |
+| `account/`, `settings/`, `plugins/`, `webhooks/`, `content-types/` | Feature-specific components for those pages |
+| `ui/` | shadcn/ui-based primitives (buttons, dialogs, tables) and shared page building blocks |
+
+<Callout type="info" title="Shadcn/ui components">
+All UI primitives come from shadcn/ui. Never install Radix UI directly — always use the shadcn CLI to add components. This ensures consistent versioning and theming.
+</Callout>
+
+### `web/src/hooks/`
+
+TanStack Query hooks for data fetching. Each hook wraps an API call with caching, background refetching, and loading/error state management.
+
+### `web/src/lib/`
+
+Shared utilities:
+
+| File | Responsibility |
+|---|---|
+| `api.ts` | Re-exports the shared client and domain contracts |
+| `api/client.ts` | Device proofs, cookie-based requests, reauthentication, errors, and paginated responses |
+| `api/permissions.ts` | Shared permission checks |
+| `api/content.ts`, `api/assets.ts`, and other domain files | Domain-specific API types without transport side effects |
+| `utils.ts` | General utility functions |
+| `constants.ts` | Application-wide constants |
+
+The content editor page composes field inputs and version history from
+`components/editor/`. `useContentEditorDraft` owns draft state and hydration;
+`useContentEditorActions` coordinates saves, transitions, restoration, and lifecycle
+actions. `document.ts` owns field serialization, and `VersionFieldDiff.tsx` owns
+version comparison rendering. Conflict and unsaved-change behavior stays shared
+across these components.
+
+### `web/src/contexts/`
+
+React context providers:
+
+| Context | Responsibility |
+|---|---|
+| `AuthContext` | Current user session, login/logout, and auth bootstrap |
+| `ThemeContext` | Light/dark mode toggle and persistence |
+
+---
+
+## Marketing website (`www/`)
+
+The Astro marketing website builds to static files in `www/dist/`, which
+Cloudflare Workers serves with the settings in `www/wrangler.jsonc`. The
+deployed website does not run a Node.js server.
+
+The build also writes the sitemap, `llms.txt`, and `index.md`, a Markdown copy of the
+homepage. `www/src/llms.ts` builds both text files from the product tour in
+`www/src/tour.ts` and the questions in `www/src/faq.ts`.
+
+The homepage sections are separate components, listed in order in
+`www/src/pages/index.astro`. They and the product tour share the screens in
+`www/src/tour.ts`, which come from `docs/public/screenshots` in light and dark.
+To use another capture, add its name to the glob in that file, then add an entry
+to `screens`. The tour shows the entries in the order they are listed.
+
+`Screen.astro` shows a screen in a frame and opens it in the tour. Pass a
+`region`, in the capture's own pixels, to show only part of it at a readable
+size, and a tighter `mobile` region for phones. Check the regions after
+refreshing the screenshots, because a layout change in the dashboard moves what
+they point at.
+
+The animations are built from one shape, a lobe of the logo. Violet marks what you
+or an allowed app can do, and the text colour marks everything else.
+
+The hero and closing section sit on a field of small lobes, drawn with WebGL in
+`www/src/field.ts`. Add `Field.astro` to a `data-field-scene` section, then mark
+the element that stands in front with `data-field-front` and the words the field
+stays clear of with `data-field-quiet`. With `logo`, the lobes form one large logo
+where there is room beside the words, and a `field:turn` event on the section
+lights its next lobe. The field stops when it is off screen, shows a still frame
+when the visitor prefers reduced motion, and lowers its resolution or holds still
+on a device that cannot keep up. Without WebGL the background is plain.
+
+The recordings in `www/public/films` show the real dashboard with the demo
+content from the docs. With Docker running and ffmpeg on `PATH`, record them
+again from `docs/`:
+
+```bash
+node scripts/screenshots/cli.mjs film          # every film
+node scripts/screenshots/cli.mjs film publish  # one film
+```
+
+The script starts a disposable environment, records both themes, and removes it.
+The steps of each film, and the `chapter` marks the page can jump to, are in
+`docs/scripts/screenshots/film.mjs`. Durations and chapter times are written to
+`www/src/films.json`. `Film.astro` plays a film, and its `shots` choose which part
+of the recording fills the frame at each moment, on wide and narrow screens.
+
+In the developer section, `rows` in `Developers.astro` gives the position of each
+field in the content type screenshot, so that pointing at a field can highlight
+its line in the response.
+
+The roles and AI sections draw lobes moving along tracks on a canvas, in
+`www/src/workflows.ts` and `www/src/requests.ts`. Both use the tracks and the
+animation loop in `www/src/track.ts`. The AI section is measured from the switches
+and tool names in `AiApps.astro`. Keep that list the same as the
+scopes in `internal/agentauth/scopes.go` and the tools in `internal/mcpserver`.
+
+The closing section and footer use the `night-theme` class, which applies the
+dark colours in both themes. The install command downloads the script from
+`get.walnutcms.com`, which the [release workflow](/docs/contributing/publishing-releases)
+updates without a website deployment.
+
+Install build dependencies with `pnpm --dir www install --frozen-lockfile`, then
+run `pnpm --dir www build` and deploy the contents of `www/dist/`. The build
+environment must include development dependencies, including when building for
+production. Production dependency audits cover runtime dependencies; use
+`pnpm --dir www audit` to inspect the build tools as well.
+
+---
+
+## Build and configuration
+
+### `Makefile`
+
+Development command entry point:
+
+| Command | Description |
+|---|---|
+| `make run` | Start the Go backend |
+| `make dev` | Start the Vite dev server |
+| `make build` | Build frontend and compile production binary |
+| `make frontend` | Build only the frontend |
+
+### `vite.config.ts`
+
+Vite configuration. The build output path is set to `../internal/embed/dist` so the compiled frontend lands directly in the Go embed directory. The build plugins it uses are in `web/vite/`: one compresses the output, and one drops icon weights the dashboard does not use.
+
+### `migrations/`
+
+Atlas-generated SQL derived from the current GORM models, applied with
+`golang-migrate`. GORM `AutoMigrate` is not the production strategy. See
+[Schema workflow](/docs/contributing/schema-workflow).
+
+### `scripts/`
+
+Build and deployment scripts for CI/CD pipelines and local automation.
+
+---
+
+## Dependency flow
+
+```
+cmd/server/main.go
+  └── internal/router/
+        ├── internal/middleware/
+        ├── internal/handlers/admin/
+        │     └── internal/services/
+        │           └── internal/models/
+        ├── internal/handlers/public/
+        │     └── internal/services/
+        │           └── internal/models/
+        ├── internal/handlers/plugin/
+        │     └── internal/services/
+        ├── internal/handlers/runner/
+        ├── internal/handlers/oauth/
+        │     └── internal/agentauth/
+        ├── internal/mcpserver/
+        │     └── internal/services/
+        └── internal/graphqlapi/
+              └── internal/services/
+```
+
+<Callout type="info" title="Dependency direction">
+Dependencies flow downward. Handlers depend on services, services depend on models, and models depend on GORM. This prevents circular imports and keeps each layer testable in isolation.
+</Callout>
+
+Production backend builds from Make, Docker, and the release workflow share
+`scripts/build_backend.sh`. It accepts the output path, uses `GOOS` and `GOARCH`
+for cross-compilation, and embeds `VERSION`, `COMMIT`, and `BUILD_TIME` metadata.
+The WordPress and Ghost packaging entry points share the platform matrix in
+`scripts/package_migrator.sh`; archive creation requires `zip` or Python 3.

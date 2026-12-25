@@ -1,0 +1,415 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
+import { toast } from 'sonner';
+import { describe, expect, it } from 'vitest';
+import { renderWithProviders } from '@/test/render';
+import { server } from '@/test/server';
+import { Plugins } from './Plugins';
+
+describe('Plugins page', () => {
+  it('loads the global email plugin and saves its configuration', async () => {
+    let submitted: Record<string, unknown> | undefined;
+    server.use(
+      http.put(
+        '/api/admin/plugins/email.aws_ses/config',
+        async ({ request }) => {
+          submitted = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json({
+            id: 'email.aws_ses',
+            name: 'Email',
+            description:
+              'Global transactional email delivery powered by Amazon SES.',
+            kind: 'builtin',
+            source: 'core',
+            version: '1.0.0',
+            managed: false,
+            enabled: true,
+            runtime_state: 'running',
+            health_status: 'healthy',
+            capabilities: ['email.send'],
+            config_status: { is_configured: true, missing: [] },
+            global_config: {
+              region: submitted.region,
+              from_email: submitted.from_email,
+              from_name: submitted.from_name,
+              reply_to_email: submitted.reply_to_email,
+              access_key_id_configured: true,
+              secret_access_key_configured: true,
+            },
+          });
+        },
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    // The heading also renders before the signed-in user loads, so wait for
+    // the tabs, which only a permitted user sees.
+    expect(await screen.findByRole('tablist')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Plugins' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Backups')).toBeInTheDocument();
+
+    const region = await screen.findByLabelText('AWS region');
+    expect(region).toHaveValue('us-east-1');
+
+    const fromEmail = screen.getByLabelText('From email');
+    await user.clear(fromEmail);
+    await user.type(fromEmail, 'deliveries@example.com');
+
+    const accessKeyID = screen.getByLabelText('AWS access key ID');
+    const secretAccessKey = screen.getByLabelText('AWS secret access key');
+    expect(accessKeyID).toHaveValue('');
+    expect(secretAccessKey).toHaveValue('');
+    expect(accessKeyID).toHaveAttribute(
+      'placeholder',
+      'Leave blank to keep stored credential',
+    );
+    expect(secretAccessKey).toHaveAttribute(
+      'placeholder',
+      'Leave blank to keep stored credential',
+    );
+    await user.type(accessKeyID, 'AKIAUPDATED');
+    await user.type(secretAccessKey, 'updated-secret');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Save configuration' }),
+    );
+
+    await waitFor(() =>
+      expect(submitted).toEqual({
+        region: 'us-east-1',
+        from_email: 'deliveries@example.com',
+        from_name: 'WalnutCMS',
+        reply_to_email: 'support@example.com',
+        access_key_id: 'AKIAUPDATED',
+        secret_access_key: 'updated-secret',
+      }),
+    );
+    expect(screen.queryByDisplayValue('AKIAUPDATED')).not.toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue('updated-secret'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('toggles the built-in email plugin', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    const toggle = await screen.findByRole('switch');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(toggle);
+
+    await waitFor(() =>
+      expect(screen.getAllByText('Disabled').length).toBeGreaterThan(0),
+    );
+  });
+
+  it('warns instead of reporting success when an enabled plugin fails to start', async () => {
+    // Enabling an unconfigured builtin records desired state and returns the
+    // failed runtime detail; the page must surface the failure, not success.
+    const openAISummary = {
+      id: 'ai.openai',
+      name: 'OpenAI',
+      description:
+        'AI content generation and structured metadata powered by OpenAI.',
+      kind: 'builtin' as const,
+      source: 'core',
+      version: '1.0.0',
+      managed: false,
+      enabled: false,
+      runtime_state: 'disabled',
+      health_status: 'inactive',
+      capabilities: ['ai.generate', 'ai.structured_metadata'],
+      config_status: { is_configured: false, missing: ['api_key'] },
+    };
+    server.use(
+      http.get('/api/admin/plugins', () => HttpResponse.json([openAISummary])),
+      http.put('/api/admin/plugins/ai.openai', () =>
+        HttpResponse.json({
+          ...openAISummary,
+          enabled: true,
+          runtime_state: 'failed',
+          health_status: 'failed',
+          last_error:
+            'plugin ai.openai runtime error: plugin not configured: api_key',
+          global_config: {},
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    await user.click(await screen.findByRole('button', { name: /OpenAI/ }));
+    await user.click(await screen.findByRole('switch'));
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        'OpenAI is enabled but failed to start',
+        expect.objectContaining({
+          description: expect.stringContaining('api_key'),
+        }),
+      ),
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('saves the OpenAI plugin configuration without exposing the key', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    await user.click(await screen.findByText('OpenAI'));
+
+    const model = await screen.findByLabelText('Model');
+    await user.clear(model);
+    await user.type(model, 'gpt-5.5');
+
+    const apiKey = screen.getByLabelText('OpenAI API key');
+    await user.type(apiKey, 'sk-updated');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Save configuration' }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByDisplayValue('gpt-5.5')).toBeInTheDocument(),
+    );
+    expect(screen.queryByDisplayValue('sk-updated')).not.toBeInTheDocument();
+  });
+
+  it('installs, approves, toggles, and uninstalls a sidecar package', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+    expect(await screen.findByText('No sidecar plugins')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Install package' }));
+    const file = new File(['plugin'], 'wp-migrator.cms-plugin.zip', {
+      type: 'application/zip',
+    });
+    await user.upload(await screen.findByLabelText('Plugin package'), file);
+    await user.click(screen.getByRole('combobox'));
+    await user.click(
+      await screen.findByRole('option', { name: 'Primary Site' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Install' }));
+
+    // The install opens the permission review; nothing runs before approval.
+    const review = await screen.findByRole('dialog', {
+      name: 'Review permissions',
+    });
+    expect(within(review).getByText('Public internet')).toBeInTheDocument();
+    expect(within(review).getByText('High risk')).toBeInTheDocument();
+    await user.click(within(review).getByRole('button', { name: 'Cancel' }));
+
+    expect(await screen.findByText('WordPress Migrator')).toBeInTheDocument();
+    expect(screen.getByText('Needs approval')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New import' })).toBeDisabled();
+    expect(
+      screen.queryByRole('switch', { name: 'Enable WordPress Migrator' }),
+    ).toBeNull();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Review permissions' }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Approve and enable' }),
+    );
+    await waitFor(() => expect(screen.getByText('Ready')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'New import' })).toBeEnabled();
+
+    await user.click(
+      screen.getByRole('switch', { name: 'Enable WordPress Migrator' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText('Disabled')).toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByTitle('Permissions'));
+    await user.click(
+      await screen.findByRole('button', { name: 'Revoke approval' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText('Needs approval')).toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByTitle('Uninstall sidecar'));
+    await user.click(await screen.findByRole('button', { name: 'Uninstall' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('WordPress Migrator')).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText('No sidecar plugins')).toBeInTheDocument();
+  });
+
+  it('renders and submits the Ghost manifest import form', async () => {
+    let submittedFileName = '';
+    let submittedMediaBase = '';
+    server.use(
+      http.get('/api/admin/plugins', () =>
+        HttpResponse.json([
+          {
+            id: 'sidecar.ghost-migration',
+            name: 'Ghost Migrator',
+            description: 'Imports Ghost exports.',
+            kind: 'sidecar',
+            source: 'package',
+            version: '1.0.0',
+            managed: true,
+            enabled: true,
+            runtime_state: 'stopped',
+            health_status: 'inactive',
+            capabilities: ['content:import'],
+            config_status: { is_configured: true, missing: [] },
+            approval_state: 'approved',
+            lifecycle: 'job',
+            granted_permissions: ['content:import'],
+            import_job: {
+              kind: 'ghost_import',
+              title: 'Ghost import',
+              description: 'Upload a Ghost export or backup.',
+              file: {
+                field: 'ghost_export',
+                label: 'Ghost export or backup',
+                accept: ['.json', '.zip'],
+              },
+              options: [
+                {
+                  key: 'media_base_url',
+                  type: 'url',
+                  label: 'Media base URL',
+                },
+              ],
+            },
+          },
+        ]),
+      ),
+      http.get('/api/admin/plugins/sidecar.ghost-migration/jobs', () =>
+        HttpResponse.json([]),
+      ),
+      http.post(
+        '/api/admin/plugins/sidecar.ghost-migration/jobs',
+        async ({ request }) => {
+          const data = await request.formData();
+          const file = data.get('ghost_export');
+          submittedFileName = file instanceof File ? file.name : '';
+          submittedMediaBase = String(data.get('media_base_url') ?? '');
+          return HttpResponse.json(
+            {
+              id: 'ghost-job-1',
+              plugin_id: 'sidecar.ghost-migration',
+              site_id: 'site-1',
+              kind: 'ghost_import',
+              status: 'pending',
+              payload: { media_base_url: submittedMediaBase },
+              file_name: submittedFileName,
+              file_size: 2,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            },
+            { status: 201 },
+          );
+        },
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+    await user.click(await screen.findByRole('button', { name: 'New import' }));
+    expect(await screen.findByText('Start Ghost import')).toBeInTheDocument();
+    await user.upload(
+      screen.getByLabelText('Ghost export or backup'),
+      new File(['{}'], 'site.json', { type: 'application/json' }),
+    );
+    await user.type(
+      screen.getByLabelText('Media base URL'),
+      'https://ghost.example',
+    );
+    await user.click(screen.getByRole('button', { name: 'Start import' }));
+    await waitFor(() => expect(submittedFileName).toBe('site.json'));
+    expect(submittedMediaBase).toBe('https://ghost.example');
+  });
+
+  it('shows a job waiting for its run as queued, not ready', async () => {
+    server.use(
+      http.get('/api/admin/plugins', () =>
+        HttpResponse.json([
+          {
+            id: 'sidecar.ghost-migration',
+            name: 'Ghost Migrator',
+            description: 'Imports Ghost exports.',
+            kind: 'sidecar',
+            source: 'package',
+            version: '1.0.0',
+            managed: true,
+            enabled: true,
+            runtime_state: 'stopped',
+            health_status: 'inactive',
+            capabilities: ['content:import'],
+            config_status: { is_configured: true, missing: [] },
+            approval_state: 'approved',
+            lifecycle: 'job',
+            granted_permissions: ['content:import'],
+            has_active_job: true,
+          },
+        ]),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+    expect(await screen.findByText('Queued')).toBeInTheDocument();
+    expect(screen.queryByText('Ready')).not.toBeInTheDocument();
+  });
+
+  it('keeps the review open when the permission request changed', async () => {
+    server.use(
+      http.post('/api/admin/plugins/sidecar.wp-migration/approve', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'approval_mismatch',
+              message: 'the plugin requests different permissions',
+            },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+    await user.click(screen.getByRole('button', { name: 'Install package' }));
+    await user.upload(
+      await screen.findByLabelText('Plugin package'),
+      new File(['plugin'], 'wp-migrator.cms-plugin.zip'),
+    );
+    await user.click(screen.getByRole('combobox'));
+    await user.click(
+      await screen.findByRole('option', { name: 'Primary Site' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Install' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Approve and enable' }),
+    );
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'The plugin changed what it asks for',
+        expect.anything(),
+      ),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'Review permissions' }),
+    ).toBeInTheDocument();
+  });
+});

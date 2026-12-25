@@ -1,0 +1,61 @@
+---
+title: Releases
+description: How releases are versioned, published, and offered to installations.
+icon: Rocket
+---
+
+Maintainers publish releases by pushing a version tag. The `Release` workflow
+then tests, builds, signs, and publishes everything. Contributors do not need to
+do anything for a release beyond the [compatibility rules](#compatibility) below.
+
+## Versions
+
+A version is `vMAJOR.MINOR.PATCH`, optionally followed by `-alpha.N`, `-beta.N`,
+or `-rc.N`. A published version never changes; a fix always gets a new version.
+
+## Channels
+
+| Channel | Offers |
+| --- | --- |
+| `stable` | The newest stable release |
+| `beta` | The newest release of any kind |
+
+An installation follows the channel of the version it runs. One running
+`v1.3.0-beta.2` is offered later betas and then `v1.3.0`, and follows the stable
+channel once it runs `v1.3.0`.
+
+Until the first stable release exists, the newest beta is what the installer and
+the `latest` image tag give people. After that, only stable releases move them.
+
+## Where releases are published
+
+| Address | Purpose |
+| --- | --- |
+| `https://get.walnutcms.com/install.sh` | The installer |
+| `https://updates.walnutcms.com` | Binaries, deployment files, and the version list |
+| `registry.walnutcms.com/walnutcms` | The container image |
+
+GitHub keeps a second copy on the release page and at
+`ghcr.io/walnut-cms/walnutcms`.
+
+## Revoked releases
+
+To stop a bad release from being installed or rolled back to, add it to
+`deploy/revoked-releases.json` and publish a fixed release:
+
+```json
+[{ "version": "v1.2.3", "reason": "Can lose uploaded files" }]
+```
+
+Keep existing entries. Installations read the list from the newest release of their
+channel. One that already runs a revoked release keeps working, and can still
+update from it, roll back, or restore a recovery point.
+
+## Compatibility
+
+Each release carries signed metadata describing its migrations and data formats,
+generated from the code. The updater uses it to decide which versions can run on
+a database. When a change affects that:
+
+- Declare new data capabilities and one-way features in `internal/releasecompat/capabilities.go`.
+- Review migrations in `migrations/compatibility.go`. See [Migration authoring](/docs/contributing/migration-authoring).

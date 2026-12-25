@@ -1,0 +1,98 @@
+{{- if .Values.pluginRunner.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "walnutcms.fullname" . }}-plugin-runner
+  labels:
+    {{- include "walnutcms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugin-runner
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "walnutcms.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: plugin-runner
+  template:
+    metadata:
+      annotations:
+        walnutcms.com/operation: {{ .Values.releaseController.operationID | quote }}
+        # Roll the runner when its secret changes; a running process keeps
+        # the value it started with and would be locked out of the API.
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "walnutcms.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: plugin-runner
+    spec:
+      terminationGracePeriodSeconds: 20
+      # The runner talks only to the CMS; it needs no Kubernetes API access.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        seccompProfile: {type: RuntimeDefault}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: plugin-runner
+          image: {{ include "walnutcms.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["plugin-runner"]
+          # Only runner settings: no database URL or CMS keys.
+          env:
+            - name: PLUGIN_RUNNER_CMS_URL
+              value: http://{{ include "walnutcms.fullname" . }}:{{ .Values.service.port }}
+            - name: PLUGIN_RUNNER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "walnutcms.secretName" . }}
+                  key: PLUGIN_RUNNER_SECRET
+            - name: PLUGIN_RUNNER_NAME
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: PLUGIN_RUNNER_DIR
+              value: /var/lib/walnutcms-runner
+            - name: PLUGIN_RUNNER_EGRESS_PROXY
+              value: http://{{ include "walnutcms.fullname" . }}-plugin-egress:3128
+            - name: PLUGIN_RUNNER_MEMORY_MB
+              value: {{ .Values.pluginRunner.memoryMB | quote }}
+            - name: PLUGIN_RUNNER_MAX_RUNS
+              value: {{ .Values.pluginRunner.maxRuns | quote }}
+            - name: PLUGIN_RUNNER_DISK_MB
+              value: {{ .Values.pluginRunner.diskMB | quote }}
+            {{- if .Values.pluginRunner.networkPolicy.enabled }}
+            - name: PLUGIN_RUNNER_NETWORK_FENCE
+              value: deployment
+            {{- end }}
+          resources:
+            {{- toYaml .Values.pluginRunner.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: runner, mountPath: /var/lib/walnutcms-runner}
+            - {name: runtime-tmp, mountPath: /tmp}
+      volumes:
+        - name: runner
+          emptyDir:
+            sizeLimit: {{ .Values.pluginRunner.workDirSizeLimit }}
+        - name: runtime-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

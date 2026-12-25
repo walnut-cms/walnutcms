@@ -1,0 +1,38 @@
+---
+title: REST API reference
+description: Browse endpoint parameters, request bodies, responses, and code examples from the OpenAPI contract.
+icon: Braces
+---
+
+Every endpoint, generated from the OpenAPI contract. Browse **Endpoints** in the
+sidebar by area, or search for a route. Each page includes the HTTP method, authentication requirements,
+declared parameters, request and response schemas, and generated code examples.
+
+[Download the OpenAPI 3.1 contract](/openapi.yaml) for use with API clients and
+client generators. Read the [API guides](/docs/api) for authentication, content
+lifecycles, and examples.
+
+## Try a request
+
+Requests go to `http://localhost:8080`, the default address of a local backend. To
+use your own CMS, choose **Change** below an endpoint and enter its URL, such as
+`https://cms.example.com`. Every endpoint and code example then uses that URL, and
+your browser remembers it. Choose **Reset** to go back to the default.
+
+Requests run in your browser, so the CMS must be reachable from it and its
+[`allowed_origins` setting](/docs/self-hosting/settings) must include the address
+of this documentation site. Browsers also block an HTTPS documentation site from
+calling a plain HTTP server on another host.
+
+Public reads follow the site's API mode and access policy. In `api_key_required`
+mode, supply an active site key using `X-API-Key` or bearer authentication.
+See [Public REST content](/docs/api/public-content) for the site and content-type gates.
+
+Admin requests use a device-bound session. The playground does not generate the
+P-256 signatures required by `X-CMS-Device-Proof`. A login cookie or pasted JWT
+alone is insufficient; use a client that implements the
+[authentication protocol](/docs/api/authentication). Code examples describe HTTP
+requests and do not implement that signing protocol.
+
+GraphQL is represented by its HTTP endpoint. Its queries and mutations are
+documented in [GraphQL](/docs/api/graphql).

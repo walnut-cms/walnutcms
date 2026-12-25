@@ -1,0 +1,284 @@
+---
+title: Content
+description: Tables for content types, entries, versions, workflows, and taxonomies.
+icon: FileText
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+## Content types
+
+Content types define the structure of content entries using JSON schemas. Each site can create its own set of content types (blog posts, pages, products, etc.).
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `key` | string | Machine-readable identifier (e.g., `blog_post`) |
+| `name` | string | Human-readable name (e.g., "Blog Post") |
+| `schema` | jsonb | Structured field definitions used by the editor |
+| `title_field` | string | Which schema field serves as the entry title |
+| `slug_field` | string | Which schema field to generate slugs from |
+| `is_public` | bool | Whether entries are exposed via the public API |
+| `workflow_definition_id` | uuid (FK) | Editorial workflow assigned to this type |
+| `is_system` | bool | System-defined types whose schema cannot be changed and that cannot be deleted |
+| `is_single` | bool | The type holds one entry, or one per locale. See [Content translation groups](#content-translation-groups) |
+| `bylines_enabled` | bool | The public API may return an entry's author |
+| `is_localized` | bool | Entries are written once per locale and linked by a translation group |
+| `preview_path` | string | Frontend path template for preview, such as `/{locale}/blog/{slug}`; empty turns preview off |
+
+A schema field can set `shared: true` on a localized type: one value for the
+whole translation group. Only top-level fields other than the title and slug
+fields can be shared; the content service validates this.
+
+### Content type taxonomies
+
+Links content types to taxonomy definitions, allowing entries to be categorized.
+
+| Column | Type | Description |
+|---|---|---|
+| `content_type_id` | uuid (FK) | References `content_types.id` |
+| `taxonomy_definition_id` | uuid (FK) | References `taxonomy_definitions.id` |
+| `is_required` | bool | Whether at least one term is required |
+| `is_multiple` | bool | Whether multiple terms can be assigned |
+| `position` | int | Display order of the binding |
+
+
+## Content entries
+
+Each content entry is a single piece of content (a blog post, a page, a product listing). The entry itself holds references to its versions; the actual content data lives in `content_versions`.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `content_type_id` | uuid (FK) | References `content_types.id`; `ON DELETE NO ACTION`, so a content type cannot be deleted while it has entries |
+| `locale_code` | string | Locale the entry is written in. Composite FK `(site_id, locale_code)` → `site_locales`, `ON DELETE NO ACTION` |
+| `translation_group_id` | uuid | Translation group. Composite FK `(translation_group_id, content_type_id)` → `content_translation_groups(id, content_type_id)`, `ON DELETE CASCADE`, so every entry of a group has the same type |
+| `slug` | string | URL-friendly identifier, unique per site, type, and locale. The content service also keeps it unique across locales, except among the translations of one group |
+| `published_slug` | string, nullable | Slug the public API serves; set while the entry has a published version |
+| `display_title` | string | Title shown in the admin UI |
+| `current_stage_key` | string | Current workflow stage |
+| `draft_version_id` | uuid (FK) | Active draft version |
+| `published_version_id` | uuid (FK) | Currently published version |
+| `scheduled_version_id` | uuid (FK) | Version queued for scheduled publishing |
+| `published_at` | timestamp | Date readers see: the one set by hand on the published version, else `first_published_at` |
+| `first_published_at` | timestamp | When the entry was first published; never changes |
+| `last_published_at` | timestamp | When the published version went live |
+| `scheduled_at` | timestamp | When the scheduled version should go live |
+| `is_archived` | bool | Whether the entry is archived |
+| `archived_at` | timestamp | When the entry was archived |
+| `author_id` | uuid (FK) | User the entry is by. Starts as the creator; readers see the author of the published version |
+| `created_by` | uuid (FK) | User who created the entry |
+| `updated_by` | uuid (FK) | User who last updated the entry |
+| `reviewed_by` | uuid (FK) | User who performed the latest publish transition |
+
+The user columns are set to `NULL` when the user is deleted, so deleting a user
+never fails or removes content.
+
+Every entry belongs to a translation group, including entries of types that
+are not localized, so turning localization on needs no backfill. A unique index
+on `(translation_group_id, locale_code)` keeps one entry per locale in a group.
+
+### Content translation groups
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier; unique together with `content_type_id` for the entries' composite FK |
+| `site_id` | string (FK) | Owning site |
+| `content_type_id` | uuid (FK) | Content type of every entry in the group; `ON DELETE CASCADE` |
+| `is_single` | bool | Copy of the type's value. Composite FK `(content_type_id, is_single)` → `content_types(id, is_single)`, `ON UPDATE CASCADE` |
+| `shared_document` | jsonb | Canonical values of the type's shared fields |
+| `shared_updated_at` | timestamp, nullable | When the shared values last changed |
+
+A partial unique index on `content_type_id` where `is_single` allows a single
+type one group. The foreign key keeps the copied value equal to the type's, so
+two people creating the entry at once cannot both succeed.
+
+Saving an entry writes its shared values here and, in the same transaction,
+adds a `shared_sync` version to every sibling whose stage is editable. Siblings
+are locked in ID order so concurrent saves cannot deadlock. Published and
+scheduled siblings are left alone and reported as stale until revised.
+
+### Content preview tokens
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site; cascades |
+| `content_entry_id` | uuid (FK) | The entry the token opens; cascades |
+| `token_hash` | string (unique) | SHA-256 of the `cmsp_` token; the token itself is never stored |
+| `created_by` | uuid (FK) | Editor who opened the preview; cascades |
+| `expires_at` | timestamp | Ten minutes after creation; indexed for cleanup |
+| `last_used_at` | timestamp, nullable | Last preview read |
+
+Tokens live in the database rather than being signed, so each read can check
+that the entry is not archived and the editor still has access to the site.
+
+### Content versions
+
+Immutable snapshots of content at a point in time. Every save, transition, and version restore creates a new version.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `content_entry_id` | uuid (FK) | Parent entry |
+| `version_number` | int | Sequential version counter |
+| `transition_kind` | string | What created this version: `save`, `restore`, or the key of the workflow transition (for example `publish_from_draft`) |
+| `stage_key` | string | Workflow stage at time of creation |
+| `document` | jsonb | The actual content data matching the content type schema |
+| `taxonomy_snapshot` | jsonb | Snapshot of taxonomy assignments at this version |
+| `author_id` | uuid (FK) | User this version is by (`SET NULL` when the user is deleted) |
+| `show_author` | bool | Whether readers may see the author |
+| `published_at` | timestamp, nullable | Public date set by hand |
+| `created_by` | uuid (FK) | User who created this version (`SET NULL` when the user is deleted) |
+| `created_via` | string | Name of the AI app that made the version, otherwise empty |
+
+The author and date are versioned like the document, so changing them on a live
+entry shows only once it is published again.
+
+### Content version assets and references
+
+`content_version_assets` and `content_version_references` record what each
+version points at: the assets in its media fields or linked by URL in its text,
+and the entries in its reference fields. They answer where an asset or entry is
+used without searching documents.
+
+| Table | Columns | Description |
+|---|---|---|
+| `content_version_assets` | `content_version_id`, `asset_id` (PK) | Both cascade; indexed by asset |
+| `content_version_references` | `content_version_id`, `content_entry_id` (PK) | Both cascade; indexed by entry |
+
+Rows are written with the version and never change, so changing a field's type
+to media or reference takes effect with each entry's next version. Only the
+versions an entry currently points at (draft, published, scheduled) count as use. A deleted target
+takes its rows with it, while documents keep the id.
+
+### Content slug history
+
+`content_slug_history` keeps the slugs an entry used to be published under.
+
+| Column | Type | Description |
+|---|---|---|
+| `content_type_id` | uuid (PK, FK) | Content type; cascades |
+| `slug` | string (PK) | The old slug |
+| `content_entry_id` | uuid (PK, FK) | Entry that used it; cascades |
+| `retired_at` | timestamp | When the entry stopped using it |
+
+Several entries can have used one slug. A public lookup tries live slugs first,
+then the entry that left the slug last.
+
+### Content version terms
+
+Many-to-many join linking content versions to taxonomy terms.
+
+| Column | Type | Description |
+|---|---|---|
+| `content_version_id` | uuid (FK) | References `content_versions.id` |
+| `taxonomy_definition_id` | uuid (FK) | References `taxonomy_definitions.id` |
+| `taxonomy_term_id` | uuid (FK) | References `taxonomy_terms.id`; deleting a term removes its rows |
+
+
+## Workflows
+
+Workflows define the editorial lifecycle for content types. Each content type can be assigned one workflow.
+
+### Workflow definitions
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `key` | string | Machine-readable key |
+| `name` | string | Human-readable name |
+| `is_system` | bool | Created by site bootstrap. Workflows have no delete endpoint |
+
+### Workflow stages
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `workflow_definition_id` | uuid (FK) | Parent workflow |
+| `key` | string | Stage identifier |
+| `name` | string | Display name |
+| `position` | int | Ordering in the workflow |
+| `color` | string | Hex color for the UI |
+| `is_initial` | bool | Entry point of the workflow |
+| `is_final` | bool | Terminal stage (typically "Published") |
+
+### Workflow transitions
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `workflow_definition_id` | uuid (FK) | Parent workflow |
+| `key` | string | Transition identifier |
+| `name` | string | Display name |
+| `from_stage_key` | string | Source stage |
+| `to_stage_key` | string | Destination stage |
+| `allowed_roles` | jsonb | Roles permitted to perform this transition |
+| `requires_schedule` | bool | Whether scheduling is required for this transition |
+
+<Callout type="info" title="Custom workflows">
+Sites can create custom workflows beyond the default draft → in review → scheduled → published flow. Use `requires_schedule` on transitions where content must go through a scheduling step before publishing.
+</Callout>
+
+
+## Taxonomies
+
+Taxonomies organize content into categories, tags, or hierarchical structures. Each taxonomy definition controls whether its terms are flat (like tags) or hierarchical (like categories).
+
+### Taxonomy definitions
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `key` | string | Machine-readable key |
+| `name` | string | Human-readable name |
+| `mode` | enum | `hierarchical` · `flat` |
+| `is_system` | bool | Cannot be deleted if true |
+
+### Taxonomy terms
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `taxonomy_definition_id` | uuid (FK) | Parent taxonomy |
+| `site_id` | string (FK) | Owning site |
+| `parent_id` | uuid (FK), nullable | Parent term for hierarchical taxonomies. `SET NULL` when the parent is deleted, so its children move to the top level |
+| `name` | string | Term name |
+| `slug` | string | URL-friendly identifier |
+
+### Taxonomy term translations
+
+| Column | Type | Description |
+|---|---|---|
+| `taxonomy_term_id` | uuid (PK, FK) | Term; cascades |
+| `locale_code` | string (PK) | Locale. Composite FK `(site_id, locale_code)` → `site_locales`, `ON DELETE CASCADE` |
+| `site_id` | string | Owning site |
+| `taxonomy_definition_id` | uuid | Taxonomy, for the unique `(taxonomy_definition_id, locale_code, slug)` index |
+| `name`, `slug`, `description` | string | Translated text |
+
+The term's own `name`, `slug`, and description are the default values, used
+when no translation matches the request's fallback chain.
+
+## Indexes
+
+Content list indexes cover site, content type, archive state, descending
+update time/ID, and locale; a site-wide recent-entry index supports the dashboard. These indexes are defined in the GORM models.
+
+Published content listings use the partial index on `(site_id, content_type_id,
+published_at DESC, locale_code)` for non-archived entries with a published
+version. Slugs are unique on `(site_id, content_type_id, slug, locale_code)`, and
+published slugs on `(site_id, content_type_id, published_slug, locale_code)`
+where `published_slug IS NOT NULL`, so two translations can share a slug. The
+locale comes last, so reads of every locale and of types that are not localized
+use the same indexes.
+
+A public list with fallback first picks one entry per translation group along
+the locale chain (`DISTINCT ON (translation_group_id)` ordered by the locale's
+position in the chain), then filters, sorts, counts, and pages the chosen
+entries. A site's locales and resolved chains are cached with its public
+metadata, so public reads do not query `site_locales`.

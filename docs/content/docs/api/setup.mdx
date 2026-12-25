@@ -1,0 +1,47 @@
+---
+title: First-owner setup
+description: Claim a new instance with a one-time setup token.
+icon: UserRoundCheck
+---
+
+A new instance has no accounts. An operator creates a one-time token on the
+server with `walnutcms setup token create`, and the owner claims the instance
+with it. Public registration can never create the first account. For the
+operator's side, see [Claim the instance](/docs/self-hosting/first-owner).
+
+## Setup status
+
+```
+GET /api/setup/status
+```
+
+Returns one of `token_required`, `claim_ready`, or `initialized`. A claim-ready
+response includes only the expiry time; it never exposes token material or a
+token prefix. Responses use `Cache-Control: no-store`.
+
+## Verify a setup token
+
+```
+POST /api/setup/token/verify
+```
+
+Checks that `token` could claim the instance right now, without consuming it,
+so the setup screen can reject a mistyped or expired token before it asks for
+account details. A usable token returns `200` with `{"valid": true}`; an invalid
+or expired token returns `401 invalid_or_expired_setup_token`; an initialized
+instance returns `409 already_initialized`. The claim checks the token again
+atomically, so this answer is advisory only. It has its own rate limit of 10
+requests per 15 minutes per client.
+
+## Claim first owner
+
+```
+POST /api/setup/claim
+```
+
+The request contains the one-time `token`, owner `email`, `password`, optional
+`name`, and the same P-256 device fields used by login. A successful claim
+creates the only first `super_admin`, consumes the token, creates a device
+session, and returns `201 Created`. Invalid or expired tokens return `401`; an
+initialized instance returns `409`.
+

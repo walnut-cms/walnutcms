@@ -1,0 +1,66 @@
+---
+import { DocsBody } from 'fumadocs-ui/layouts/docs/page';
+import type { InferGetStaticPropsType } from 'astro';
+import { Docs } from '@/components/docs';
+import { staticComponents } from '@/components/mdx-static';
+import { OpenAPIPage } from '@/components/openapi-page';
+import Layout from '@/layouts/Layout.astro';
+import { gitConfig } from '@/lib/shared';
+import { getPageImageUrl, getPageMetadata, getPagePaths, source } from '@/lib/source';
+
+export const getStaticPaths = getPagePaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { page } = Astro.props;
+const { title, description, full } = page.data;
+const content = page.type === 'docs' ? await page.data.load() : undefined;
+const Content = content?.body;
+const metadata = getPageMetadata(page);
+const markdownUrl = `${page.url}.md`;
+const repositoryPath = page.type === 'openapi' ? 'openapi.yaml' : `docs/content/docs/${page.path}`;
+
+// The path to the page in search results, for example "Guides > Quick start".
+const { section } = metadata;
+const schema = section && section.url !== page.url
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: section.name, item: new URL(section.url, Astro.site) },
+        { '@type': 'ListItem', position: 2, name: title },
+      ],
+    }
+  : undefined;
+---
+
+<Layout
+  title={metadata.title}
+  description={metadata.description}
+  image={getPageImageUrl(page)}
+  markdown={markdownUrl}
+  schema={schema}
+>
+  <Docs
+    client:load
+    transition:persist="docs"
+    pathname={Astro.url.pathname}
+    params={Astro.params}
+    tree={await source.serializePageTree(source.getPageTree())}
+    title={title}
+    description={description}
+    toc={page.type === 'openapi' ? page.data.toc : (content?.toc ?? [])}
+    full={page.type === 'openapi' || full}
+    markdownUrl={markdownUrl}
+    githubUrl={`https://github.com/${gitConfig.user}/${gitConfig.repo}/blob/${gitConfig.branch}/${repositoryPath}`}
+  >
+    {Content && <Content components={staticComponents} />}
+    {
+      page.type === 'openapi' && (
+        <DocsBody>
+          <OpenAPIPage client:load {...page.data.getOpenAPIPageProps()} />
+        </DocsBody>
+      )
+    }
+  </Docs>
+</Layout>

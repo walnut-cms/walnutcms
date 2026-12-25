@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 52 52" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">WalnutCMS</title>
+  <style>
+    .ink { fill: #18181b; }
+    .live { fill: #7e50b5; }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f4f4f5; }
+      .live { fill: #a97fe0; }
+    }
+  </style>
+  <path class="ink" d="M22 11V20A2 2 0 0 1 20 22H11A11 11 0 1 1 22 11ZM11 26H20A2 2 0 0 1 22 28V37A11 11 0 1 1 11 26ZM37 26A11 11 0 1 1 26 37V28A2 2 0 0 1 28 26Z"/>
+  <path class="live" d="M26 11A11 11 0 1 1 37 22H28A2 2 0 0 1 26 20Z"/>
+</svg>

@@ -1,0 +1,67 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.local/
+
+# Build outputs
+dist/
+build/
+*.exe
+cms-server
+cms-server-*
+/walnutcms
+
+# Local configuration and private keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# IDE
+.idea/
+.vscode/
+.claude/
+.codex/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing
+coverage/
+web/test-results/
+web/playwright-report/
+.test-plugins/
+
+# Local uploads and installed plugin packages (LOCAL_STORAGE_DIR and PLUGIN_DIR).
+/media/
+/plugins/
+*.cms-plugin.zip
+
+# Local database backups
+/backups/
+*.dump
+*.backup
+
+# Encrypted audit retry stores are runtime state, not source files.
+.audit/
+
+# Embedded plugin runner cache and run directories (PLUGIN_RUNNER_DIR).
+/plugin-runner/
+
+# Temporary
+tmp/
+temp/
+site-template
+
+# Helm dependencies are restored from Chart.lock.
+deploy/helm/walnutcms/charts/*.tgz

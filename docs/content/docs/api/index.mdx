@@ -1,0 +1,112 @@
+---
+title: Overview
+description: Route families, requests, pagination, responses, and errors.
+icon: Code
+---
+
+Start with the API surface that matches your integration:
+
+| Goal | Read next |
+| --- | --- |
+| Deliver published content to a website or app | [Public REST content](/docs/api/public-content) or [GraphQL](/docs/api/graphql) |
+| Sign in and manage an editorial session | [Authentication](/docs/api/authentication) |
+| Create schemas and edit content | [Content types](/docs/api/content-types) and [Content entries](/docs/api/content-entries) |
+| Receive events when content changes | [Webhooks](/docs/api/webhooks) |
+| Build a sidecar plugin | [Build a plugin](/docs/plugins/build) and [Plugin API](/docs/plugins/plugin-api) |
+| Connect an AI app | [AI apps (MCP)](/docs/guides/ai-apps) |
+| Look up an endpoint or generate a client | [API reference](/docs/reference) and [OpenAPI and clients](/docs/api/openapi) |
+
+## Route families
+
+| Prefix | Purpose | Access |
+| --- | --- | --- |
+| `/api/setup` | Claim the first owner | One-time setup token |
+| `/api/auth` | Login, registration, and account security | Depends on the operation |
+| `/api/admin` | Platform and site administration | Device-bound JWT session and route permissions |
+| `/api/v1/{site}` | Public REST, GraphQL, and forms | Active site, enabled protocol, and the site's access policy; REST form submission does not require a site key |
+| `/api/plugin/v1` | Sidecar plugin machine API | Run-scoped plugin token with approved permissions |
+| `/api/runner/v1` | Plugin runner sync and packages | `PLUGIN_RUNNER_SECRET` |
+| `/api/media/{site}` | Files of sites that use local storage | Public |
+| `/mcp`, `/oauth` | AI app connections; `404` while AI app access is off | OAuth |
+
+`{site}` is the immutable site ID, not its display name. Site-scoped admin routes
+also require explicit site membership unless the user is a `super_admin`.
+
+The pages in this section explain behavior and give examples. The
+[API reference](/docs/reference) lists every endpoint with its parameters and
+schemas.
+
+<ApiSurfaceChart />
+
+## JSON requests and pagination
+
+JSON handlers accept exactly one non-null JSON value of the expected shape.
+Malformed JSON, mismatched types, and trailing JSON or other non-whitespace data
+return `400` with code `bad_request`. Content transitions permit an omitted body,
+but reject a malformed body. Image transformation requests reject unknown
+fields; other endpoints ignore them.
+
+Request bodies are limited to 2 MiB for admin and authentication JSON,
+1 MiB for public form and plugin control requests, and 32 MiB for plugin batch
+imports. Exceeding these limits returns `413` with code `request_too_large`,
+including for streamed bodies. Multipart uploads retain their own limits.
+
+Paginated lists take `limit` and `offset`. Missing, nonnumeric, zero, negative,
+or excessive limits use the endpoint default. Invalid or negative offsets use
+zero.
+
+| Lists | Default limit | Maximum |
+| --- | --- | --- |
+| Content, archives, versions, form responses, webhooks, webhook deliveries, backups, restores | 20 | 100 |
+| Public REST content | 10 | 100 |
+| Taxonomy terms | 20 | 100 |
+| Authors | 50 | 100 |
+| Assets | 50 | 1000 |
+| Audit logs | 50 | 200 |
+
+Use the returned `meta.limit` and `meta.offset` when advancing to another page.
+
+## Response envelopes
+
+Most admin success responses use `{ "data": ... }`; paginated lists add `meta`
+with `total`, `limit`, `offset`, and `hasMore`. Zero-valued metadata fields are
+omitted, so clients should default missing counts/offsets to `0` and `hasMore`
+to `false`. Errors use an `error` object containing `code`, `message`, and
+optional `details`.
+
+Public settings and REST form submissions return endpoint-specific JSON bodies;
+GraphQL uses its own response format. Check each operation's contract.
+
+Creation commonly returns `201`; queued work returns `202`. Completed deletion can
+return `204` with no body. Asset deletion may instead return `202` while cleanup is
+pending. Plugin job source downloads return binary data, including partial downloads.
+
+Notable conflict codes:
+
+- `content_version_conflict`, `revision_required`, `unschedule_required`, `workflow_changed`
+- `single_site_limit` (site assignment or admin demotion blocked by **One site per person**)
+- `site_not_empty` (site deletion blockers)
+
+Public registration returns a generic `202` regardless of email existence.
+
+Too many requests return `429`; see [Rate limits](/docs/api/rate-limits).
+
+## Errors
+
+Errors use one envelope: `{"error": {"code": "...", "message": "...", "details": {...}}}`.
+`details` appears only when an endpoint has structured context to add, such as
+the current draft version on a content conflict.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `400` | `validation_error` | The request is well-formed but its values are invalid. The message says which field or rule failed. |
+| `400` | `bad_request` | The body is not valid JSON of the expected shape. |
+| `403` | `forbidden` | The caller may not perform this action, for example a workflow transition their role is not allowed to run. |
+| `404` | `not_found` | The resource does not exist or is not visible to the caller. |
+| `409` | `conflict` or an endpoint-specific code | The request conflicts with current state, such as a duplicate name or data written by a newer release after a rollback. |
+| `500` | `internal_error` | An unexpected failure. The message is generic; the server logs the cause with the request ID. |
+
+Validation messages are written for clients and are safe to show to editors.
+Internal details, such as database or driver errors, never appear in a
+response. GraphQL follows the same rule: resolver errors carry client-facing
+messages, and unexpected failures report `internal server error`.

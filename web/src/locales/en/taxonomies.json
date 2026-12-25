@@ -1,0 +1,71 @@
+{
+  "translations": {
+    "name": "Name",
+    "slug": "Slug",
+    "slugHint": "Leave empty to generate it from the name.",
+    "description": "Description",
+    "title": "Translations of {{name}}",
+    "action": "Translations",
+    "intro": "The term's name, slug and description in each language. Reads in a language without a translation use the default text."
+  },
+  "page": {
+    "title": "Taxonomies",
+    "description": "Define classification structures for content. Use flat lists for tags or hierarchies for categories.",
+    "empty": "No taxonomies yet",
+    "emptyHint": "Create a taxonomy to start organizing content."
+  },
+  "taxonomy": {
+    "new": "New taxonomy",
+    "required": "Key and name are required",
+    "updated": "Taxonomy updated",
+    "created": "Taxonomy created",
+    "saveFailed": "Failed to save taxonomy",
+    "deleteTitle": "Delete the taxonomy “{{name}}”?",
+    "deleted": "Taxonomy deleted",
+    "deleteFailed": "Failed to delete taxonomy",
+    "system": "System",
+    "configure": "Configure",
+    "editTitle": "Edit taxonomy",
+    "createTitle": "Create taxonomy",
+    "save": "Save taxonomy",
+    "modes": {
+      "flat": "Flat",
+      "hierarchical": "Hierarchical"
+    },
+    "fields": {
+      "name": "Display name",
+      "key": "Key",
+      "structure": "Structure"
+    },
+    "structure": {
+      "flat": "Flat (like tags)",
+      "hierarchical": "Hierarchical (like categories)"
+    }
+  },
+  "term": {
+    "new": "New term",
+    "nameRequired": "Name is required",
+    "updated": "Term updated",
+    "created": "Term created",
+    "saveFailed": "Failed to save term",
+    "deleteTitle": "Delete the term “{{name}}”?",
+    "deleted": "Term deleted",
+    "deleteFailed": "Failed to delete term",
+    "editLabel": "Edit {{name}}",
+    "deleteLabel": "Delete {{name}}",
+    "search": "Search terms",
+    "rows_zero": "No terms",
+    "rows_one": "{{count}} term",
+    "rows_other": "{{count}} terms",
+    "loadFailed": "Couldn't load the terms",
+    "noMatch": "No terms match “{{query}}”",
+    "empty": "No terms yet",
+    "emptyHint": "Add terms to use this taxonomy on content entries.",
+    "editTitle": "Edit term",
+    "addTitle": "Add term",
+    "slugPlaceholder": "Auto-generates from name",
+    "parent": "Parent term",
+    "noParent": "No parent",
+    "save": "Save term"
+  }
+}

@@ -1,0 +1,37 @@
+---
+title: Roadmap
+description: What is planned for future releases.
+icon: Map
+---
+
+WalnutCMS is in beta. This page lists work planned for future releases. Everything
+else in these docs describes what works today.
+
+## Content and editing
+
+- **Full-text search.** Ranked search across entries. Search today matches titles
+  and slugs by substring.
+- **Several assets per media field in the editor.** The API already accepts
+  several assets for fields with `multiple: true`; the editor will edit them too.
+- **Internal link suggestions.** AI suggestions for links to related entries on
+  the same site.
+- **More AI providers** besides OpenAI.
+
+## Storage and data
+
+- **Private Cloudflare R2 delivery.** Signed, private asset URLs for R2 buckets,
+  as S3 has today.
+- **More databases.** Support for engines other than PostgreSQL, such as MySQL.
+- **More backup formats**, beyond PostgreSQL dumps.
+- **Audit log partitioning** for instances with very large audit histories.
+
+## Scaling and operations
+
+- **Shared rate limits.** One rate-limit budget shared by every API process,
+  instead of one per process.
+- **Smaller container images**, with separate images for the API and worker.
+
+## Plugins
+
+- **Signed plugin packages** and a list of trusted publishers.
+- **Per-run resource limits by default** for plugin runs, using cgroups.

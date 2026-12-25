@@ -1,0 +1,80 @@
+---
+title: Webhooks
+description: Deliver signed site events to external services.
+icon: Webhook
+---
+
+WalnutCMS webhooks send site-scoped content, workflow, asset, and content-schema events to a public HTTPS endpoint. Open **Webhooks** for the selected site, add a destination, choose its triggers, then save the one-time signing secret in the receiver's secret manager.
+
+## Delivery model
+
+Webhook events use a transactional outbox. A matching event is committed in the same database transaction as the CMS mutation, then prepared and delivered asynchronously. Publishing therefore does not wait for the destination.
+
+<WebhookPipelineDiagram />
+
+<Screenshot name="webhooks" alt="The webhooks page showing active endpoints, deliveries in the last 24 hours, success rate, and a table of endpoints with their events and health." />
+
+Delivery is **at least once**. A receiver must expect duplicates, and ordering is not guaranteed across resources or destinations. Use the stable event `id` as the idempotency key.
+
+The recommended receiver flow is:
+
+1. Verify the signature and reject timestamps outside a five-minute window.
+2. Deduplicate by event ID.
+3. Enqueue the event in durable local storage.
+4. Return a `2xx` response—usually `202`—quickly.
+5. Process the event asynchronously.
+
+## Events
+
+<Screenshot name="webhook-editor" alt="The webhook editor with name, description, HTTPS URL, status, and trigger selection." caption="Choose a destination and its triggers in the webhook editor." />
+
+Structured content events are:
+
+- `content.entry.created`, `content.entry.updated`, and `content.entry.deleted`
+- `content.entry.archived` and `content.entry.restored`
+- `content.entry.scheduled`, `content.entry.unscheduled`, and `content.entry.published`
+- `workflow.stage.changed`
+
+Asset events are `asset.created`, `asset.updated`, `asset.moved`, and `asset.deleted`. Completed deletion is emitted only after object storage and the database row have both been finalized.
+
+Configuration events are `content_type.created`, `content_type.updated`, `content_type.deleted`, and `workflow.definition.updated`. Creating a new site's default content types does not send events.
+
+Scheduled publication emits both `workflow.stage.changed` (`scheduled` to `published`) and `content.entry.published`. Saving a draft over published content emits only `content.entry.updated`; the previous published version remains public.
+
+## Filters and payloads
+
+Triggers can filter by content-type key, previous or current workflow stage, actor type or ID, event source, and asset MIME type. Values inside a filter use OR; configured filter dimensions combine with AND. An event without a configured property does not match.
+
+Payload modes are:
+
+- **Full** — the complete immutable, public-safe event snapshot.
+- **Minimal** — resource identity, version/state, transition, and timestamps.
+- **Custom** — up to 50 safe mappings into the `data` object.
+
+Content entry events include the entry's `locale` and `translation_group_id`, so a receiver can rebuild the right language's pages. Each translation is its own entry, so publishing a translation sends its own events. `published_at` is the date readers see, `last_published_at` is when the live version was published, and `author_id` is the user the entry is by.
+
+Custom mappings can copy an allowlisted source path or set a scalar literal. They cannot run code, templates, interpolation, loops, conditions, JSONPath, JQ, or GROQ. Missing source values are omitted.
+
+## Security
+
+Destinations must use HTTPS and resolve only to public addresses. WalnutCMS rejects loopback, private, link-local, multicast, carrier-grade NAT, documentation, metadata, and other non-public IPv4/IPv6 ranges. DNS is checked at delivery time, proxy environment variables are ignored, and every `307`/`308` redirect is revalidated. Redirects that can change POST semantics are rejected.
+
+All custom-header values and signing secrets are encrypted at rest. Secrets are returned only after creation or rotation. After a rotation, new deliveries are signed with the new secret. Deliveries prepared before it, and their retries, keep the old one, so have your receiver accept both secrets for three hours.
+
+## Retries, tests, and replay
+
+<WebhookRetryChart />
+
+WalnutCMS makes at most five attempts: immediately, then after at least 1 minute, 5 minutes, 30 minutes, and 2 hours, with jitter. Transport failures, timeouts, `408`, `409`, `425`, `429`, and `5xx` responses retry. Other `4xx` responses and unsafe configurations fail immediately. Valid `Retry-After` values on `429` and `503` can delay a retry up to two hours.
+
+Test deliveries use documented synthetic data, set `test=true`, and do not affect health. A manual replay creates a new delivery generation from the original immutable event and leaves the event ID unchanged. A receiver that already processed that ID may correctly ignore it.
+
+Delivery evidence is retained for 7, 30, or 90 days per endpoint. Request previews are limited to 256 KiB and response previews to 64 KiB; larger content retains truncation markers and a request digest.
+
+## Permissions
+
+Super Admin receives all webhook permissions. Other roles must be granted `webhooks:view`, `webhooks:manage`, `webhooks:view_payloads`, `webhooks:replay`, or `webhooks:rotate_secret` explicitly. Sensitive mutations require recent reauthentication; pausing does not, because it only stops outbound activity.
+
+For the payload format, signature verification, and endpoints, see the
+[Webhooks API](/docs/api/webhooks). To tune delivery workers, see
+[Scaling](/docs/self-hosting/scaling#webhook-delivery).

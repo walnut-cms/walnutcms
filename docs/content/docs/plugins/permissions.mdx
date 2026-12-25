@@ -1,0 +1,46 @@
+---
+title: Permissions and approval
+description: What a sidecar plugin may do, and how a super admin approves it.
+icon: ShieldCheck
+---
+
+Every sidecar plugin package lists the permissions it needs in its `plugin.json`. After
+an install, the plugin is **pending**: it is installed but cannot run, start
+jobs, or call the CMS. The plugins page shows what it asks for, in plain words,
+with a risk level:
+
+| Permission | What the plugin can do | Risk |
+|---|---|---|
+| `content:import` | Create and update entries and taxonomy terms in its site, and read its own import history | Medium |
+| `media:import` | Upload files into its site's media library | Medium |
+| `network:public` | Download from public internet addresses through the egress proxy. Private and internal addresses stay blocked | High |
+
+Approval is all or nothing: the admin approves the whole list or the plugin
+stays pending. The CMS records each granted permission, who approved it, and
+when.
+
+- **Updates.** A new version that asks for the same or fewer permissions keeps
+  its approval. A version that asks for anything new goes back to pending and
+  is turned off until it is approved again. The approval dialog decides whether
+  it starts again: approving without **Enable the plugin after approval**
+  leaves it off.
+- **Revoking.** Revoking approval disables the plugin, stops its runs, and
+  invalidates its tokens at once.
+- **No stale approvals.** The approval request repeats the exact permissions the
+  admin saw. If the package changed while the dialog was open, the approval is
+  refused and the admin sees the new list.
+- **Grant drift.** If a stored manifest ever asks for more than its approval
+  covers, the plugin is not run. It goes back to pending and is turned off,
+  and one security event is written to the audit log.
+
+Approvals, revocations, and security events (such as a package that fails its
+checksum) are written to the audit log.
+
+## Approve a plugin
+
+1. Open **Plugins → Sidecar** and choose **Review permissions** on the plugin.
+2. Read each permission and its risk.
+3. Approve. Tick **Enable the plugin after approval** to start it straight away.
+
+To withdraw approval, choose **Revoke**. For the endpoints, see the
+[Plugins API](/docs/api/plugins#approve-sidecar-permissions).

@@ -1,0 +1,468 @@
+{
+  "saved": "Settings saved",
+  "validation": {
+    "wholeNumber": "Enter a whole number.",
+    "range": "Enter a number from {{min}} to {{max}}."
+  },
+  "general": {
+    "nameRequired": "Enter a name.",
+    "nameTooLong_one": "Use at most {{count}} character.",
+    "nameTooLong_other": "Use at most {{count}} characters.",
+    "title": "Instance",
+    "description": "How this WalnutCMS instance presents itself.",
+    "name": "Instance name",
+    "nameHint": "Shown in the sidebar, on the sign-in screen and in authenticator apps."
+  },
+  "uploads": {
+    "title": "File uploads",
+    "description": "Limits that apply to every site on this instance.",
+    "maxSize": "Maximum file size",
+    "maxSizeHint": "The largest single file people can upload, including files brought in by import plugins."
+  },
+  "retention": {
+    "auditLogRange": "Enter 0 to keep forever, or {{min}} to {{max}} days.",
+    "title": "Record retention",
+    "description": "How long operational records are kept before a background job deletes them.",
+    "auditLog": "Audit log",
+    "auditLogHint": "Enter 0 to keep audit entries forever.",
+    "apiUsage": "API usage history",
+    "apiUsageHint": "Hourly request counts behind Analytics. At least 90 days, so every analytics range has data.",
+    "emailLog": "Sent email log",
+    "emailLogHint": "Delivered and failed messages in the email outbox.",
+    "spam": "Spam form responses",
+    "spamHint": "Responses caught by a honeypot field are always deleted after 7 days."
+  },
+  "aiApps": {
+    "title": "MCP server",
+    "description": "AI apps such as Claude or ChatGPT connect over the Model Context Protocol and act as the person who approves them.",
+    "allow": "Allow AI app connections",
+    "allowHint": "People can connect apps to the sites they belong to, with no more access than their own role. Each site can also opt out, and publishing by apps stays off until a site allows it.",
+    "serverUrl": "Server URL",
+    "serverUrlHint": "Add this URL as a connector in the AI app. The app opens this dashboard so the person can approve it.",
+    "serverUrlDisabled": "Available once connections are allowed.",
+    "copyUrl": "Copy MCP server URL",
+    "connected": "Connected apps",
+    "connectedHint": "Every active connection on this instance. Disconnecting ends the app's access right away."
+  },
+  "access": {
+    "registration": "Registration",
+    "registrationHint": "How new accounts are created and approved.",
+    "allowSignups": "Allow sign-ups",
+    "allowSignupsHint": "Anyone can create an account from the sign-in screen.",
+    "requireVerification": "Require email verification",
+    "requireVerificationHint": "People confirm their address before they can sign in. Needs the email plugin.",
+    "requireApproval": "Require admin approval",
+    "requireApprovalHint": "An administrator approves each new account before it can sign in.",
+    "defaultRole": "Role for new accounts",
+    "defaultRoleHint": "Accounts created by sign-up start with this role.",
+    "verificationNeedsEmail": "Email verification needs the email plugin to be enabled and configured before this can be saved.",
+    "emailDelivery": "Email delivery",
+    "emailDeliveryHint": "Verification, password reset and approval emails are sent by the email plugin.",
+    "emailReady": "Ready",
+    "emailNotConfigured": "Not configured",
+    "emailDisabled": "Disabled",
+    "sesPlugin": "Amazon SES plugin",
+    "sesPluginHint": "Credentials and sending state live on the Plugins page.",
+    "openPlugins": "Open plugins",
+    "managedBySuperAdmin": "Managed by a super admin",
+    "managedBySuperAdminHint": "A super admin manages the shared email plugin for this instance.",
+    "siteAccess": "Site access",
+    "siteAccessHint": "How people are assigned to sites.",
+    "singleSite": "One site per person",
+    "singleSiteHint": "People without an admin role can be added to only one site. Admins can still join several sites. Existing memberships are kept."
+  },
+  "cache": {
+    "off": "off",
+    "any": "ANY",
+    "fields": {
+      "server": "Server cache",
+      "serverHint": "How long WalnutCMS reuses a response before building it again.",
+      "browser": "Browser max age",
+      "browserHint": "Cache-Control max-age: how long browsers keep it.",
+      "cdn": "CDN max age",
+      "cdnHint": "Cache-Control s-maxage: how long CDNs and proxies keep it.",
+      "stale": "Stale while revalidate",
+      "staleHint": "How long a stale copy may be served while a fresh one is fetched."
+    },
+    "nameRequired": "Enter a name.",
+    "saved": "Cache policy saved",
+    "added": "Cache policy added",
+    "editTitle": "Edit cache policy",
+    "addTitle": "Add cache policy",
+    "dialogDescription": "The most specific matching policy wins; priority breaks ties.",
+    "name": "Name",
+    "namePlaceholder": "Article listings",
+    "method": "Method",
+    "anyMethod": "Any method",
+    "path": "Path",
+    "pathHint": "* matches anything; {site}, {typeKey} and {slug} match one segment.",
+    "operation": "GraphQL operation",
+    "operationHint": "Optional. Matches only this named operation.",
+    "priority": "Priority",
+    "priorityHint": "Higher wins when two policies match equally.",
+    "cachingOn": "Caching on",
+    "cachingOff": "Caching off",
+    "savePolicy": "Save policy",
+    "addPolicy": "Add policy",
+    "turnedOn": "Caching turned on",
+    "turnedOff": "Caching turned off",
+    "deleteTitle": "Delete the cache policy “{{name}}”?",
+    "deleteDescription": "Matching API responses fall back to the next matching policy or the default caching rules.",
+    "deleted": "Cache policy deleted",
+    "loading": "Loading policies...",
+    "empty": "No cache policies",
+    "emptyHint": "Responses use the default caching rules.",
+    "summary": "Server {{server}} · Browser {{browser}} · CDN {{cdn}}",
+    "toggleFor": "Caching for {{name}}",
+    "editNamed": "Edit {{name}}",
+    "deleteNamed": "Delete {{name}}",
+    "title": "Cache policies",
+    "description": "Global defaults and route overrides for public API responses. Each policy saves on its own."
+  },
+  "api": {
+    "modes": {
+      "rest": "REST only",
+      "graphql": "GraphQL only",
+      "both": "REST and GraphQL",
+      "disabled": "Disabled"
+    },
+    "modeSaved": "API mode saved",
+    "title": "Public API",
+    "description": "Which public API protocols sites serve when they have no override of their own.",
+    "defaultMode": "Default API mode",
+    "defaultModeHint": "GraphQL stays off until you enable it here or on a site."
+  },
+  "origins": {
+    "required": "Enter an origin.",
+    "noWildcards": "Wildcards are not allowed. List each origin.",
+    "invalid": "Use a form like https://app.example.com.",
+    "originOnly": "Use only the scheme, host and port, like https://app.example.com.",
+    "duplicate": "{{origin}} is already listed.",
+    "tooMany_one": "You can list at most {{count}} origin.",
+    "tooMany_other": "You can list at most {{count}} origins.",
+    "title": "Allowed origins",
+    "description": "Browser apps on these origins may call this instance's API with credentials (CORS).",
+    "empty": "No origins listed",
+    "emptyHint": "Cross-origin browser requests are refused. In development mode, the local dev servers are allowed.",
+    "removeNamed": "Remove {{origin}}",
+    "addLabel": "Add an origin",
+    "add": "Add origin"
+  },
+  "security": {
+    "requirement": {
+      "off": "Optional",
+      "admins": "Admins and super admins",
+      "everyone": "Everyone"
+    },
+    "sessions": "Sessions",
+    "sessionsHint": "How long people stay signed in on a device.",
+    "lifetime": "Session lifetime",
+    "lifetimeHint": "After this, people sign in again. Sensitive actions still ask for the password after 30 minutes.",
+    "twoFactor": "Two-factor authentication",
+    "twoFactorHint": "Require an authenticator app in addition to the password.",
+    "manageOwn": "Manage your own authenticator in <anchor>Account security</anchor>.",
+    "requiredFor": "Required for",
+    "requiredForHint": "Covered accounts without an authenticator must set one up before they can continue, and cannot turn it off.",
+    "includesYou": "This includes you, and you have not set up an authenticator yet. After saving, you will be asked to set one up before you can continue."
+  },
+  "backup": {
+    "configSaved": "Backup configuration saved",
+    "manualStarted": "Manual backup started",
+    "deleted": "Backup deleted",
+    "restoreStarted": "Restore started",
+    "title": "Scheduled backups",
+    "description": "Back up the database and local media to object storage on a schedule. Each backup uploads only what changed, and every kept backup can be restored.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "save": "Save backup settings",
+    "next": "Next backup {{date}}",
+    "runNow": "Run backup now",
+    "enable": "Enable scheduled backups",
+    "enableHint": "Runs on the interval below once storage and keys are set.",
+    "missing": "Missing configuration",
+    "fields": {
+      "provider": "Provider",
+      "bucket": "Bucket",
+      "endpoint": "Endpoint URL",
+      "region": "Region",
+      "access_key": "Access key",
+      "secret_key": "Secret key",
+      "schedule_value": "Backup interval",
+      "schedule_unit": "Backup interval unit",
+      "retention_value": "Retention window",
+      "retention_unit": "Retention window unit",
+      "encryption_password": "Password",
+      "encryption_password_confirm": "Confirm password"
+    },
+    "storage": "Storage",
+    "storageHint": "The bucket that holds your backups. Media stored in S3 or R2 site storage is not copied, because it already lives in a bucket.",
+    "chooseProvider": "Choose a provider",
+    "prefix": "Path prefix",
+    "accessKeys": "Access keys",
+    "keysStored": "Both keys are stored. Leave the fields blank to keep them.",
+    "keysHint": "Keys with write access to the bucket. They are stored encrypted.",
+    "keepCurrent": "Leave blank to keep current",
+    "encryption": "Password protection",
+    "encryptionHint": "Encrypt backups with a password you choose. Without one, anyone with access to the bucket can read them.",
+    "password": "Backup password",
+    "passwordHint": "At least {{count}} characters. It is needed to restore, including onto a new server.",
+    "passwordStored": "A password is set. Leave the fields blank to keep it, or enter a new one. A new password applies to every backup, including older ones.",
+    "passwordProblem": {
+      "required": "Enter a password to turn on protection.",
+      "tooShort": "Use at least {{count}} characters.",
+      "mismatch": "The passwords don’t match."
+    },
+    "passwordLossTitle": "A lost password means lost backups",
+    "passwordLoss": "WalnutCMS can’t recover or reset this password. Without it, none of these backups can be restored. Keep it in a password manager, away from this server.",
+    "passwordRemove": "Saving removes the password. Anyone with access to the bucket can then read every backup, including older ones.",
+    "schedule": "Schedule and retention",
+    "scheduleHint": "How often a backup runs, and how long each one is kept.",
+    "runEvery": "Run every",
+    "keepFor": "Keep for",
+    "unit": "Unit",
+    "units": {
+      "hours": "Hours",
+      "days": "Days",
+      "weeks": "Weeks",
+      "months": "Months"
+    },
+    "history": "Backup history",
+    "copyError": "Copy error",
+    "failure": {
+      "missingTool": "The server couldn’t find {{tool}}.",
+      "clientCheck": "The server couldn’t verify the PostgreSQL tools.",
+      "tempSpace": "The server doesn’t have enough temporary storage space.",
+      "storage": "The backup storage operation failed.",
+      "dump": "The server couldn’t export the database.",
+      "restore": "The server couldn’t restore the database.",
+      "password": "The saved password doesn’t open these backups.",
+      "details": "Error details"
+    },
+    "historyHint": "Every backup, newest first. Restoring one keeps this list.",
+    "lastSuccessful": "Last successful backup <strong>{{date}}</strong> · {{sites}} · {{assets}} · {{size}}",
+    "sites_one": "{{count}} site",
+    "sites_other": "{{count}} sites",
+    "assets_one": "{{count}} asset",
+    "assets_other": "{{count}} assets",
+    "noneSucceeded": "No successful backups yet.",
+    "uploaded": "{{size}} uploaded",
+    "missingFiles_one": "{{count}} media file missing",
+    "missingFiles_other": "{{count}} media files missing",
+    "phase": {
+      "database": "Exporting database",
+      "upload": "Uploading {{percent}}%",
+      "download": "Downloading {{percent}}%",
+      "apply": "Restoring database"
+    },
+    "paused": {
+      "title": "This server is paused",
+      "description": "It was restored from a backup and sends no email, delivers no webhooks, and runs no plugins or scheduled work. Activate it once the old server is stopped.",
+      "activate": "Activate",
+      "confirmTitle": "Activate this server?",
+      "confirmDescription": "Make sure the old server is stopped. Otherwise both servers send email, deliver webhooks, and run scheduled work. Backups stay off until you turn them on.",
+      "activated": "Server activated"
+    },
+    "rows_zero": "No backups",
+    "rows_one": "{{count}} backup",
+    "rows_other": "{{count}} backups",
+    "restoreRows_zero": "No restores",
+    "restoreRows_one": "{{count}} restore",
+    "restoreRows_other": "{{count}} restores",
+    "columns": {
+      "status": "Status",
+      "trigger": "Trigger",
+      "created": "Created",
+      "size": "Size",
+      "actions": "Actions"
+    },
+    "status": {
+      "pending": "Pending",
+      "running": "Running",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "deleted": "Deleted"
+    },
+    "trigger": {
+      "scheduled": "Scheduled",
+      "manual": "Manual",
+      "pre_restore": "Pre restore"
+    },
+    "restore": "Restore",
+    "deleteLabel": "Delete backup",
+    "deleteTitle": "Delete the backup from {{date}}?",
+    "deleteDescription": "It is removed from the bucket and can no longer be restored. Data other backups share stays. This cannot be undone.",
+    "empty": "No backups yet",
+    "emptyHint": "Backups appear here after the first scheduled or manual run.",
+    "restoreHistory": "Restore history",
+    "restoreHistoryHint": "Every restore, newest first.",
+    "noRestores": "No restores yet",
+    "noRestoresHint": "Start a restore from a successful backup above.",
+    "restoreTitle": "Restore from this backup?",
+    "restoreDescription": "This replaces the whole database with the selected backup and brings back its local media files. A safety backup of the current state is taken first. The CMS is unavailable for a short time. Files in S3 or R2 site storage are not part of backups, so they must still be in their buckets.",
+    "startRestore": "Start restore"
+  },
+  "release": {
+    "unknownVersion": "Unknown",
+    "notCheckedYet": "Not checked yet",
+    "phase": {
+      "unavailable": "Unavailable",
+      "restoreReview": "Review restore",
+      "preparingRecovery": "Preparing recovery",
+      "activating": "Activating feature",
+      "timelineRestored": "Timeline restored",
+      "activated": "Feature activated",
+      "checking": "Checking",
+      "rollingBack": "Rolling back",
+      "updating": "Updating",
+      "failed": "Failed",
+      "rolledBack": "Rolled back",
+      "updated": "Updated",
+      "updateAvailable": "Update available",
+      "notChecked": "Not checked",
+      "upToDate": "Up to date"
+    },
+    "operation": {
+      "upgrade": "Update",
+      "rollback": "Rollback",
+      "restore": "Recovery",
+      "activate": "Feature activation"
+    },
+    "started": "Release operation started. This page will reconnect automatically.",
+    "versionAvailable": "{{version}} is available",
+    "upToDate": "WalnutCMS is up to date",
+    "loading": "Loading update status...",
+    "title": "Release",
+    "description": "Install signed WalnutCMS releases. New versions are checked for daily.",
+    "lastChecked": "Last checked {{date}}",
+    "notes": "View release notes",
+    "checking": "Checking...",
+    "check": "Check for updates",
+    "reviewUpdate": "Review update to {{version}}",
+    "current": "WalnutCMS {{version}}",
+    "rollbackTarget": "Rollback target",
+    "latestVersion": "Latest version",
+    "downtime": "Expected downtime",
+    "downtimeSeconds_one": "About {{count}} second",
+    "downtimeSeconds_other": "About {{count}} seconds",
+    "downtimeVaries": "Varies by installation",
+    "operationId": "Operation ID",
+    "recoveryReady": "Recovery ready for review",
+    "inProgress": "{{operation}} in progress",
+    "safeToClose": "You can safely close this page; the host updater will continue.",
+    "operationFailed": "{{operation}} failed",
+    "recoveryVerified": "The isolated recovery database passed verification. The current timeline is still active.",
+    "openProgress": "Open controller progress",
+    "resume": "Resume preserved operation",
+    "reviewSwitch": "Review timeline switch",
+    "rollback": {
+      "title": "Application rollback",
+      "description": "Return to an older release if an update causes problems. The database and all user data are kept; no migration is reversed.",
+      "version": "Published version",
+      "chooseVersion": "Choose another version",
+      "versionDate": "{{version}} · {{date}}",
+      "checkVersion": "Check version",
+      "releasesUnavailable": "Could not load the list of published versions.",
+      "schema": "Schema",
+      "schemaDetail": "Database migration {{migration}} · schema contract {{contract}}",
+      "preflightUnavailable": "Rollback preflight is unavailable.",
+      "none": "No rollback available",
+      "review": "Review rollback"
+    },
+    "activation": {
+      "title": "Feature activation",
+      "description": "One-way activations that permanently raise the data compatibility requirements.",
+      "active": "Active",
+      "review": "Review activation"
+    },
+    "recovery": {
+      "title": "Recovery points",
+      "description": "Restoring switches to an earlier dataset. Later changes stay in the preserved timeline, and a second confirmation is needed to switch.",
+      "unavailable": "Recovery options are unavailable. Check the controller connection.",
+      "none": "No recovery points",
+      "noneHint": "No verified controller recovery points are available.",
+      "onHostOnly": "Stored on this server only. It protects against a bad release, not against losing the server.",
+      "prepare": "Prepare restore"
+    },
+    "plan": {
+      "title": {
+        "upgrade": "Upgrade to {{version}}?",
+        "activate": "Activate feature to {{version}}?",
+        "restore": "Prepare recovery to {{version}}?",
+        "rollback": "Roll back to {{version}}?"
+      },
+      "description": {
+        "upgrade": "WalnutCMS will drain writes, create and test a recovery point, then switch the API and worker. Only missing forward migrations will run.",
+        "activate": "WalnutCMS will drain writes, create and test a recovery point, then switch the API and worker. This activation permanently strengthens the data compatibility requirements.",
+        "restore": "The controller will restore and validate a separate database. You will review the result before switching timelines. Existing user data remains preserved.",
+        "rollback": "WalnutCMS will drain writes, create and test a recovery point, then switch the API and worker. Existing user data remains preserved."
+      },
+      "confirm": {
+        "upgrade": "Confirm upgrade",
+        "activate": "Confirm activation",
+        "restore": "Confirm restore",
+        "rollback": "Confirm rollback"
+      },
+      "unavailableFeatures": "Unavailable until the next upgrade (stored data is kept):",
+      "removedTarget": "Rollback to {{version}} will become unavailable.",
+      "schemaContract": "Schema contract: {{contract}}",
+      "assets": "Referenced assets to protect: {{size}}",
+      "expires": "Plan expires: {{date}}"
+    },
+    "switch": {
+      "title": "Switch to the verified recovery timeline?",
+      "description": "Changes after {{date}} will leave the active dataset. The controller will preserve the current database and assets before switching. Restored plugins and webhooks stay paused until you reconcile external effects. Sent emails and webhooks cannot be undone.",
+      "keep": "Keep current timeline",
+      "confirm": "Confirm timeline restore"
+    }
+  },
+  "sections": {
+    "general": {
+      "label": "General"
+    },
+    "uploads": {
+      "label": "Uploads",
+      "description": "Limits for files people upload."
+    },
+    "access": {
+      "label": "Access",
+      "description": "Sign-up, account approval and site assignment."
+    },
+    "security": {
+      "label": "Security",
+      "description": "Sign-in sessions and two-factor authentication."
+    },
+    "api": {
+      "label": "API",
+      "description": "Public API protocols, browser origins and caching."
+    },
+    "aiApps": {
+      "label": "AI apps",
+      "description": "Let people connect AI apps over MCP."
+    },
+    "retention": {
+      "label": "Retention",
+      "description": "How long operational records are kept."
+    },
+    "backups": {
+      "label": "Backups",
+      "description": "Scheduled backups to object storage and restores."
+    },
+    "updates": {
+      "label": "Updates",
+      "description": "Releases, rollback and recovery points."
+    }
+  },
+  "groups": {
+    "workspace": "Workspace",
+    "people": "People",
+    "developers": "Developers",
+    "data": "Data",
+    "system": "System"
+  },
+  "page": {
+    "loading": "Loading settings...",
+    "loadFailed": "Settings could not be loaded.",
+    "title": "Settings",
+    "description": "Configure how this WalnutCMS instance works for everyone on it."
+  }
+}

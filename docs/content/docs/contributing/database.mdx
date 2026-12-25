@@ -1,0 +1,52 @@
+---
+title: Database
+description: Why WalnutCMS uses PostgreSQL, and which PostgreSQL features it relies on.
+icon: Server
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS runs on **PostgreSQL 14 or newer**, self-hosted or managed. Several
+parts of the CMS are built directly on PostgreSQL features:
+
+- **`JSONB` storage.** Content documents, type schemas, settings, plugin
+  configs, form payloads, and audit diffs are stored as `JSONB`. The public API
+  filters published content by field value with JSON path operators.
+- **Partial indexes.** Hot read paths, such as listing published, non-archived
+  entries, use partial indexes that cover only matching rows.
+- **Server-side UUIDs and time zones.** Primary keys default to
+  `gen_random_uuid()`, and time columns use `TIMESTAMPTZ`.
+- **Coordination.** Workers claim jobs with `FOR UPDATE SKIP LOCKED`, elect a
+  leader for singleton work with advisory locks, and wake each other with
+  `LISTEN`/`NOTIFY`. No other shared service, such as Redis, is needed.
+- **Backups** use `pg_dump` and `pg_restore`.
+
+Search in the dashboard matches titles and slugs with `ILIKE` substring matching.
+
+## Supporting another database
+
+Supporting another engine, such as MySQL, is on the [roadmap](/docs/guides/roadmap).
+It would touch several subsystems:
+
+| Area | Change required |
+|---|---|
+| Connection and migration runner | Select the driver by configuration |
+| Schema pipeline | A separate migration set per engine |
+| Column types | `JSONB` → `JSON`, `gen_random_uuid()` → application-generated IDs, `TIMESTAMPTZ` → UTC `DATETIME` |
+| Partial indexes | No direct MySQL equivalent; needs a redesign or generated columns |
+| Coordination | Replacements for advisory locks and `LISTEN`/`NOTIFY` |
+| Backups | A `mysqldump`-based path |
+| Testing | The integration suite running against every engine in CI |
+
+<Callout type="warn" title="Full support or none">
+A second engine ships only with full integration-test coverage on that engine.
+Support that works on the happy path but is untested elsewhere is worse than no
+support.
+</Callout>
+
+## Schema
+
+The schema is defined in the GORM models and turned into SQL migrations with
+Atlas. See [Schema workflow](/docs/contributing/schema-workflow). For the tables
+themselves, see the data model pages, starting with
+[Sites and users](/docs/contributing/data-sites-users).

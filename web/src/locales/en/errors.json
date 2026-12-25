@@ -1,0 +1,31 @@
+{
+  "network": "Can't reach the server. Check your connection and try again.",
+  "loadFailed": "Couldn't load this part of the page. Check your connection, or save your work and reload.",
+  "unexpected": "Something went wrong. Try again.",
+  "codes": {
+    "agent_access_disabled": "AI app connections are turned off for this instance.",
+    "ai_timeout": "The AI provider took too long to answer. Try again.",
+    "ai_upstream_error": "The AI provider request failed. Try again.",
+    "asset_in_use": "Your role cannot delete a file that content uses.",
+    "author_not_found": "That author no longer has access to this site. Pick someone else.",
+    "content_in_use": "Your role cannot delete an entry that other entries point at.",
+    "device_proof_invalid": "This browser couldn't prove it's the signed-in device. Sign in again.",
+    "email_exists": "An account with this email already exists.",
+    "instance_restore_in_progress": "A restore is in progress. Try again in a moment.",
+    "invalid_credentials": "Invalid email or password.",
+    "invalid_or_expired_setup_token": "The setup token is invalid or expired.",
+    "invalid_published_at": "The published date cannot be in the future. Schedule the entry instead.",
+    "invalid_token": "This link is invalid or has expired.",
+    "invalid_two_factor_code": "The authentication code is invalid.",
+    "preview_token_invalid": "This preview link has expired. Open a new one from the editor.",
+    "rate_limited": "Too many requests. Try again later.",
+    "registration_disabled": "Registration is currently disabled.",
+    "request_too_large": "The request is too large.",
+    "single_entry_exists": "This content type holds one entry, and it already has one.",
+    "too_many_entries_for_single": "This content type has more than one entry. Delete the others first.",
+    "translation_exists": "This entry already has a translation in that language.",
+    "two_factor_challenge_expired": "Your sign-in challenge has expired. Sign in again.",
+    "two_factor_enrollment_expired": "Your authenticator setup has expired. Start again.",
+    "two_factor_locked": "Too many invalid codes. Try again in five minutes."
+  }
+}

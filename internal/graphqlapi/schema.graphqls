@@ -1,0 +1,160 @@
+scalar JSON
+scalar DateTime
+
+type PublicContentPage {
+  items: [PublicContentItem!]!
+  total: Int!
+  limit: Int!
+  offset: Int!
+  hasMore: Boolean!
+}
+
+type PublicContentItem {
+  id: ID!
+  typeKey: String!
+  slug: String!
+  displayTitle: String!
+  fields: JSON!
+  taxonomies: JSON
+  publishedAt: DateTime
+  updatedAt: DateTime!
+  "The locale actually served."
+  locale: String!
+  "Set only when the fallback chain served a locale other than the requested one."
+  requestedLocale: String
+  translationGroupId: ID!
+  "The byline. Null when the content type does not use bylines, the entry hides its author, or it has none."
+  author: Author
+  "Published translations, for hreflang links and language switchers."
+  localizations: [Localization!]
+  "Present only when a preview token served an unpublished version."
+  preview: PreviewInfo
+}
+
+type Author {
+  id: ID!
+  name: String!
+  avatarUrl: String!
+  bio: String!
+}
+
+type Localization {
+  locale: String!
+  slug: String!
+}
+
+type PreviewInfo {
+  versionId: ID!
+  versionNumber: Int!
+  stageKey: String!
+  expiresAt: DateTime!
+}
+
+type SiteLocale {
+  code: String!
+  name: String!
+  fallbackCode: String
+  isDefault: Boolean!
+}
+
+type PreviewSession {
+  entryId: ID!
+  typeKey: String!
+  locale: String!
+  slug: String!
+  "The frontend page path, rendered from the content type's preview path."
+  path: String!
+  expiresAt: DateTime!
+}
+
+type PublicFormOption {
+  label: String!
+  value: String!
+}
+
+type PublicFormField {
+  key: String!
+  type: String!
+  required: Boolean!
+  label: String!
+  placeholder: String
+  options: [PublicFormOption!]
+}
+
+type PublicForm {
+  id: ID!
+  slug: String!
+  name: String!
+  locale: String!
+  acceptingSubmissions: Boolean!
+  honeypotField: String
+  fields: [PublicFormField!]!
+}
+
+type FormSubmission {
+  id: ID!
+  submittedAt: DateTime!
+}
+
+input FieldFilterInput {
+  key: String!
+  value: String!
+}
+
+input TaxonomyFilterInput {
+  key: String!
+  slugs: [String!]!
+}
+
+type Query {
+  publicContent(
+    typeKey: String!
+    limit: Int
+    offset: Int
+    sort: String
+    order: String
+    filters: [FieldFilterInput!]
+    taxonomyFilters: [TaxonomyFilterInput!]
+    include: [String!]
+    "Content fields to return in items.fields; every field when omitted."
+    fields: [String!]
+    "A site locale; the site default when omitted."
+    locale: String
+    "Walk the locale's fallback chain (the default) or serve only the requested locale."
+    fallback: Boolean
+  ): PublicContentPage!
+
+  "One entry by its slug. An old slug still finds the entry; compare the returned slug to redirect."
+  publicContentBySlug(
+    typeKey: String!
+    slug: String!
+    include: [String!]
+    "Content fields to return; every field when omitted."
+    fields: [String!]
+    locale: String
+    fallback: Boolean
+  ): PublicContentItem
+
+  "The entry of a content type that holds a single one, such as a home page."
+  publicSingle(
+    typeKey: String!
+    include: [String!]
+    "Content fields to return; every field when omitted."
+    fields: [String!]
+    locale: String
+    fallback: Boolean
+  ): PublicContentItem
+
+  "The site's locales."
+  locales: [SiteLocale!]!
+
+  "The entry an X-Preview-Token header unlocks. Requires the site API key too."
+  preview: PreviewSession
+
+  "A form's fields with labels in the requested locale."
+  publicForm(formId: String!, locale: String, fallback: Boolean): PublicForm
+}
+
+type Mutation {
+  submitForm(formId: String!, payload: JSON!, locale: String): FormSubmission!
+}

@@ -1,0 +1,758 @@
+@import "tailwindcss";
+
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* The accent marks the current place, focus and data. The rest is neutral. */
+
+@theme {
+    /* Fonts are self-hosted through @fontsource-variable (see main.tsx). */
+    --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+    /*
+     * Six steps: 12, 13, 14, 16, 20 and 24px. 13px (text-[13px]) labels the
+     * chrome (nav, card headers, table heads); 14px is body; titles are
+     * medium weight, never bold.
+     */
+    --text-xs: 0.75rem;
+    --text-xs--line-height: 1rem;
+    --text-sm: 0.875rem;
+    --text-sm--line-height: 1.25rem;
+    --text-base: 1rem;
+    --text-base--line-height: 1.5rem;
+    --text-lg: 1rem;
+    --text-lg--line-height: 1.5rem;
+    --text-xl: 1.25rem;
+    --text-xl--line-height: 1.75rem;
+    --text-2xl: 1.25rem;
+    --text-2xl--line-height: 1.75rem;
+    --text-3xl: 1.5rem;
+    --text-3xl--line-height: 2rem;
+    --text-4xl: 1.5rem;
+    --text-4xl--line-height: 2rem;
+    --text-5xl: 1.5rem;
+    --text-5xl--line-height: 2rem;
+}
+
+:root {
+    --radius: 0.625rem;
+
+    /* Neutrals. Body and muted text keep 7:1 contrast. */
+    --background: 0 0% 100%;
+    --foreground: 240 6% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 6% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 6% 9%;
+    --primary: 0 0% 17.6%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 9%;
+    --muted: 0 0% 97%;
+    --muted-foreground: 240 4% 32%;
+    --accent: 240 5% 95.5%;
+    --accent-foreground: 240 6% 9%;
+    --selected: 240 2% 92.7%;
+    --border: 0 0% 92.5%;
+    --border-strong: 0 0% 88%;
+    --input: 0 0% 84%;
+    --sidebar: 0 0% 96%;
+    --sidebar-foreground: 240 6% 9%;
+    --surface-raised: 0 0% 99.6%;
+    --overlay: 240 16% 6%;
+
+    /* The one accent: lavender. --violet is its text tone (7:1 on white). */
+    --brand: 267 41% 51%; /* #7e50b5 */
+    --brand-mark: var(--brand);
+    --brand-soft: 267 60% 97%;
+    --brand-foreground: 0 0% 100%;
+    --ring: 267 41% 51%;
+    --violet: 267 42% 40%;
+
+    /* Status: text tones pass AA on their soft fills; -solid is for shapes. */
+    --destructive: 358 66% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-solid: 358 75% 59%;
+    --success: 155 79% 27%;
+    --warning: 42 100% 27%;
+    --info: 215 73% 45%;
+    --success-solid: 155 76% 39%;
+    --warning-solid: 42 95% 44%;
+    --info-solid: 215 99% 65%;
+    --neutral-solid: 0 0% 65%;
+
+    /* Series: lavender, peach, teal, yellow, pink. */
+    --chart-1: 267 41% 51%;
+    --chart-2: 20 95% 64%;
+    --chart-3: 170 65% 42%;
+    --chart-4: 45 88% 58%;
+    --chart-5: 336 85% 72%;
+
+    --ui-shadow-button: 0 1px 2px rgb(0 0 0 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.12);
+    --ui-shadow-card: 0 1px 4px rgb(0 0 0 / 0.05);
+    --ui-shadow-well: 0 0 1px rgb(0 0 0 / 0.28), 0 1px 2px rgb(0 0 0 / 0.03);
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.04);
+    --shadow-sm: 0 1px 4px rgb(0 0 0 / 0.05);
+    --shadow-overlay: 0 16px 32px -12px rgb(13 13 18 / 0.14), 0 1px 2px rgb(13 13 18 / 0.05), 0 0 0 1px rgb(13 13 18 / 0.06);
+    --image-outline: oklch(0 0 0 / 0.1);
+}
+
+.dark {
+    --font-weight-normal: 380;
+    --font-weight-medium: 480;
+    --font-weight-semibold: 560;
+
+    --background: 0 0% 8.6%;
+    --foreground: 240 5% 91%;
+    --card: 0 0% 8.6%;
+    --card-foreground: 240 5% 91%;
+    --popover: 0 0% 11%;
+    --popover-foreground: 240 5% 91%;
+    --primary: 0 0% 93%;
+    --primary-foreground: 0 0% 7%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 240 5% 91%;
+    --muted: 0 0% 10.5%;
+    --muted-foreground: 240 5% 74%;
+    --accent: 0 0% 13%;
+    --accent-foreground: 240 5% 91%;
+    --selected: 0 0% 14%;
+    --border: 0 0% 15%;
+    --border-strong: 0 0% 21%;
+    --input: 0 0% 27%;
+    --sidebar: 0 0% 6.3%;
+    --sidebar-foreground: 240 5% 91%;
+    --surface-raised: 0 0% 11%;
+    --overlay: 0 0% 0%;
+
+    --brand: 267 41% 51%; /* #7e50b5 */
+    --brand-mark: 266 61% 69%; /* #a97fe0 */
+    --brand-soft: 267 24% 16%;
+    --brand-foreground: 0 0% 100%;
+    --ring: 267 50% 68%;
+    --violet: 267 70% 82%;
+
+    --destructive: 0 91% 71%;
+    --destructive-foreground: 0 0% 100%;
+    --destructive-solid: 358 72% 58%;
+    --success: 142 60% 62%;
+    --warning: 37 86% 62%;
+    --info: 215 95% 74%;
+    --success-solid: 155 74% 44%;
+    --warning-solid: 36 83% 50%;
+    --info-solid: 215 95% 70%;
+    --neutral-solid: 0 0% 50%;
+
+    --chart-1: 267 41% 51%;
+    --chart-2: 20 85% 60%;
+    --chart-3: 170 60% 45%;
+    --chart-4: 46 85% 60%;
+    --chart-5: 336 80% 70%;
+
+    --ui-shadow-button: 0 1px 2px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.1);
+    --ui-shadow-card: 0 0 0 1px hsl(0 0% 15%);
+    --ui-shadow-well: 0 0 0 1px hsl(0 0% 17%);
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-overlay: 0 16px 32px -12px rgb(0 0 0 / 0.6), 0 0 0 1px hsl(0 0% 18%);
+    --image-outline: oklch(1 0 0 / 0.1);
+}
+
+@theme inline {
+    /*
+     * 6px chips, 8px controls, 10px wells, 14px cards, 18px+ for the panel.
+     * Text buttons are pills.
+     */
+    --radius-xs: calc(var(--radius) - 4px);
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+    --radius-3xl: calc(var(--radius) + 12px);
+    --color-background: hsl(var(--background));
+    --color-foreground: hsl(var(--foreground));
+    --color-card: hsl(var(--card));
+    --color-card-foreground: hsl(var(--card-foreground));
+    --color-popover: hsl(var(--popover));
+    --color-popover-foreground: hsl(var(--popover-foreground));
+    --color-primary: hsl(var(--primary));
+    --color-primary-foreground: hsl(var(--primary-foreground));
+    --color-secondary: hsl(var(--secondary));
+    --color-secondary-foreground: hsl(var(--secondary-foreground));
+    --color-muted: hsl(var(--muted));
+    --color-muted-foreground: hsl(var(--muted-foreground));
+    --color-accent: hsl(var(--accent));
+    --color-accent-foreground: hsl(var(--accent-foreground));
+    --color-selected: hsl(var(--selected));
+    --color-brand: hsl(var(--brand));
+    --color-brand-mark: hsl(var(--brand-mark));
+    --color-brand-soft: hsl(var(--brand-soft));
+    --color-brand-foreground: hsl(var(--brand-foreground));
+    --color-destructive: hsl(var(--destructive));
+    --color-destructive-solid: hsl(var(--destructive-solid));
+    --color-destructive-foreground: hsl(var(--destructive-foreground));
+    --color-border: hsl(var(--border));
+    --color-input: hsl(var(--input));
+    --color-ring: hsl(var(--ring));
+    --color-success: hsl(var(--success));
+    --color-warning: hsl(var(--warning));
+    --color-info: hsl(var(--info));
+    --color-violet: hsl(var(--violet));
+    --color-success-solid: hsl(var(--success-solid));
+    --color-warning-solid: hsl(var(--warning-solid));
+    --color-info-solid: hsl(var(--info-solid));
+    --color-neutral-solid: hsl(var(--neutral-solid));
+    --color-chart-1: hsl(var(--chart-1));
+    --color-chart-2: hsl(var(--chart-2));
+    --color-chart-3: hsl(var(--chart-3));
+    --color-chart-4: hsl(var(--chart-4));
+    --color-chart-5: hsl(var(--chart-5));
+    --color-sidebar: hsl(var(--sidebar));
+    --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+    --color-surface-raised: hsl(var(--surface-raised));
+    --color-border-strong: hsl(var(--border-strong));
+    --shadow-card: var(--ui-shadow-card);
+    --shadow-well: var(--ui-shadow-well);
+    --shadow-button: var(--ui-shadow-button);
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+        font-size: var(--text-sm);
+        line-height: var(--text-sm--line-height);
+        font-weight: var(--font-weight-normal, 400);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: subpixel-antialiased;
+        -moz-osx-font-smoothing: auto;
+        font-feature-settings:
+            "kern" 1,
+            "liga" 1;
+        /* Figures line up in tables, counts and timestamps. Prose resets it. */
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* macOS only: greyscale smoothing keeps light-on-dark text from fattening. */
+    .dark body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    ::selection {
+        background: hsl(var(--foreground) / 0.14);
+    }
+
+    :focus-visible {
+        scroll-margin: 6rem;
+    }
+
+    button,
+    [role="button"],
+    a,
+    input,
+    select,
+    textarea {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    /*
+     * Headings take the display face only. Tracking is set per size by the
+     * title primitives: negative tracking is for 20px and up.
+     */
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-display);
+    }
+
+    ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: hsl(var(--muted-foreground) / 0.3);
+        border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: hsl(var(--muted-foreground) / 0.5);
+    }
+}
+
+@layer utilities {
+    .font-display {
+        font-family: var(--font-display);
+    }
+
+    .shadow-surface {
+        box-shadow: var(--shadow-sm);
+    }
+
+    .shadow-overlay {
+        box-shadow: var(--shadow-overlay);
+    }
+
+    /* A faint inset edge so photos with white or black borders do not melt into the page. */
+    .image-outline {
+        outline: 1px solid var(--image-outline);
+        outline-offset: -1px;
+    }
+
+    .page-enter {
+        animation: fade-in 120ms var(--ease-out);
+    }
+
+    /* An icon that swaps for another blurs and scales into place (IconSwap). */
+    .icon-swap {
+        display: inline-flex;
+        animation: icon-swap 220ms var(--ease-out);
+    }
+
+    .interactive-row {
+        transition: background-color 140ms ease;
+    }
+
+    /* Onboarding: each step slides in from the side it was reached from. */
+    .step-enter {
+        animation: step-enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    }
+
+    .step-enter[data-direction="back"] {
+        animation-name: step-enter-back;
+    }
+
+    /* The finish mark draws its ring, then its tick. */
+    .check-draw circle,
+    .check-draw path {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+        animation: stroke-draw 420ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    }
+
+    .check-draw path {
+        animation-delay: 300ms;
+    }
+
+    /* Touch has no hover: a tapped row would keep the tint and read as selected. */
+    @media (hover: hover) {
+        .interactive-row:hover {
+            background-color: hsl(var(--muted) / 0.35);
+        }
+    }
+}
+
+@keyframes step-enter {
+    from { opacity: 0; transform: translateX(12px); filter: blur(4px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes step-enter-back {
+    from { opacity: 0; transform: translateX(-12px); filter: blur(4px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes stroke-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes icon-swap {
+    from { opacity: 0; scale: 0.5; filter: blur(4px); }
+}
+
+/*
+ * Reduced motion means gentler, not none. Movement goes: overlays lose their
+ * scale and slide, transforms and size changes jump, and loops stop. Short
+ * opacity and colour fades stay, because they help people follow a change.
+ */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        --tw-enter-scale: 1 !important;
+        --tw-exit-scale: 1 !important;
+        --tw-enter-translate-x: 0 !important;
+        --tw-enter-translate-y: 0 !important;
+        --tw-exit-translate-x: 0 !important;
+        --tw-exit-translate-y: 0 !important;
+        transition-property: color, background-color, border-color, outline-color,
+            text-decoration-color, fill, stroke, opacity, box-shadow !important;
+    }
+
+    .step-enter,
+    .step-enter[data-direction="back"],
+    .icon-swap {
+        animation-name: fade-in;
+    }
+
+    .check-draw circle,
+    .check-draw path,
+    .animate-spin,
+    .animate-pulse {
+        animation: none;
+    }
+
+    .check-draw circle,
+    .check-draw path {
+        stroke-dashoffset: 0;
+    }
+}
+
+.ProseMirror {
+    outline: none;
+    min-height: 300px;
+    color: hsl(var(--foreground) / 0.92);
+    line-height: 1.75;
+    font-variant-numeric: normal;
+    overflow-wrap: break-word;
+}
+
+.ProseMirror > :first-child {
+    margin-top: 0;
+}
+
+.ProseMirror > :last-child {
+    margin-bottom: 0;
+}
+
+.ProseMirror p.is-editor-empty:first-child::before {
+    color: hsl(var(--muted-foreground));
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+}
+
+.ProseMirror h1,
+.ProseMirror h2,
+.ProseMirror h3,
+.ProseMirror h4,
+.ProseMirror h5,
+.ProseMirror h6 {
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-semibold, 600);
+    color: hsl(var(--foreground));
+    line-height: 1.3;
+    margin-bottom: 0.5rem;
+}
+
+/*
+ * A rich text field framed among other fields stays on the app type scale.
+ * Six levels share four sizes, so h4 drops to medium weight and h6 to the
+ * muted colour.
+ */
+.ProseMirror h1 {
+    font-size: 1.75rem;
+    margin-top: 2.25rem;
+    margin-bottom: 0.875rem;
+    letter-spacing: -0.025em;
+}
+
+.ProseMirror h2 {
+    font-size: 1.25rem;
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+    letter-spacing: -0.02em;
+}
+
+.ProseMirror h3,
+.ProseMirror h4 {
+    font-size: 1rem;
+    margin-top: 1.75rem;
+}
+
+.ProseMirror h4 {
+    font-weight: var(--font-weight-medium, 500);
+}
+
+.ProseMirror h5,
+.ProseMirror h6 {
+    font-size: 0.875rem;
+    margin-top: 1.5rem;
+}
+
+.ProseMirror h6 {
+    color: hsl(var(--muted-foreground));
+}
+
+/*
+ * The reading scale. An entry's title, summary and body are the article
+ * itself, so the editor canvas sets them larger than the app type scale:
+ * title 44px (32px on phones), summary 20px, body 18px and headings from
+ * 32px down to 14px. Nothing outside the canvas uses these sizes.
+ */
+.editor-title {
+    font-size: 2rem;
+    line-height: 2.5rem;
+    letter-spacing: -0.03em;
+    font-weight: var(--font-weight-semibold, 600);
+}
+
+.editor-summary {
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+}
+
+@media (min-width: 48rem) {
+    .editor-title {
+        font-size: 2.75rem;
+        line-height: 3.125rem;
+    }
+
+    .editor-summary {
+        font-size: 1.25rem;
+        line-height: 1.875rem;
+    }
+}
+
+.ProseMirror.editor-canvas {
+    font-size: 1.125rem;
+    line-height: 1.75;
+}
+
+/* Direct children only, so list items and quotes keep their own spacing. */
+.ProseMirror.editor-canvas > p,
+.ProseMirror.editor-canvas > ul,
+.ProseMirror.editor-canvas > ol {
+    margin-bottom: 1.25rem;
+}
+
+/* Outranks the heading margins below, like the base edge rules do. */
+.ProseMirror.editor-canvas > :first-child {
+    margin-top: 0;
+}
+
+.ProseMirror.editor-canvas > :last-child {
+    margin-bottom: 0;
+}
+
+.ProseMirror.editor-canvas h1 {
+    font-size: 2rem;
+    line-height: 1.25;
+    margin-top: 2.75rem;
+    margin-bottom: 1rem;
+}
+
+.ProseMirror.editor-canvas h2 {
+    font-size: 1.625rem;
+    line-height: 1.25;
+    margin-top: 2.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.ProseMirror.editor-canvas h3 {
+    font-size: 1.3125rem;
+    line-height: 1.35;
+    margin-top: 2rem;
+    letter-spacing: -0.01em;
+}
+
+.ProseMirror.editor-canvas h4 {
+    font-size: 1.125rem;
+    font-weight: var(--font-weight-semibold, 600);
+    margin-top: 1.75rem;
+}
+
+.ProseMirror.editor-canvas h5 {
+    font-size: 1rem;
+}
+
+.ProseMirror.editor-canvas h6 {
+    font-size: 0.875rem;
+}
+
+.ProseMirror p {
+    margin-bottom: 1.1rem;
+}
+
+.ProseMirror strong {
+    font-weight: 600;
+    color: hsl(var(--foreground));
+}
+
+.ProseMirror ul,
+.ProseMirror ol {
+    padding-left: 1.5rem;
+    margin-bottom: 1.1rem;
+}
+
+.ProseMirror ul {
+    list-style-type: disc;
+}
+
+.ProseMirror ol {
+    list-style-type: decimal;
+}
+
+.ProseMirror li {
+    margin: 0.3rem 0;
+    padding-left: 0.25rem;
+}
+
+.ProseMirror li::marker {
+    color: hsl(var(--muted-foreground));
+}
+
+.ProseMirror li > p {
+    margin-bottom: 0;
+}
+
+.ProseMirror li > ul,
+.ProseMirror li > ol {
+    margin: 0.3rem 0 0;
+}
+
+.ProseMirror blockquote {
+    border-left: 3px solid hsl(var(--border-strong));
+    padding-left: 1.25rem;
+    margin: 1.5rem 0;
+    font-style: italic;
+    color: hsl(var(--muted-foreground));
+}
+
+.ProseMirror blockquote p:last-child {
+    margin-bottom: 0;
+}
+
+.ProseMirror code {
+    font-family: var(--font-mono);
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    padding: 0.1rem 0.35rem;
+    border-radius: 0.3rem;
+    font-size: 0.85em;
+}
+
+.ProseMirror pre {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.65;
+    background: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    padding: 1rem 1.25rem;
+    border-radius: 0.5rem;
+    overflow-x: auto;
+    margin: 1.5rem 0;
+}
+
+.ProseMirror pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+}
+
+.ProseMirror hr {
+    border: none;
+    border-top: 1px solid hsl(var(--border));
+    margin: 2.5rem 0;
+    padding: 0.25rem 0;
+    background-clip: content-box;
+}
+
+.ProseMirror img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+    outline: 1px solid var(--image-outline);
+    outline-offset: -1px;
+    margin: 1.75rem 0;
+}
+
+.ProseMirror a {
+    color: hsl(var(--foreground));
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--violet) / 0.5);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+/* Selected atom nodes (images, dividers) get a clear but quiet outline. */
+.ProseMirror img.ProseMirror-selectednode,
+.ProseMirror hr.ProseMirror-selectednode {
+    outline: 2px solid hsl(var(--ring) / 0.6);
+    outline-offset: 2px;
+}
+
+.ProseMirror .tableWrapper {
+    margin: 1.5rem 0;
+    overflow-x: auto;
+}
+
+.ProseMirror table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-size: 0.875rem;
+    line-height: 1.6;
+}
+
+.ProseMirror td,
+.ProseMirror th {
+    min-width: 1em;
+    border: 1px solid hsl(var(--border-strong));
+    padding: 0.5rem 0.75rem;
+    vertical-align: top;
+    box-sizing: border-box;
+    position: relative;
+}
+
+.ProseMirror th {
+    font-weight: 600;
+    text-align: left;
+    background-color: hsl(var(--muted));
+}
+
+/* Tighten paragraphs inside table cells without affecting body paragraphs. */
+.ProseMirror td p,
+.ProseMirror th p {
+    margin: 0;
+}
+
+.ProseMirror .selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: hsl(var(--violet) / 0.08);
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* Column resizing (tables are configured as resizable). */
+.ProseMirror .column-resize-handle {
+    position: absolute;
+    top: 0;
+    right: -2px;
+    bottom: -2px;
+    width: 4px;
+    background-color: hsl(var(--violet) / 0.5);
+    pointer-events: none;
+}
+
+.ProseMirror.resize-cursor {
+    cursor: col-resize;
+}

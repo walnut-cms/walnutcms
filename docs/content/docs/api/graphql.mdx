@@ -1,0 +1,402 @@
+---
+title: GraphQL
+description: Public GraphQL API for content reads and form submission.
+icon: Braces
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The public GraphQL API is available per site:
+
+```http
+GET /api/v1/{site}/graphql
+POST /api/v1/{site}/graphql
+```
+
+<Callout type="info" title="{site} means site ID">
+`{site}` is the immutable site ID stored in `sites.id`, not the editable site name shown in the dashboard.
+</Callout>
+
+GraphQL is disabled by default after migration because the global API mode starts as `rest`. Super admins can enable it globally or per site by setting API mode to `graphql` or `both`.
+
+<Callout type="info">
+The REST API remains available when a site is in `rest` or `both` mode. GraphQL-only sites return `404 not_found` for REST public routes.
+</Callout>
+
+## Schema
+
+The full schema:
+
+```graphql
+scalar JSON
+scalar DateTime
+
+type PublicContentPage {
+  items: [PublicContentItem!]!
+  total: Int!
+  limit: Int!
+  offset: Int!
+  hasMore: Boolean!
+}
+
+type PublicContentItem {
+  id: ID!
+  typeKey: String!
+  slug: String!
+  displayTitle: String!
+  fields: JSON!
+  taxonomies: JSON
+  publishedAt: DateTime
+  updatedAt: DateTime!
+  "The locale actually served."
+  locale: String!
+  "Set only when the fallback chain served a locale other than the requested one."
+  requestedLocale: String
+  translationGroupId: ID!
+  "Published translations, for hreflang links and language switchers."
+  localizations: [Localization!]
+  "Present only when a preview token served an unpublished version."
+  preview: PreviewInfo
+  "The byline. Null when the content type does not use bylines, the entry hides its author, or it has none."
+  author: Author
+}
+
+type Author {
+  id: ID!
+  name: String!
+  avatarUrl: String!
+  bio: String!
+}
+
+type Localization {
+  locale: String!
+  slug: String!
+}
+
+type PreviewInfo {
+  versionId: ID!
+  versionNumber: Int!
+  stageKey: String!
+  expiresAt: DateTime!
+}
+
+type SiteLocale {
+  code: String!
+  name: String!
+  fallbackCode: String
+  isDefault: Boolean!
+}
+
+type PreviewSession {
+  entryId: ID!
+  typeKey: String!
+  locale: String!
+  slug: String!
+  "The frontend page path, rendered from the content type's preview path."
+  path: String!
+  expiresAt: DateTime!
+}
+
+type PublicFormOption {
+  label: String!
+  value: String!
+}
+
+type PublicFormField {
+  key: String!
+  type: String!
+  required: Boolean!
+  label: String!
+  placeholder: String
+  options: [PublicFormOption!]
+}
+
+type PublicForm {
+  id: ID!
+  slug: String!
+  name: String!
+  locale: String!
+  acceptingSubmissions: Boolean!
+  honeypotField: String
+  fields: [PublicFormField!]!
+}
+
+type FormSubmission {
+  id: ID!
+  submittedAt: DateTime!
+}
+
+input FieldFilterInput {
+  key: String!
+  value: String!
+}
+
+input TaxonomyFilterInput {
+  key: String!
+  slugs: [String!]!
+}
+
+type Query {
+  publicContent(
+    typeKey: String!
+    limit: Int
+    offset: Int
+    sort: String
+    order: String
+    filters: [FieldFilterInput!]
+    taxonomyFilters: [TaxonomyFilterInput!]
+    include: [String!]
+    "Content fields to return in items.fields; every field when omitted."
+    fields: [String!]
+    "A site locale; the site default when omitted."
+    locale: String
+    "Walk the locale's fallback chain (the default) or serve only the requested locale."
+    fallback: Boolean
+  ): PublicContentPage!
+
+  "One entry by its slug. An old slug still finds the entry; compare the returned slug to redirect."
+  publicContentBySlug(
+    typeKey: String!
+    slug: String!
+    include: [String!]
+    "Content fields to return; every field when omitted."
+    fields: [String!]
+    locale: String
+    fallback: Boolean
+  ): PublicContentItem
+
+  "The entry of a content type that holds a single one, such as a home page."
+  publicSingle(
+    typeKey: String!
+    include: [String!]
+    "Content fields to return; every field when omitted."
+    fields: [String!]
+    locale: String
+    fallback: Boolean
+  ): PublicContentItem
+
+  "The site's locales."
+  locales: [SiteLocale!]!
+
+  "The entry an X-Preview-Token header unlocks. Requires the site API key too."
+  preview: PreviewSession
+
+  "A form's fields with labels in the requested locale."
+  publicForm(formId: String!, locale: String, fallback: Boolean): PublicForm
+}
+
+type Mutation {
+  submitForm(formId: String!, payload: JSON!, locale: String): FormSubmission!
+}
+```
+
+`filters` and `taxonomyFilters` behave like the REST `filter[...]` and
+`taxonomy[...]` query parameters. `limit`, `offset`, `sort`, `order`, and
+`include` accept the same values as the REST list endpoint. Out-of-range paging is
+corrected the same way too: a `limit` above 100 or below 1 uses the default of 10,
+and a negative `offset` becomes 0. The returned `limit`, `offset`, and `hasMore`
+describe the page that was actually served.
+
+Use the `fields` argument to
+[return only some content fields](/docs/api/public-content#selecting-fields),
+such as `fields: ["title", "excerpt"]`. Leaving `fields` out of the selection
+set altogether skips loading entry content.
+
+Counting every matching entry is the most expensive part of a large list. Select
+`total` only when you need it: without it, the server skips the count and works
+out `hasMore` by fetching one extra entry.
+
+Dynamic content fields are exposed through `JSON` instead of generated per-content-type object types.
+
+## Public content query
+
+```graphql
+query ArticleList($limit: Int) {
+  publicContent(
+    typeKey: "article"
+    limit: $limit
+    include: ["taxonomies"]
+    taxonomyFilters: [{ key: "categories", slugs: ["news"] }]
+  ) {
+    items {
+      id
+      slug
+      displayTitle
+      fields
+      taxonomies
+      publishedAt
+    }
+    total
+    hasMore
+  }
+}
+```
+
+```http
+POST /api/v1/my-site/graphql
+Content-Type: application/json
+
+{
+  "operationName": "ArticleList",
+  "query": "query ArticleList($limit: Int) { publicContent(typeKey: \"article\", limit: $limit) { items { id slug fields } total hasMore } }",
+  "variables": { "limit": 10 }
+}
+```
+
+Only published entries from public content types are returned.
+
+## Entry by slug
+
+```graphql
+query ArticleBySlug {
+  publicContentBySlug(typeKey: "article", slug: "hello-world") {
+    id
+    slug
+    displayTitle
+    fields
+  }
+}
+```
+
+An [old slug](/docs/api/public-content#old-slugs) still finds the entry. Redirect
+when the returned `slug` differs from the one you asked for.
+
+`publicSingle` reads the entry of a content type that holds
+[one entry only](/docs/guides/content-types#one-entry-only), and `author` is the
+entry's byline, loaded only when you select it:
+
+```graphql
+query HomePage {
+  publicSingle(typeKey: "home") {
+    displayTitle
+    fields
+    author { name avatarUrl bio }
+  }
+}
+```
+
+## Localization
+
+`publicContent`, `publicContentBySlug`, and `publicSingle` take `locale` and `fallback`, which
+work like the REST [`locale` and `fallback` parameters](/docs/api/public-content#localization).
+Every item reports the `locale` it was served in, `requestedLocale` when a
+fallback locale answered, and its `translationGroupId`. `localizations` lists the
+published translations and is resolved only when you select it.
+
+```graphql
+query Article($slug: String!, $locale: String) {
+  publicContentBySlug(typeKey: "article", slug: $slug, locale: $locale) {
+    slug
+    locale
+    requestedLocale
+    localizations { locale slug }
+    fields
+  }
+  locales { code name fallbackCode isDefault }
+}
+```
+
+`publicForm` returns a form's fields with labels in the requested locale, and
+`submitForm` takes the visitor's `locale`, which is stored on the response.
+
+```graphql
+query ContactForm {
+  publicForm(formId: "contact", locale: "fr") {
+    id
+    acceptingSubmissions
+    honeypotField
+    fields { key type required label placeholder options { label value } }
+  }
+}
+```
+
+## Preview
+
+With an `X-Preview-Token` header **and** a site API key, `preview` describes the
+entry the token opens, and `publicContentBySlug` serves that entry's newest
+version, with a `preview` block, when its slug matches. `publicSingle` does so
+when its type matches. The rules match
+[REST preview](/docs/api/public-content#preview): other slugs and lists return
+published content, and responses are never cached.
+
+```graphql
+query StartPreview {
+  preview { entryId typeKey locale slug path expiresAt }
+}
+```
+
+## Form submission
+
+```graphql
+mutation SubmitContactForm($payload: JSON!) {
+  submitForm(formId: "contact", payload: $payload) {
+    id
+    submittedAt
+  }
+}
+```
+
+`submitForm` reuses the same validation, honeypot spam detection, size limit,
+metadata, rate limiting, and persistence behavior as the REST form endpoint.
+Unlike REST form submission (which is public and does not require an API key),
+GraphQL `submitForm` follows the GraphQL endpoint's API-key policy: on sites in
+`api_key_required` mode the mutation requires the same API key as content queries.
+
+Each request may submit one form. Operations that request `submitForm` more
+than once (for example through aliases) are rejected with `400 invalid_request`
+before any submission is stored, so the form rate limit applies per submission.
+
+## API keys
+
+If a site is in `api_key_required` mode, every GraphQL query and mutation
+requires one of these headers:
+
+```http
+Authorization: Bearer cmsk_abc1234xxxxxxxxxxxxxxxxxxxx
+```
+
+or
+
+```http
+X-API-Key: cmsk_abc1234xxxxxxxxxxxxxxxxxxxx
+```
+
+Sites in explicit `public` access mode allow unauthenticated GraphQL operations.
+Sites in `api_key_required` mode remain closed even when every key has been
+revoked or expired.
+
+## Caching
+
+GraphQL queries can be cached; mutations never are. Set `operationName` on
+cacheable queries so [cache policies](/docs/api/caching#cache-policies) can target
+them.
+
+## Limits
+
+GraphQL operations have a maximum calculated complexity of 200 and a 10-second
+request deadline. Each selected field costs 1, and each `publicContent` list adds
+1 for every 5 entries its `limit` asks for. Request bodies are limited to 1 MiB. Queries and `submitForm`
+mutations are rate-limited per client IP in separate buckets:
+
+- Queries without a site API key may run 120 times per minute
+  (`GRAPHQL_RATE_LIMIT_PER_MINUTE`). Responses served from the server cache do
+  not count, and queries sent with a valid site API key are not limited, so a
+  server-side renderer or static build behind one IP should send its key. This
+  applies to public sites too: a site that does not require a key still
+  recognizes a valid one. An invalid or expired key on a public site is
+  ignored, and the query counts as anonymous.
+- `submitForm` mutations are limited to 20 per minute, with or without a key.
+
+Requests above a limit are rejected with `429` before any resolver runs. See
+[Rate limits](/docs/api/rate-limits).
+Authenticated GraphQL responses use `Cache-Control: private, no-store` for
+browser and shared-proxy caching.
+
+### Reference visibility
+
+Reference expansion only includes summaries of published, non-archived entries
+from public content types in the same site. A published version must exist and its
+publication time must not be in the future. Private, unpublished, archived,
+missing, and cross-site targets remain their original UUIDs without title, slug,
+or type metadata. Arrays preserve their order and duplicates, including inside
+blocks. Making a target content type private invalidates cached site responses.

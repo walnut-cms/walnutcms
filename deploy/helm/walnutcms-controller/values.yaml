@@ -1,0 +1,20 @@
+# Install as a separate release in the CMS namespace. This release is never
+# upgraded or rolled back by the application controller.
+image: ""
+imagePullSecrets: []
+environmentSecret: ""
+serverTLSSecret: ""
+signingKeyConfigMap: ""
+pluginClaim: ""
+storageClass: ""
+storageSize: 50Gi
+deployment:
+  helm_release: ""
+  api_deployment: ""
+  worker_deployment: ""
+  image_repository: registry.walnutcms.com/walnutcms
+  recovery_secret: walnutcms-recovery-database
+  public_status_url: ""
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 1Gi}

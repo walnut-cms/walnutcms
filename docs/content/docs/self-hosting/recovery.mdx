@@ -1,0 +1,73 @@
+---
+title: Recovery
+description: Restore a recovery point, and recover an interrupted update by hand.
+icon: LifeBuoy
+---
+
+A recovery point is a verified, encrypted copy of the database, files, plugins,
+and configuration that the [release controller](/docs/self-hosting/release-controller)
+saves before every update or rollback. Restoring one is different from a
+[backup restore](/docs/self-hosting/backups): it moves the instance to a new
+timeline and keeps the current one available.
+
+## Restore a recovery point
+
+Preparation restores and validates an isolated candidate while the current installation remains active. Local media files deleted since the recovery point are put back from its snapshot; storage keys are never reused, so files the current installation added are kept. Files on S3 or R2 are not part of recovery points and stay in their buckets. Before activation, the controller checks that the local files the candidate references are still on disk. The candidate remains fenced.
+
+A second confirmation names the recovery timestamp and explains that later changes leave the active dataset. **Keep current timeline** cancels only an unconfirmed candidate and retains it for the operator. Before switching, the controller protects the latest current writes in another verified recovery point, including edits made during review.
+
+The candidate gets a new timeline ID and retains its own restored ledger. Plugins are disabled, pending plugin jobs and webhook deliveries are retained but canceled, endpoints are paused, and undispatched outbox work is quarantined. Scheduled versions remain stored but require an explicit new schedule. Pending asset and variant deletions stay hidden as tombstones; background cleanup cannot replay them. Their bytes may already have been deleted before the snapshot, so restore does not resurrect them as active assets. The archive retains original scheduling/deletion intent. Reconcile external effects and plugin packages before re-enabling work.
+
+The old database remains fenced. Later writes and newer migration receipts are never automatically merged into the restored timeline. Restoration cannot undo sent emails or delivered webhooks.
+
+## Operator recovery
+
+When the CMS is reachable, use **Resume preserved operation**. During maintenance use the independent status page and CLI. Stop the controller service before manual recovery to avoid competing status writers; Kubernetes operators execute using the controller's protected configuration.
+
+```bash
+/usr/local/lib/walnutcms/controller update-agent status
+/usr/local/lib/walnutcms/controller update-agent resume OPERATION_ID
+/usr/local/lib/walnutcms/controller update-agent cancel OPERATION_ID
+/usr/local/lib/walnutcms/controller update-agent fetch-recovery OPERATION_ID
+/usr/local/lib/walnutcms/controller update-agent extract-recovery OPERATION_ID /absolute/new/directory
+```
+
+With Docker Compose, stop the updater and run the same commands in its place:
+
+```bash
+cd /opt/walnutcms
+sudo docker compose stop updater
+sudo docker compose run --rm updater update-agent status
+sudo docker compose run --rm updater update-agent resume OPERATION_ID
+sudo docker compose up -d updater
+```
+
+In Kubernetes the executable is named `walnutcms`. Extraction refuses an existing destination and verifies all authenticated frames and file checksums. Fetch reconstructs archive metadata from off-host storage. Preserve operation IDs, controller configuration, trusted key, and encryption key separately. If controller state is lost, recover its protected metadata from the archive and inspect actual database state before choosing a continuation; metadata loss never authorizes reopening writes.
+
+Use the exact release runner containing a failed migration:
+
+```bash
+walnutcms schema repair-receipt
+walnutcms schema repair-attempt
+walnutcms schema repair-transaction
+walnutcms schema repair-nontransactional
+```
+
+These commands drain work and retain controller-owned maintenance. Receipt repair requires a matching committed checksum; nontransactional repair also executes the declared state inspection. Unknown state stays blocked. Use a forward fix or explicitly reviewed recovery timeline when safety cannot be proved. No generic unsafe override or production down-migration option exists.
+
+### If resuming does not help
+
+`resume` continues with the same release. When that release is the problem, for
+example because it does not start, cancel the operation and install another
+one. Stop the updater first, as above. With the install script:
+
+```bash
+# on Linux: /usr/local/lib/walnutcms/controller update-agent cancel OPERATION_ID
+sudo docker compose run --rm updater update-agent cancel OPERATION_ID
+sudo WALNUTCMS_VERSION=v1.2.3 bash install.sh upgrade
+```
+
+Choose the release that ran before the update, or a fixed one. Your content stays
+as it is, and a release that cannot run on the current database refuses to
+start. `cancel` ends maintenance, but does not change the release by itself. A
+restore whose data is already selected can only be resumed.

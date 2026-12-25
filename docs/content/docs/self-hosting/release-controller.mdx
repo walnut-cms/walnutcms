@@ -1,0 +1,89 @@
+---
+title: Release controller
+description: Set up the independent controller that applies updates, rollbacks, and recovery.
+icon: ShieldCheck
+---
+
+The release controller is a separate service that applies updates, rollbacks, and
+restores of recovery points. It runs outside the CMS so it keeps working while
+the CMS is stopped, and it is the only part that holds deployment credentials.
+
+## Per install method
+
+| Installation | Controller | Activation |
+| --- | --- | --- |
+| Native Linux | `/usr/local/lib/walnutcms/controller`, separate systemd service | Verify executable, atomic rename, apply the release's deployment bundle, restart API and worker |
+| Docker Compose | `updater` service in `compose.updater.yml` | Pull the signed image by digest, record the release in `.env`, apply its Compose files, recreate the services |
+| Helm | Separate controller Helm release and persistent volume | Signed application chart and image, separately coordinated migrations |
+
+All three follow the same compatibility and recovery rules. The controller, signing key, deployment configuration, and operation store must survive application rollback. Production execution requires Linux and signed release builds; development builds cannot perform production transitions.
+
+Only the controller receives Docker/Kubernetes deployment credentials. The CMS API receives a local socket (native and Compose) or restricted mTLS client credential (Kubernetes). Never mount deployment credentials, the Docker socket, or controller storage into the application or plugins.
+
+## Linux (systemd)
+
+The installer provides the controller, updater service, and `/run/walnutcms/updater.sock`. Only the API gets socket access. Configure recovery settings in `/etc/walnutcms/walnutcms.env`.
+
+Native release verification reads `PORT` and `WORKER_HEALTH_PORT` from this application environment file, defaulting to `8080` and `8081` when absent. Keep custom probe ports in that file so the controller can verify both processes after an upgrade or rollback.
+
+Set these in `/etc/walnutcms/controller-service.env` for the independent status page:
+
+```dotenv
+WALNUTCMS_CONTROLLER_PROGRESS_LISTEN=127.0.0.1:9444
+WALNUTCMS_CONTROLLER_PUBLIC_STATUS_URL=https://cms.example.com/_release
+```
+
+The bundled Caddy configuration routes `/_release/*` to this listener. Restart `walnutcms-updater.service` after changing controller settings. Upgrades apply the target release's signed deployment bundle with the binary: systemd units, the controller executable, updater service, managed installer, and Caddy routes (validated, then reloaded). Rolling back to an older release replaces only the application units, so the controller executable, its updater, and its routes never move backwards.
+
+## Docker Compose
+
+The install script adds the `updater` service. To add it by hand, see
+[Updates from the dashboard](/docs/self-hosting/docker-compose#updates-from-the-dashboard).
+
+The updater runs the CMS image as root with the Docker socket, the installation directory, and the plugin and media volumes. It listens on a socket in a volume that only the API mounts. It reads its settings from `.env`:
+
+- `COMPOSE_FILE` names the Compose files it applies, including your own.
+- `WALNUTCMS_VERSION` is the installed release. The updater changes it after the new release has been staged and the database migrated.
+- `WALNUTCMS_UPDATER_VERSION` keeps the updater on its own release until the new one has passed its checks, and after a rollback. Otherwise it is empty, and the updater runs the same release as the CMS.
+
+An update recreates the API and worker, then the plugin services and Caddy if it is running, and finally the updater itself. It never restarts PostgreSQL. A plugin service or proxy that fails to start is logged and does not fail the update. Services from your own Compose files are brought up as well, including any you had stopped.
+
+The bundled Caddy configuration routes `/_release/*` to the updater's status page, which needs an HTTPS `APP_URL`. Read its log with `docker compose logs updater`.
+
+## Kubernetes (Helm)
+
+Install `deploy/helm/walnutcms-controller` as a separate Helm release in the CMS namespace. Keep its PVC independent of the application release. Provide a digest-pinned controller image, environment Secret containing `controller.env`, server TLS Secret, signing-key ConfigMap, plugin PVC, registered application Helm release/deployments, image repository, and dedicated recovery Secret name.
+
+Build the independent image with the packaged `Dockerfile.controller`, a signed `APPLICATION_IMAGE` digest, and reviewed `KUBECTL_VERSION`, `KUBECTL_SHA256`, `HELM_VERSION`, and `HELM_SHA256` for the target architecture. Downloads are checksum-verified and `skopeo` is installed. Scan and sign this image before deploying it. Tool versions must support the cluster; application rollback does not replace the controller.
+
+Set application chart values `image.digest`, `releaseController.url`, `releaseController.clientTLSSecret`, and `releaseController.signingKeyConfigMap`. Only the controller pod receives namespace deployment permissions. Disable API/worker HPAs before review. PostgreSQL must run in a separate Helm release or external service. Preflight blocks transitions when the application chart has `postgresql.enabled=true`; PostgreSQL major upgrades are separate from application transitions.
+
+The controller scales API/worker deployments to zero and waits for their pods to disappear before snapshotting. It runs a migration Job and applies the signed chart with hooks disabled. Failed Jobs remain evidence; audited repair plus resume creates a new attempt. It never uses automatic Helm rollback (`--atomic`). Route the controller service's progress port through HTTPS ingress with the `/_release` prefix stripped.
+
+The initial environment Secret is copied to protected controller storage once. Restore switches update this writable configuration and a separate recovery Secret, preserving the original connection Secret. Replacing the initial Secret does not overwrite a later restored database connection.
+
+## Recovery settings
+
+Configure the controller's protected environment file, which is `.env` for Docker Compose:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Current application database |
+| `APP_ENCRYPTION_KEY` | Decrypt application records and storage credentials |
+| `WALNUTCMS_RECOVERY_TEST_DATABASE_URL` | Dedicated scratch database named `walnutcms_recovery_*`, distinct from production |
+| `WALNUTCMS_RECOVERY_ENCRYPTION_KEY` | 64 hex characters; keep a separate recoverable copy |
+| `WALNUTCMS_RECOVERY_STORAGE_PROVIDER` | `s3` or `r2` (recommended), or `local` |
+| `WALNUTCMS_RECOVERY_BUCKET` | Protected off-host archive bucket (`s3`/`r2`) |
+| `WALNUTCMS_RECOVERY_ACCESS_KEY`, `WALNUTCMS_RECOVERY_SECRET_KEY` | Restricted archive credentials (`s3`/`r2`) |
+| `WALNUTCMS_RECOVERY_ENDPOINT` | Required for R2; optional compatible S3 endpoint |
+| `WALNUTCMS_RECOVERY_REGION` | S3 region |
+| `WALNUTCMS_RECOVERY_DATABASE_ADMIN_URL` | Role permitted to create isolated recovery databases |
+| `WALNUTCMS_RECOVERY_DATABASE_RUNTIME_URL` | Unprivileged runtime-role connection on the same server; database name is assigned per restore |
+
+With `local`, the encrypted, verified archive stays in the controller state directory. That protects against a bad release, not against losing the server, and the Super Admin sees this on every local recovery point; copy the state directory elsewhere or use `s3`/`r2` for off-host protection.
+
+The install script generates a recovery key and selects `local`. With Docker Compose the three database settings are optional: the controller creates the databases it needs next to the application's, with the role in `DATABASE_URL`. That role needs the `CREATEDB` privilege, which the bundled PostgreSQL grants. The native installer provisions the scratch database when it manages PostgreSQL. Otherwise, provision your own. Verification replaces everything in the scratch database, so its name must start with `walnutcms_recovery_`. The controller asks the server which database it is connected to before it writes, and stops if that is not a separate scratch database. Restore candidates use a new database and a single-transaction restore; the active database is never dropped.
+
+Archives include database schema/data/ledger, plugin files, configuration, source release artifacts, and controller operation metadata. Files of sites on local storage go into a restic repository beside the archives (`recovery/media` in the bucket, or `recovery/media` in the state directory with `local`), encrypted with the recovery key, so each point uploads only files that changed since the last one. Files of sites on S3 or R2 are not copied: they stay in their buckets, which updates and rollbacks never change. Kubernetes archives also contain the complete source OCI image copied with `skopeo`; Docker Compose keeps earlier images on the server and in the registry. Metadata includes database/timeline IDs, migration head, schema contract, ledger digest, file checksums, verification time, off-host reference, and encryption-key fingerprint.
+
+Verification includes an isolated scratch restore, migration metadata checks, a check that the media snapshot holds every local file the restored database references, authenticated archive verification, and off-host readback. A local file already missing from disk is logged and left out rather than blocking the update. Bad verification, unavailable tools, or exhausted storage block activation. A rollback puts back local files deleted since the point and keeps newer ones. Allow local space for plaintext staging, the dump, images, and encrypted archive simultaneously. Protect unresolved-operation archives from bucket lifecycle deletion, keep keys separately recoverable, and periodically drill off-host recovery. The controller does not automatically purge recovery points or abandoned data.

@@ -1,0 +1,115 @@
+{{- if and .Values.config.localResponseCacheEnabled (or .Values.api.autoscaling.enabled (gt (int .Values.api.replicas) 1)) }}
+{{- fail "config.localResponseCacheEnabled requires api.autoscaling.enabled=false and api.replicas=1" }}
+{{- end }}
+{{- include "walnutcms.validateChartManagedSecretChanges" . }}
+{{- include "walnutcms.validateSharedPluginPersistence" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "walnutcms.fullname" . }}-api
+  labels:
+    {{- include "walnutcms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  {{- if not .Values.api.autoscaling.enabled }}
+  replicas: {{ .Values.api.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "walnutcms.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      annotations:
+        walnutcms.com/operation: {{ .Values.releaseController.operationID | quote }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "walnutcms.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+    spec:
+      terminationGracePeriodSeconds: 45
+      serviceAccountName: {{ include "walnutcms.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "walnutcms.waitForMigration" . | nindent 8 }}
+      containers:
+        - name: api
+          image: {{ include "walnutcms.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "walnutcms.commonEnv" . | nindent 12 }}
+            - name: PROCESS_ROLE
+              value: api
+            {{- if .Values.pluginRunner.enabled }}
+            # Optional so a missing key in secrets.existingSecret only keeps
+            # plugin runners out; the CMS itself still starts.
+            - name: PLUGIN_RUNNER_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "walnutcms.secretName" . }}
+                  key: PLUGIN_RUNNER_SECRET
+                  optional: true
+            {{- end }}
+            - name: LOCAL_RESPONSE_CACHE_ENABLED
+              value: {{ .Values.config.localResponseCacheEnabled | quote }}
+            - name: INSTANCE_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          ports:
+            - {name: http, containerPort: 8080, protocol: TCP}
+          livenessProbe:
+            httpGet: {path: /livez, port: http}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: plugins, mountPath: /var/lib/walnutcms/plugins}
+            - {name: runtime-tmp, mountPath: /tmp}
+            {{- if .Values.releaseController.clientTLSSecret }}
+            - {name: controller-client, mountPath: /etc/walnutcms/controller, readOnly: true}
+            {{- end }}
+            {{- if .Values.releaseController.signingKeyConfigMap }}
+            - {name: signing-key, mountPath: /etc/walnutcms/signing, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- if .Values.releaseController.clientTLSSecret }}
+        - name: controller-client
+          secret: {secretName: {{ .Values.releaseController.clientTLSSecret }}}
+        {{- end }}
+        {{- if .Values.releaseController.signingKeyConfigMap }}
+        - name: signing-key
+          configMap: {name: {{ .Values.releaseController.signingKeyConfigMap }}}
+        {{- end }}
+        - name: runtime-tmp
+          emptyDir: {}
+        - name: plugins
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-plugins" (include "walnutcms.fullname" .)) .Values.persistence.existingClaim }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

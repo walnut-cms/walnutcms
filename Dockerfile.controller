@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1.7
+# Pin all three inputs when building; application rollback never replaces this
+# controller image. Tool checksums must be supplied from reviewed release data.
+ARG APPLICATION_IMAGE
+FROM ${APPLICATION_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends skopeo && rm -rf /var/lib/apt/lists/*
+ARG TARGETARCH
+ARG KUBECTL_VERSION
+ARG KUBECTL_SHA256
+ARG HELM_VERSION
+ARG HELM_SHA256
+RUN test -n "$KUBECTL_VERSION" && test -n "$KUBECTL_SHA256" && test -n "$HELM_VERSION" && test -n "$HELM_SHA256" \
+    && curl --fail --location --proto '=https' "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" -o /tmp/kubectl \
+    && echo "$KUBECTL_SHA256  /tmp/kubectl" | sha256sum -c - \
+    && install -m 0755 /tmp/kubectl /usr/local/bin/kubectl \
+    && curl --fail --location --proto '=https' "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" -o /tmp/helm.tgz \
+    && echo "$HELM_SHA256  /tmp/helm.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/helm.tgz -C /tmp \
+    && install -m 0755 "/tmp/linux-${TARGETARCH}/helm" /usr/local/bin/helm \
+    && rm /tmp/kubectl /tmp/helm.tgz
+USER 10001:10001
+CMD ["update-agent"]

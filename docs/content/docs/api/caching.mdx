@@ -1,0 +1,93 @@
+---
+title: Caching
+description: How public API responses are cached in browsers, CDNs, and the server, and how to tune it.
+icon: DatabaseZap
+---
+
+Public API responses are cached at two levels:
+
+- **Browsers and shared caches** (CDNs, reverse proxies) may store responses but
+  must check with the CMS before reusing them.
+- **The server cache** keeps responses in memory, for the time a cache policy
+  allows, on installs that run a single API process.
+
+Publishing, editing taxonomies or assets, changing a site's API mode, and
+changing cache policies clear the affected cached responses.
+
+## Response headers
+
+Successful public read responses include an `ETag` header. Public responses may
+be stored by browsers and shared proxies, but they must revalidate with the CMS
+before every reuse:
+
+```http
+Cache-Control: public, no-cache, must-revalidate
+```
+
+This guarantees that access-sensitive state such as site deactivation is checked
+at the origin before a previously cached response can be served. Conditional
+requests can send `If-None-Match`; active sites can receive `304 Not Modified`,
+while inactive sites receive `404 not_found`.
+
+### Sites that require an API key
+
+That header is sent only for sites in `public` access mode. Responses from
+`api_key_required` sites can still use the server cache after the key is
+checked, but browsers and shared proxies receive:
+
+```http
+Cache-Control: private, no-store
+Vary: Authorization, X-API-Key, Cookie
+```
+
+This prevents an authenticated response from being replayed to an unauthenticated
+visitor by a CDN or shared reverse proxy.
+
+## Server cache
+
+The server cache is on by default for single-process installs
+(`PROCESS_ROLE=all`) and off for separate API processes, because one process
+cannot clear another's cache. With several API processes, put a CDN or caching
+proxy in front instead; it must honor the revalidation headers above so that
+changes such as deactivating a site take effect immediately. See
+[Scaling](/docs/self-hosting/scaling#response-caching).
+
+The server cache holds up to 4,096 responses and 64 MiB, and skips responses
+larger than 1 MiB. Concurrent requests for the same uncached response wait for a
+single fill.
+
+GraphQL queries are cached by site, `operationName`, query, and variables.
+Mutations are never cached.
+
+## Cache policies
+
+Cache policies decide whether the server caches a response and for how long.
+Super admins manage global policies in **Settings → API**, and site policies in
+each site's **Caching** section. The default server-side TTL is `3600` seconds.
+
+Path patterns support `*` wildcards and placeholders such as `{site}`, `{typeKey}`, and `{slug}`. A disabled policy skips the server cache and returns:
+
+```http
+Cache-Control: no-store
+```
+
+Policy precedence:
+
+1. Site-specific path plus GraphQL operation
+2. Site-specific path
+3. Site default `*`
+4. Global path plus GraphQL operation
+5. Global path
+6. Global default `*`
+
+When no stored policy matches a request, WalnutCMS applies a built-in default policy (it is not stored in the database) with browser max-age `60`, shared max-age `3600`, stale-while-revalidate `600`, and server TTL `3600` seconds.
+
+`server_ttl_seconds` sets how long the server cache keeps a response. Because
+browsers and shared caches always revalidate (see [Response headers](#response-headers)),
+`browser_max_age_seconds`, `shared_max_age_seconds`, and
+`stale_while_revalidate_seconds` do not change the headers a response carries.
+
+GraphQL policies target `/api/v1/{site}/graphql` and can also match a
+`graphql_operation_name`.
+
+For the endpoints, see [Settings API](/docs/api/settings#api-cache-policies).

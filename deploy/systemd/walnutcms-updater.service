@@ -1,0 +1,31 @@
+[Unit]
+Description=WalnutCMS privileged update agent
+Requires=walnutcms-updater.socket
+After=network-online.target walnutcms-updater.socket
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/walnutcms/controller-service.env
+ExecStart=/usr/local/lib/walnutcms/controller update-agent
+User=root
+Group=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+TimeoutStopSec=60s
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

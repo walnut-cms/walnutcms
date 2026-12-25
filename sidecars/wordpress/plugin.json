@@ -1,0 +1,32 @@
+{
+  "id": "sidecar.wp-migration",
+  "name": "WordPress Migrator",
+  "description": "Imports WordPress WXR exports through the isolated sidecar plugin API.",
+  "publisher": "WalnutCMS",
+  "kind": "sidecar",
+  "version": "2.1.0",
+  "api_version": "plugin.v1",
+  "lifecycle": "job",
+  "permissions": ["content:import", "media:import", "network:public"],
+  "resources": {"memory_mb": 256, "timeout_minutes": 360},
+  "entrypoints": {
+    "darwin-amd64": "bin/darwin-amd64/wp-migrator",
+    "darwin-arm64": "bin/darwin-arm64/wp-migrator",
+    "linux-amd64": "bin/linux-amd64/wp-migrator",
+    "linux-arm64": "bin/linux-arm64/wp-migrator",
+    "windows-amd64": "bin/windows-amd64/wp-migrator.exe"
+  },
+  "args": ["job"],
+  "import_job": {
+    "kind": "wordpress_import",
+    "title": "WordPress import",
+    "description": "Upload a WXR export. The sidecar imports content and media idempotently.",
+    "file": {"field": "wxr", "label": "WXR export file", "accept": [".xml"]},
+    "options": [
+      {"key": "media_base_url", "type": "url", "label": "Media base URL", "description": "Optional override when the old site moved.", "placeholder": "https://oldsite.com"},
+      {"key": "default_author", "type": "text", "label": "Default author email", "placeholder": "editor@example.com"},
+      {"key": "author_map", "type": "text", "label": "Author map", "description": "WordPress login to CMS email, comma separated.", "placeholder": "jdoe=jane@example.com"},
+      {"key": "include_pages", "type": "boolean", "label": "Include pages", "description": "Also migrate WordPress pages as articles."}
+    ]
+  }
+}

@@ -1,0 +1,145 @@
+---
+import { ChevronDown } from '@lucide/astro';
+import { docs } from '../site';
+import { allowed, caption, roles, type Role, type Step } from '../workflows';
+
+const parts: (string | [text: string, guide: string])[] = [
+  'Sign in once.', 'Set', ['roles', 'guides/users-and-roles'], 'and', ['workflows', 'guides/workflows'],
+  'for each site.',
+];
+// Roles and workflows belong to a site. Marketing uses the default stages, and Docs
+// a custom workflow without a review.
+const sites: { name: string; role: Role; stages: string[]; steps: Step[] }[] = [
+  {
+    name: 'Marketing', role: 'Author', stages: ['Draft', 'In review', 'Published'],
+    steps: [{ does: 'submit', needs: 'Author' }, { does: 'publish', needs: 'Editor' }],
+  },
+  { name: 'Docs', role: 'Editor', stages: ['Draft', 'Published'], steps: [{ does: 'publish', needs: 'Editor' }] },
+];
+let index = 0;
+const words = parts.map(part => {
+  const [text, guide] = typeof part === 'string' ? [part] : part;
+  return { guide, words: text.split(' ').map(word => ({ word, index: index++ })) };
+});
+---
+<section class="section" id="features" aria-label="Site roles and workflows">
+  <div class="wrap">
+    <p style={`--count: ${index}`}>
+      {words.map(({ guide, words }, i) => {
+        const text = words.map(({ word, index }, j) => <>{j > 0 && ' '}<span style={`--i: ${index}`}>{word}</span></>);
+        return <>{guide ? <a href={docs(guide)}>{text}</a> : text}{i === 0 ? <br/> : ' '}</>;
+      })}
+    </p>
+    <div class="sites" role="group" aria-label="What one person can do on two sites">
+      <canvas aria-hidden="true"></canvas>
+      <p class="you">You</p>
+      {sites.map(({ name, role, stages, steps }) => (
+        <div data-site>
+          <p class="site">{name}</p>
+          <label>
+            <span>Your role</span>
+            <select autocomplete="off" aria-label={`Your role on ${name}`}>{roles.map(option => <option selected={option === role}>{option}</option>)}</select>
+            <ChevronDown size={15} aria-hidden="true"/>
+          </label>
+          <ol aria-live="polite">
+            {stages.map((stage, i) => (
+              <li style={`--at: ${i / (stages.length - 1)}; --part: ${1 / (stages.length - 1)}`}>
+                <span data-stage></span>
+                <span class="stage">{stage}</span>
+                {steps[i] && <span class="step" data-does={steps[i].does} data-needs={steps[i].needs} data-you={allowed(steps[i], role)}>{caption(steps[i], role)}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+<script>
+  import { mountWorkflows } from '../workflows';
+  mountWorkflows(document.querySelector<HTMLElement>('#features .sites')!);
+</script>
+<style>
+  #features { position: relative; padding-top: 0; overflow-x: clip; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); align-items: center; border-bottom: 1px solid var(--line); }
+  .wrap > p { font-size: clamp(26px, 2.6vw, 38px); max-width: 12em; font-weight: 540; letter-spacing: -.036em; line-height: 1.2; color: var(--ink); }
+  a { color: var(--purple); background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; transition: background-size .35s var(--out); }
+  a:hover { background-size: 100% 2px; }
+  .sites { position: relative; isolation: isolate; display: grid; gap: 52px; padding: clamp(40px, 5vw, 72px) 0 clamp(40px, 5vw, 72px) 30%; color: var(--ink); }
+  canvas { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .you { position: absolute; left: 0; top: calc(50% - 8px); display: grid; place-items: center; width: 84px; height: 64px; border-radius: 16px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; color: var(--page); background: var(--ink); }
+  [data-site] { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 16px; }
+  .site { font-size: 21px; font-weight: 600; letter-spacing: -.025em; line-height: 1.3; }
+  label { position: relative; display: flex; align-items: center; gap: 7px; font-size: 15px; color: var(--text); }
+  /* The select reaches under the arrow, and 8px past its text on both sides. */
+  select { appearance: none; field-sizing: content; margin: 0 -30px 0 -3px; padding: 5px 30px 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-weight: 600; color: var(--purple); cursor: pointer; transition: background-color .2s; }
+  select:focus-visible { outline-width: 2px; outline-offset: 0; border-radius: 8px; }
+  option { color: var(--ink); background: var(--surface); }
+  label svg { position: relative; color: var(--purple); pointer-events: none; transition: rotate .2s var(--out); }
+  /* Browsers without a styleable list keep their own. */
+  @supports (appearance: base-select) {
+    select, select::picker(select) { appearance: base-select; }
+    select::picker-icon { display: none; }
+    select:open { background-color: var(--hover); }
+    label:has(select:open) svg { rotate: 180deg; }
+    select::picker(select) {
+      position-area: block-end span-inline-start; min-width: 156px; margin: 6px 0; padding: 5px;
+      border: 1px solid var(--frame-line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow);
+      opacity: 0; translate: 0 -4px;
+      transition: opacity .16s var(--out), translate .16s var(--out), display .16s allow-discrete, overlay .16s allow-discrete;
+    }
+    select:open::picker(select) { opacity: 1; translate: 0; }
+    @starting-style { select:open::picker(select) { opacity: 0; translate: 0 -4px; } }
+    option { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 15px; font-weight: 500; background: none; cursor: pointer; }
+    option:checked { font-weight: 600; color: var(--purple); }
+    option:hover, option:focus { background: var(--hover); }
+    option:focus-visible { outline-width: 2px; outline-offset: -2px; border-radius: 8px; }
+    option::checkmark {
+      content: ''; order: 1; width: 16px; height: 16px; background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    @media (pointer: coarse) { option { min-height: 44px; } }
+    @media (prefers-reduced-motion: reduce) { select::picker(select) { transition: none; } }
+  }
+  /* Stages sit on the line, and the script draws the draft moving through them. */
+  ol { grid-column: 1 / -1; position: relative; height: 102px; margin: 0 34px 0 11px; font-size: 15px; line-height: 1.3; }
+  li { position: absolute; top: 0; left: calc(var(--at) * 100%); width: calc(var(--part) * 100%); height: 100%; }
+  [data-stage] { position: absolute; top: 47px; left: -11px; width: 22px; height: 22px; border-radius: 50%; }
+  .stage { position: absolute; top: 81px; left: 0; transform: translateX(-50%); white-space: nowrap; color: var(--text); transition: color .4s; }
+  li:first-child .stage { left: -11px; transform: none; }
+  li:last-child .stage { left: 34px; transform: translateX(-100%); }
+  [data-reached] + .stage { color: var(--ink); font-weight: 550; }
+  .step { position: absolute; bottom: calc(100% - 38px); left: 22px; right: 22px; text-align: center; text-wrap: balance; color: var(--text); transition: color .4s; }
+  .step[data-taken] { color: var(--ink); }
+  .step[data-taken][data-you] { color: var(--purple); }
+  @media (hover: hover) { select:hover { background-color: var(--hover); } }
+  @media (max-width: 850px) {
+    .wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .wrap > p { max-width: none; text-wrap: balance; }
+    .sites { gap: 30px; padding: 92px 0 48px 56px; }
+    .you { top: 0; width: 56px; height: 44px; border-radius: 12px; font-size: 15px; }
+    label { font-size: 14px; }
+    /* The clear border makes it easier to tap. */
+    select { margin-block: -9px; border: solid transparent; border-width: 8px 0; border-radius: 8px / 16px; background-clip: padding-box; }
+    select::picker(select) { margin-block: -2px; }
+    ol { height: 108px; margin-right: 20px; font-size: 14px; }
+    li:last-child .stage { left: 20px; }
+    .step { left: 14px; right: 14px; }
+  }
+  @media (max-width: 350px) {
+    label span { display: none; }
+  }
+  /* Words come into focus as the sentence is read down the screen. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .wrap > p { view-timeline: --sentence; }
+      span {
+        animation: read linear both; animation-timeline: --sentence;
+        --start: calc(22% + 34% * var(--i) / var(--count));
+        animation-range: cover var(--start) cover calc(var(--start) + 5%);
+      }
+      .wrap > p:focus-within span { animation: none; }
+      @keyframes read { from { color: var(--faint); } }
+    }
+  }
+</style>

@@ -1,0 +1,84 @@
+---
+title: Two-factor authentication
+description: TOTP enrollment, recovery codes, required two-factor authentication, and confirming sensitive actions.
+icon: Smartphone
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Every authenticated user can manage personal two-factor authentication,
+regardless of role or access to instance settings.
+
+```http
+GET    /api/auth/two-factor
+POST   /api/auth/two-factor/totp/setup
+POST   /api/auth/two-factor/totp/confirm
+POST   /api/auth/two-factor/recovery-codes
+DELETE /api/auth/two-factor
+```
+
+## Required two-factor authentication
+
+The `two_factor_requirement` [setting](/docs/api/settings) makes two-factor
+authentication mandatory for `admins` (global admins and super admins) or for
+`everyone`. `GET /api/auth/me` reports `two_factor_required` for the account.
+A covered account without an authenticator can still sign in and use
+`/api/auth/*`, including the enrollment endpoints above, but every
+`/api/admin/*` request returns `403 two_factor_setup_required` until it
+enrolls. The admin UI sends such an account to a setup screen. A covered
+account cannot disable two-factor authentication (`409 two_factor_required`);
+an administrator can still reset it, after which the account enrolls again.
+
+## Enrollment
+
+Setup returns an `otpauth://` URI, a QR-code data URL, a manual Base32 key, and
+a ten-minute enrollment token. The user must confirm a six-digit code before
+the pending secret becomes active. Replacing an authenticator leaves the old
+secret active until confirmation succeeds.
+
+Enrollment and recovery-code regeneration return ten recovery codes. The
+plaintext codes are returned once and are not retrievable later; the database
+stores only their hashes. A recovery code can replace a TOTP code during login
+or sensitive-action confirmation and is consumed atomically.
+
+TOTP uses SHA-1, six digits, 30-second periods, and a one-period clock-skew
+window. A successfully consumed time step cannot be reused. Ten consecutive
+invalid attempts temporarily lock TOTP verification for five minutes.
+
+Self-service enrollment, replacement, and disabling preserve the current
+session and revoke all other sessions.
+
+## Confirm a sensitive action
+
+Sensitive mutations require confirmation when the current session has not been
+reauthenticated in the last 30 minutes. These include settings and API behavior
+changes, cache policies, backups and restores, system updates and recovery,
+plugin installation and configuration, role definitions, user creation, updates,
+approval, deletion, and site-role assignment, site create/update/delete, site
+locales, API keys, approving an AI app connection or disconnecting someone
+else's, webhook changes, secret rotation, tests, and replays, and personal
+two-factor enrollment changes. A route that needs reauthentication returns
+`403 reauthentication_required` until the session is confirmed. Users without TOTP confirm their
+password. Users with TOTP confirm an authenticator or recovery code instead.
+
+```http
+POST /api/auth/reauthenticate
+```
+
+```json
+{ "password": "current-password" }
+```
+
+```json
+{ "code": "123456-or-recovery-code" }
+```
+
+Super administrators can reset another user's TOTP through:
+
+```http
+DELETE /api/admin/users/{id}/two-factor
+```
+
+This requires recent reauthentication, cannot target the current user, deletes
+the target's recovery codes, and revokes every target session.
+

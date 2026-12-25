@@ -1,0 +1,4 @@
+{
+  "title": "Documentation",
+  "pages": ["guides", "self-hosting", "plugins", "api", "reference", "contributing"]
+}

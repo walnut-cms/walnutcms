@@ -1,0 +1,325 @@
+---
+title: Backups
+description: Back up the database and local media incrementally, protect backups with a password, and restore in place or onto a new server.
+icon: Database
+---
+
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS backs up the whole instance to an S3-compatible bucket on a schedule,
+on demand, and automatically before a restore. One backup covers every site.
+
+Backups are incremental. Each one uploads only data that changed since earlier
+backups, yet every kept backup is complete and can be restored on its own, so
+you can go back to any of them. The backup history is stored in the bucket
+next to the data, so it survives the loss of the database or the server.
+
+## What a backup contains
+
+| Included | Notes |
+|---|---|
+| The database | A PostgreSQL custom-format dump made with `pg_dump` |
+| Local media | Files and ready image variants of sites on [local storage](/docs/self-hosting/storage#local-filesystem-configuration) |
+| Plugin packages | Packages of installed sidecar plugins |
+
+Media of sites on R2 or S3 is not copied, because it already lives in a bucket.
+Those buckets must still hold the files after a restore.
+
+If a media file recorded in the database is missing from disk, the backup still
+succeeds and **Backup history** shows how many files were missing. A backup
+fails when `LOCAL_STORAGE_DIR` is not set for the process that runs backups, or
+when none of the files are found, which usually means the wrong directory or
+volume.
+
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| `restic` 0.17 or newer | Stores and restores backups. The Docker image and the [Linux installer](/docs/self-hosting/linux) include 0.20.0; Debian and Ubuntu packages are too old |
+| `pg_dump` | Must be at least as new as the database server |
+| `pg_restore` | Must be at least as new as the database server |
+| A Cloudflare R2 or AWS S3 bucket | Use one bucket, or one prefix, per WalnutCMS instance |
+| `super_admin` access | Needed for backup settings, manual runs, and restores |
+
+Each run checks the tools it needs before it does any work. A missing or
+outdated tool fails that run, and the rest of the CMS keeps running.
+
+## Set up backups
+
+Configure backups in **Settings → Backups** or through the
+[Backups API](/docs/api/backups).
+
+<Screenshot name="settings-backups" alt="The Backups settings section with storage, access keys, password protection, schedule, and retention fields." />
+
+<Steps>
+<Step>
+### Create a bucket [!toc]
+Create a dedicated bucket in Cloudflare R2 or AWS S3, and an access key that can
+read, write, and delete objects in it.
+</Step>
+<Step>
+### Enter the storage and keys [!toc]
+Choose the provider, then enter the bucket, endpoint, path prefix, and keys. AWS
+S3 also needs a region.
+</Step>
+<Step>
+### Choose a password, or not [!toc]
+Turn on **Password protection** to encrypt backups with a password you choose.
+See [Password protection](#password-protection) before you decide.
+</Step>
+<Step>
+### Set the schedule and retention [!toc]
+Choose how often a backup runs and how long each one is kept.
+</Step>
+<Step>
+### Test it [!toc]
+Turn on **Enable scheduled backups**, save, and select **Run backup now**. A
+running backup shows its progress in **Backup history**. If it fails, select
+**Failed** to see why, and **Copy error** to copy the full message.
+</Step>
+</Steps>
+
+## Password protection
+
+Password protection is optional. With it, backups are encrypted with a password
+you choose, of at least 15 characters. Without it, anyone who can read the
+bucket can read your backups, so keep its keys private.
+
+<Callout type="error" title="A lost password means lost backups">
+WalnutCMS cannot recover or reset the backup password, and nobody else can
+either. Without it, none of the backups can be restored. Keep it in a password
+manager, away from the server, and make sure someone else on your team can
+reach it.
+</Callout>
+
+- The password is not derived from `APP_ENCRYPTION_KEY`. WalnutCMS saves it,
+  encrypted with that key, so scheduled backups run unattended. You need to type
+  it only when you [restore onto a new server](#restore-onto-a-new-server).
+- Changing the password applies to every backup in the bucket, including older
+  ones. The old password stops working.
+- Turning protection off removes the password. Every backup, older ones
+  included, can then be read by anyone with access to the bucket.
+
+## Schedule
+
+When backups are enabled and configured, WalnutCMS keeps track of
+`next_scheduled_at` and starts a backup when it is due.
+
+Each run is counted from the time the previous one was due, so a daily backup
+stays at the same time of day. Runs missed while the server was down are not
+repeated: one backup runs when it returns, and the schedule continues from the
+next slot.
+
+A scheduled backup that fails is tried again after 5 minutes, then 10, 20, and 40
+minutes, then hourly. Once the cause is fixed, save the backup settings or run a
+manual backup to have the next attempt start within a minute.
+
+Only one backup or restore runs at a time. Starting a second one returns a
+conflict error.
+
+## Where backups are stored
+
+Backups are kept under the path prefix in the bucket, which defaults to
+`backups`. The prefix holds a [restic](https://restic.net) repository: data is
+split into chunks, compressed, and stored once however many backups use it.
+
+Each backup records the bucket it was saved to. Changing the bucket, endpoint,
+or prefix starts a new repository there. Backups in the old one stay listed,
+restorable, and removed by retention as before, using the keys that were saved
+with it.
+
+If the database lists none of the backups in a bucket, for example after it was
+lost, WalnutCMS reads them from the bucket the first time it uses it. Retention
+for those backups counts from that moment.
+
+<Callout type="warn">
+Don't point two WalnutCMS servers at the same bucket and prefix. A copy restored
+onto a new server starts with backups turned off for this reason.
+</Callout>
+
+## Restore in place
+
+A restore replaces the whole instance with an earlier backup.
+
+<BackupRestoreDiagram />
+
+<Steps>
+<Step>
+### Select a successful backup [!toc]
+Only backups with `succeeded` status can be restored.
+</Step>
+<Step>
+### Download [!toc]
+The database dump is downloaded to temporary storage, and the backup's media
+files and plugin packages are put back in place while the CMS keeps running, so
+an unreadable backup causes no downtime. Files added since the backup are kept.
+</Step>
+<Step>
+### Maintenance mode [!toc]
+Requests that can change data are blocked with `503 instance_restore_in_progress`
+until the restore finishes.
+</Step>
+<Step>
+### Safety backup [!toc]
+WalnutCMS takes a protected `pre_restore` backup of the current state. Writes
+have already stopped, so it holds every change saved before the restore. If it
+fails, the restore stops and nothing is replaced. Unchanged data is not uploaded
+again, so this step is usually short.
+</Step>
+<Step>
+### Database restore [!toc]
+The server runs `pg_restore` in a single transaction, then runs migrations. If a
+process or server fails partway, the instance stays in maintenance until the
+restore is finished, so it never serves half-restored data.
+</Step>
+<Step>
+### Reload [!toc]
+Settings and built-in plugins reload from the restored data on every API
+process, and sidecar plugins resume on their runners. A plugin that cannot start
+with the restored configuration is marked failed and retried; it never keeps the
+CMS offline.
+</Step>
+</Steps>
+
+<Callout type="warn">
+You cannot restore a backup whose schema version is newer than the server
+running the restore. Upgrade the server first, then retry.
+</Callout>
+
+If a restore fails, select **Failed** in **Restore history** to see the details
+or copy the error. A restore gives up after waiting 30 seconds for a lock held by
+another database connection, such as an open `psql` transaction, and names that
+connection.
+
+### What a restore keeps
+
+| Kept as it is now | Why |
+|---|---|
+| Backup and restore history | Newer backups stay listed and restorable, so you can restore several points in any order |
+| Backup settings and password | New backups keep going to the current bucket with the current password |
+| Revoked access | Dashboard sessions, AI app connections, and API keys revoked since the backup stay revoked |
+| Next scheduled backup | A restore does not trigger an extra backup |
+
+Everything else comes from the backup, including users, passwords, and
+settings. Sessions, app connections, and API keys created after the backup are
+gone, so you may need to sign in again. The completed restore is recorded in the
+restored database's audit log.
+
+## Restore onto a new server
+
+Use this when the old server or its database is gone. You need the bucket
+details, its keys, the backup password if you set one, and the old server's
+`APP_ENCRYPTION_KEY`, which protects saved credentials such as site storage keys.
+
+<Steps>
+<Step>
+### Install WalnutCMS [!toc]
+Install it on the new server with [Docker Compose](/docs/self-hosting/docker-compose)
+or the [Linux installer](/docs/self-hosting/linux), set `APP_ENCRYPTION_KEY` to
+the old server's value, and run migrations. Don't create the owner account: the
+restore needs an empty instance.
+</Step>
+<Step>
+### Describe the bucket [!toc]
+Set these variables for the restore command:
+
+| Variable | Value |
+|---|---|
+| `BACKUP_PROVIDER` | `r2` or `s3` |
+| `BACKUP_ENDPOINT` | The endpoint URL |
+| `BACKUP_BUCKET` | The bucket name |
+| `BACKUP_PREFIX` | The path prefix, if it isn't `backups` |
+| `BACKUP_REGION` | The region, for AWS S3 |
+| `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY` | Keys that can read the bucket |
+| `BACKUP_PASSWORD` | The backup password, if you set one |
+</Step>
+<Step>
+### List and restore [!toc]
+`walnutcms backup list` shows the backups in the bucket.
+`walnutcms backup restore latest`, or a backup ID, restores one.
+
+With Docker Compose, export the variables in your shell, then pass them to the
+`api` service from the installation directory:
+
+```bash
+docker compose run --rm --no-deps \
+  -e BACKUP_PROVIDER -e BACKUP_ENDPOINT -e BACKUP_BUCKET \
+  -e BACKUP_ACCESS_KEY -e BACKUP_SECRET_KEY -e BACKUP_PASSWORD \
+  api backup restore latest
+```
+
+On Linux, put the variables in a file only root can read, and run the command as
+the account that runs WalnutCMS, so restored files belong to it:
+
+```bash
+sudo install -m 0600 /dev/null /etc/walnutcms/restore.env
+sudoedit /etc/walnutcms/restore.env   # BACKUP_PROVIDER=r2, and so on
+sudo systemd-run --pipe --wait --collect --uid=walnutcms --gid=walnutcms \
+  -p EnvironmentFile=/etc/walnutcms/walnutcms.env \
+  -p EnvironmentFile=/etc/walnutcms/restore.env \
+  /usr/local/bin/walnutcms backup restore latest
+sudo rm /etc/walnutcms/restore.env
+```
+
+Use `backup list` in place of `backup restore latest` to see what's there.
+</Step>
+<Step>
+### Activate [!toc]
+The restored server starts **paused**. It serves the dashboard and the API, but
+sends no email, delivers no webhooks, and runs no plugins or scheduled work, so
+it can't act alongside the old server. Webhook events and file deletions that
+were queued in the backup are held for review.
+
+Once the old server is stopped, a super admin selects **Activate** in the
+dashboard banner, or you run `walnutcms backup activate`.
+
+A paused server can't restore another backup from the dashboard. To try a
+different one before activating, run the restore command again with an empty
+database.
+</Step>
+<Step>
+### Turn backups back on [!toc]
+Backups stay off on the new server. Turn them on in **Settings → Backups**
+after activating it.
+</Step>
+</Steps>
+
+Everyone is signed out of the restored copy, and AI app connections must be
+approved again.
+
+## Deleting backups
+
+Deleting a backup removes it from the bucket and marks it `deleted`. Data that
+other backups share stays, and the freed space is reclaimed a few minutes later,
+so several deletions in a row are cleaned up together. Pending or running
+backups, and backups that a pending or running restore uses, cannot be deleted.
+
+A failed run can always be deleted, even when its bucket no longer exists. If
+storage refuses a deletion, the backup is kept and the API returns
+`502 backup_storage_error` with the provider's reason. A backup that is already
+gone from the bucket is marked deleted.
+
+Retention removes succeeded backups automatically once their retention period
+ends. The safety backup of the latest successful restore is protected and never
+removed by retention. Once a newer restore succeeds, or if its own restore
+failed, it expires like any other backup.
+
+## Operational notes
+
+| Behavior | Details |
+|---|---|
+| Scope | The whole instance, including every site |
+| Storage use | Each backup adds only changed data; **Backup history** shows each backup's full size and what it uploaded |
+| Temporary space | The database dump is written to the temporary directory first; a run stops early when there isn't room for it |
+| File deletion | Media and plugin package files are not deleted while a backup or restore runs; deletion resumes afterwards |
+| Credentials | Keys and the password are encrypted with `APP_ENCRYPTION_KEY` and never returned by the API |
+| Restore eligibility | Only `succeeded` backups are restorable |
+
+## Backups and recovery points
+
+Backups are separate from the recovery points the
+[release controller](/docs/self-hosting/release-controller) saves before each
+update. Backups run on a schedule you choose and can go back to any kept point;
+recovery points protect one update at a time and are restored through
+[Recovery](/docs/self-hosting/recovery).

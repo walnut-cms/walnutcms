@@ -1,0 +1,248 @@
+---
+title: Forms
+description: Create and manage forms for collecting user submissions.
+icon: ExternalLink
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+All admin form endpoints are scoped to a site and located at `/api/admin/{site}/forms`.
+
+## List forms
+
+```http
+GET /api/admin/{site}/forms
+```
+
+Returns all forms with their total (`response_count`) and unread (`unread_count`) response counts.
+
+**Permissions:** `forms:view`
+
+## Create form
+
+```http
+POST /api/admin/{site}/forms
+```
+
+**Body**
+
+```json
+{
+  "name": "Contact Us",
+  "slug": "contact-us",
+  "description": "Main contact form",
+  "is_active": true,
+  "schema": {
+    "fields": [
+      { "key": "name", "label": "Name", "type": "text", "required": true },
+      { "key": "email", "label": "Email", "type": "email", "required": true },
+      { "key": "message", "label": "Message", "type": "textarea", "required": true }
+    ]
+  },
+  "settings": {
+    "honeypot_field": "website"
+  }
+}
+```
+
+`name` is required. `slug` is optional and is generated from the name when omitted; it must be unique within the site. `is_active` defaults to `true`. A successful create returns `201`.
+
+`schema.fields` is required and must contain between 1 and 50 fields. Supported field types are `text`, `textarea`, `email`, `phone`, `number`, `select`, `checkbox`, and `date`. Field keys must be unique lowercase identifiers containing only letters, numbers, and underscores.
+
+<Callout type="info">
+The dashboard includes a field builder for creating, editing, and reordering schema fields. The public endpoint validates every submission against the stored schema.
+</Callout>
+
+**Permissions:** `forms:manage`
+
+## Get form
+
+```http
+GET /api/admin/{site}/forms/{formId}
+```
+
+Returns the form details along with its total (`response_count`) and unread (`unread_count`) response counts.
+
+**Permissions:** `forms:view`
+
+## Update form
+
+```http
+PUT /api/admin/{site}/forms/{formId}
+```
+
+Accepts a partial body. Include only the fields you want to update:
+
+```json
+{
+  "name": "Updated Contact Form",
+  "is_active": false,
+  "schema": {
+    "fields": [
+      { "key": "email", "label": "Email", "type": "email", "required": true }
+    ]
+  }
+}
+```
+
+Omit `schema` to leave the existing schema unchanged. If it is included, it must contain at least one valid field.
+
+**Permissions:** `forms:manage`
+
+## Delete form
+
+```http
+DELETE /api/admin/{site}/forms/{formId}
+```
+
+**Permissions:** `forms:manage`
+
+## List form responses
+
+```http
+GET /api/admin/{site}/forms/{formId}/responses
+```
+
+**Query Parameters**
+
+| Parameter | Type   | Description                       |
+| --------- | ------ | --------------------------------- |
+| `search`  | string | Case-insensitive substring match against the submitted payload |
+| `status`  | string | `unread` or `read` to return only those responses. Omit for all |
+| `locale`  | string | Only responses submitted in this site locale |
+| `limit`   | int    | Number of results per page (default 20, maximum 100) |
+| `offset`  | int    | Pagination offset                 |
+
+Returns a paginated list of responses, newest first. Each response has a `read_at` timestamp, which is `null` while it is unread, and the `locale` the visitor submitted in, if the frontend sent one.
+
+**Permissions:** `forms:view`
+
+## Mark responses read or unread
+
+```http
+PUT /api/admin/{site}/forms/{formId}/responses/read
+```
+
+Read state is shared by everyone who can view the form. Send `ids` to update specific responses, or `all: true` to update every response of the form. Do not send both.
+
+**Body**
+
+```json
+{
+  "ids": ["550e8400-e29b-41d4-a716-446655440000"],
+  "read": true
+}
+```
+
+```json
+{ "all": true, "read": true }
+```
+
+Returns `{ "updated": n }`, the number of responses whose read state changed. Marking a read response read again keeps the time it was first read.
+
+**Permissions:** `forms:view`. Anyone who can read responses can change their read state, because opening a response marks it read.
+
+## Delete response
+
+```http
+DELETE /api/admin/{site}/forms/{formId}/responses/{responseId}
+```
+
+**Permissions:** `forms:manage`
+
+## Bulk delete responses
+
+```http
+DELETE /api/admin/{site}/forms/{formId}/responses/bulk
+```
+
+**Body**
+
+```json
+{
+  "ids": [
+    "550e8400-e29b-41d4-a716-446655440000",
+    "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+  ]
+}
+```
+
+**Permissions:** `forms:manage`
+
+---
+
+## Form translations
+
+A form's field labels, placeholders, and option labels can be translated into
+each site locale. The labels on the form itself are the default values, used
+when no translation matches.
+
+| Method | Path | Permission |
+|---|---|---|
+| `GET` | `/api/admin/{site}/forms/{formId}/translations` | `forms:view` |
+| `PUT` | `/api/admin/{site}/forms/{formId}/translations/{locale}` | `forms:manage` |
+| `DELETE` | `/api/admin/{site}/forms/{formId}/translations/{locale}` | `forms:manage` |
+
+`PUT` creates or replaces the form's text in one locale. Translations are keyed
+by field name, and option labels by option value:
+
+```json
+{
+  "fields": {
+    "email": { "label": "E-mail", "placeholder": "vous@exemple.fr" },
+    "topic": { "label": "Sujet", "options": { "sales": "Ventes", "support": "Assistance" } }
+  }
+}
+```
+
+A field or option without a translation keeps its default label. The frontend
+reads the resolved labels with
+[`GET /api/v1/{site}/form/{formId}?locale=`](/docs/api/public-content#get-a-form).
+
+## Public submission
+
+Submit form responses from the frontend without authentication.
+
+```http
+POST /api/v1/{site}/form/{formId}
+```
+
+`{formId}` accepts either a UUID or the form slug.
+
+**Body**
+
+Send a JSON object with the form fields:
+
+```json
+{
+  "name": "Jane Doe",
+  "email": "jane@example.com",
+  "message": "Hello, I have a question.",
+  "website": ""
+}
+```
+
+**Request details:**
+
+- Maximum body size: **1 MiB**
+- Rate limit: 20 requests per minute per client IP
+- Inactive forms return `403`; a successful submission returns `201` with `id` and `submitted_at`
+- The following metadata is captured automatically: `ip`, `user_agent`, `referer`, `origin`, `submitted_at`
+- Unknown fields and values that do not match the configured field type are rejected with `422 validation_error`, with `details.field` and a stable `details.reason` such as `required` or `invalid_email`
+- `?locale=` records the locale the visitor used, which must be one of the site's locales
+- If `settings.honeypot_field` is configured, that key is removed before schema validation. A non-empty value flags the saved response as `is_spam: true`
+
+<Callout type="info">
+This public submission route is separate from the API-key-protected public content routes.
+</Callout>
+
+<Callout type="warn">
+The honeypot field name must not match a schema field key. Render it as a separate hidden input and submit an empty string for legitimate users.
+</Callout>
+
+## Permissions summary
+
+| Permission      | Description                    |
+| --------------- | ------------------------------ |
+| `forms:view`    | List forms, view responses, and mark them read or unread |
+| `forms:manage`  | Create, update, and delete forms and responses |

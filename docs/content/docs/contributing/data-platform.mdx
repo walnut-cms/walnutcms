@@ -1,0 +1,242 @@
+---
+title: Platform
+description: Tables for settings, API keys, caching, usage, plugins, webhooks, email, and audit logs.
+icon: Layers
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+## Settings
+
+Global key-value configuration store.
+
+| Column | Type | Description |
+|---|---|---|
+| `key` | string (PK) | Setting identifier |
+| `value` | jsonb | Setting value |
+
+The `api_default_mode` setting controls the global public API mode. When it has never been saved, the effective mode is `rest`.
+
+
+## API cache policies
+
+The `api_cache_policies` table controls public REST and GraphQL response caching.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique policy identifier |
+| `site_id` | string, nullable | Optional site scope; `NULL` means global |
+| `name` | string | Human-readable policy name |
+| `method` | string | HTTP method: `GET`, `POST`, or `*` |
+| `path_pattern` | string | Route pattern with `*` wildcard and optional placeholders |
+| `graphql_operation_name` | string, nullable | Optional GraphQL operation target |
+| `cache_enabled` | bool | Whether server cache and public cache headers are enabled |
+| `browser_max_age_seconds` | int | Stored policy value; not emitted, because public responses always revalidate |
+| `shared_max_age_seconds` | int | Stored policy value; not emitted as a shared-cache freshness guarantee |
+| `stale_while_revalidate_seconds` | int | Stored policy value; responses must revalidate before reuse |
+| `server_ttl_seconds` | int | In-memory server cache TTL |
+| `priority` | int | Tie-breaker within the same precedence class |
+| `updated_by` | uuid, nullable | User who last changed the policy |
+
+Policy precedence:
+
+1. Site-specific path plus GraphQL operation
+2. Site-specific path
+3. Site default `*`
+4. Global path plus GraphQL operation
+5. Global path
+6. Global default `*`
+
+
+## Site API keys
+
+API keys for authenticating public API consumers.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `site_id` | string (FK) | Owning site |
+| `name` | string | Label for the key |
+| `key_hash` | string | Hashed key value |
+| `key_prefix` | string | Visible prefix for identification |
+| `expires_at` | timestamp | Optional expiration |
+| `revoked_at` | timestamp | Revocation timestamp |
+| `last_used_at` | timestamp | Most recent successful use |
+
+<Callout type="warn" title="Key security">
+Only the key prefix is stored in plain text. The full key is hashed before storage and cannot be recovered. Show the full key to the user only once at creation time.
+</Callout>
+
+
+## API usage hourly
+
+Additive hourly counters of public API traffic, written by API processes once a
+minute. The primary key is every column through `status_class`, so each flush
+adds to an existing row instead of inserting per request. Rows cascade with their
+site and are deleted after `api_usage_retention_days` (90 by default). See
+[Analytics](/docs/guides/analytics).
+
+| Column | Type | Description |
+|---|---|---|
+| `site_id` | string (FK, PK) | Site that served the request |
+| `hour` | timestamp (PK) | UTC hour the requests started in |
+| `protocol` | string (PK) | `rest` or `graphql` |
+| `type_key` | string (PK) | Content type for successful REST reads, otherwise empty |
+| `api_key_id` | string (PK) | Authenticating API key, otherwise empty |
+| `status_class` | smallint (PK) | HTTP status class, 1–5 |
+| `requests` | bigint | Request count |
+| `cache_hits` | bigint | Requests answered from the CMS response cache |
+| `duration_ms` | bigint | Summed response time in milliseconds |
+
+
+## Plugins
+
+The plugin system supports both built-in and sidecar (external) plugins.
+
+### Plugins
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | string (PK) | Plugin identifier (e.g., `email.aws_ses`) |
+| `name` | string | Plugin name |
+| `description` | string | Plugin description |
+| `kind` | enum | `builtin` · `sidecar` |
+| `source` | string | Plugin source |
+| `version` | string | Plugin version |
+| `site_id` | string, nullable | Site scope for sidecars; `NULL` means global (builtins). |
+| `lifecycle` | enum | Empty for built-ins; `job` · `service` for sidecars |
+| `enabled` | bool | Whether the plugin is active |
+| `runtime_state` | string | Current runtime status (`disabled`, `starting`, `running`, `failed`, `stopped`) |
+| `health_status` | string | Health check result (`inactive`, `healthy`, `failed`) |
+| `capabilities` | jsonb | List of plugin capabilities |
+| `restart_count` | int | Number of restarts |
+| `package_checksum` | string | SHA-256 of the installed package archive; runners verify it before every run |
+| `package_size` | bigint | Size of the installed package in bytes |
+| `requested_permissions` | jsonb | Permissions the current manifest asks for |
+| `granted_permissions` | jsonb | Permissions a super admin approved; run tokens carry exactly this set |
+| `approval_state` | enum | `not_required` (built-ins) · `pending` · `approved` |
+| `approved_at`, `approved_by` | timestamp, uuid | When and by whom the current grants were approved |
+
+### Plugin jobs
+
+Import work handed to a sidecar: a staged source file plus typed options.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Job identifier |
+| `plugin_id`, `site_id` | string (FK) | Owning sidecar and site (`CASCADE`) |
+| `kind` | string | Job kind from the manifest's `import_job` |
+| `status` | enum | `pending` · `running` · `completed` · `failed` · `canceled` |
+| `payload` | jsonb | Options validated against the manifest |
+| `file_name`, `file_size` | string, bigint | Staged source file; the file is deleted at a terminal status |
+| `attempts` | int | Runs started for the job; a job is failed after three lost attempts |
+| `run_id` | uuid (FK, nullable) | Run that claimed the job (`SET NULL`); required while `running` |
+| `message` | string | Outcome or failure reason |
+
+### Plugin runs
+
+One execution of a sidecar on a plugin runner. At most one run per plugin is
+active (`assigned`, `running`, or `stopping`), enforced by a partial unique index.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Run identifier, also exposed to the plugin as `CMS_RUN_ID` |
+| `plugin_id` | string (FK) | Plugin (`CASCADE`) |
+| `job_id` | uuid (FK), nullable | Job of a job run (`SET NULL`) |
+| `runner_id` | string | Runner that owns the run |
+| `status` | enum | `assigned` · `running` · `stopping` · `succeeded` · `failed` · `stopped` · `lost` |
+| `plugin_version`, `package_checksum` | string | Package the run was started from |
+| `memory_limit_mb` | int | Memory reserved on the runner |
+| `lease_expires_at` | timestamp | Renewed on every runner sync; a lapsed lease marks the run `lost` |
+| `deadline_at` | timestamp, nullable | Job time limit |
+| `stop_requested_at`, `stop_reason` | timestamp, string | Why the CMS asked the runner to stop it |
+| `started_at`, `finished_at`, `exit_code`, `error` | | Outcome |
+| `log_tail` | text | Last 16 KiB of the plugin's output |
+
+### Plugin runners
+
+Registry of connected runners, refreshed on every sync. Each runner process
+registers under a fresh ID, and stale rows are removed.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | string (PK) | Runner ID sent as `X-Walnut-Runner-ID` |
+| `name`, `version`, `platform` | string | Shown on the plugins page |
+| `mode` | enum | `container` · `embedded` |
+| `isolation` | jsonb | Fences the runner can enforce (filesystem, network, process, limits) |
+| `memory_mb`, `max_runs` | int | Capacity |
+| `egress` | bool | Whether the runner offers the egress proxy for `network:public` |
+| `started_at`, `last_seen_at` | timestamp | Liveness |
+
+### Plugin tokens
+
+Run-scoped `cmsp_` tokens. Only the SHA-256 hash is stored. A token is valid
+only while its run is active and is deleted with the run.
+
+| Column | Type | Description |
+|---|---|---|
+| `plugin_id`, `site_id` | string (FK) | Owning plugin and site |
+| `run_id` | uuid (FK) | Run the token belongs to (`CASCADE`) |
+| `scopes` | jsonb | `runtime` plus the granted permissions |
+| `key_prefix`, `key_hash` | string | Display prefix and unique hash |
+| `expires_at`, `revoked_at`, `last_used_at` | timestamp | Lifetime |
+
+### Plugin configs
+
+| Column | Type | Description |
+|---|---|---|
+| `plugin_id` | string (FK) | Parent plugin |
+| `scope_type` | enum | `global` · `site` |
+| `scope_id` | string | ID of the scope (empty string for global) |
+| `config_json` | jsonb | Plugin configuration |
+| `secret_json_encrypted` | text | Encrypted sensitive configuration |
+
+
+## Audit logs
+
+The schema includes an `audit_logs` table for audit records when the audit service writes them.
+
+Audit-log reads are site-scoped and require `audit:view_own` or `audit:view_all`.
+The effective site role determines visibility: own-only access adds the caller's
+`user_id` to the database query; all-event access permits the full site trail.
+Custom roles can receive either permission.
+
+| Column | Type | Description |
+|---|---|---|
+| `id` | uuid (PK) | Unique identifier |
+| `user_id` | uuid (FK) | User who performed the action (`SET NULL` when the user is deleted) |
+| `action` | string | Action type (create, update, delete, publish, etc.) |
+| `entity_type` | string | Type of entity affected |
+| `entity_id` | string | ID of the entity affected |
+| `site_id` | string (FK) | Related site when applicable (`SET NULL` when the site is deleted) |
+| `old_values` | jsonb | Previous state (for updates) |
+| `new_values` | jsonb | New state (for creates/updates) |
+| `ip_address` | string | Source IP |
+| `user_agent` | string | Request user agent |
+| `created_at` | timestamp | When the log row was created |
+
+## Webhooks
+
+`webhook_endpoints`, `webhook_event_subscriptions`, and `webhook_headers` hold site configuration. Header values and current/previous signing secrets are encrypted.
+
+`webhook_outbox_events` is the transactional domain-event boundary. The dispatcher creates idempotent generation-zero `webhook_deliveries` with exact payload, target, header, and secret snapshots. `webhook_attempts` records bounded, redacted operational evidence. Endpoint retention deletes expired deliveries and cascades their attempts; unreferenced outbox rows are then removed in bounded cleanup batches.
+
+## AI app connections
+
+These tables hold the apps users connect to the [MCP server](/docs/guides/ai-apps).
+Tokens and authorization codes are stored only as SHA-256 hashes.
+
+| Table | Holds |
+|---|---|
+| `agent_grants` | One connection: the user, the app's client ID and name, its scopes, expiry, and revocation |
+| `agent_grant_sites` | The sites a connection may use, each with its own scopes |
+| `agent_tokens` | Access and refresh tokens (`kind`) of a connection |
+| `agent_authorizations` | Sign-ins in progress, from the first request to the code exchange |
+| `agent_idempotency_keys` | Results of tool calls sent with an idempotency key, so a retry does not repeat them |
+
+Rows cascade with their connection, and connections cascade with their user.
+
+## Email outbox
+
+`email_outbox_messages` holds password reset, email verification, and account approval emails. Each row is written in the same transaction as the token or approval it announces. Bodies are encrypted with the application key because they carry one-time links, and are cleared when a message is sent or abandoned. API processes claim due rows with `FOR UPDATE SKIP LOCKED` leases, and retention deletes finished rows after `email_outbox_retention_days` (seven by default). Rows cascade with their user.
+

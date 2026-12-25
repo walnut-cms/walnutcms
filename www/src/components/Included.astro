@@ -1,0 +1,84 @@
+---
+import { ArrowUpRight } from '@lucide/astro';
+import { docs } from '../site';
+import { screens } from '../tour';
+import Screen from './Screen.astro';
+
+/** The part of a screen beside the dashboard's own navigation. */
+const page = { x: 416, y: 60, w: 1600, h: 1130 };
+const shown = [screens.analytics, screens.media, screens.forms, screens.webhooks, screens.roles, screens.audit, screens.dashboard];
+const more = [
+  ['Localization', 'guides/localization'],
+  ['Draft preview', 'guides/preview'],
+  ['AI writing', 'guides/ai-writing'],
+  ['WordPress import', 'guides/wordpress'],
+  ['Ghost import', 'guides/ghost'],
+];
+---
+<section class="section" aria-labelledby="included-title">
+  <div class="wrap">
+    <h2 id="included-title">More built-in tools</h2>
+    <div class="index">
+      <ul>
+        {shown.map((slide, i) => (
+          <li class:list={{ on: i === 0 }}>
+            <a href={docs(slide.guide)}>
+              <h3>{slide.title}</h3>
+              <ArrowUpRight size={18}/>
+              <p>{slide.description}</p>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <div class="screens">
+        {shown.map((slide, i) => <div class:list={['item', { on: i === 0 }]}><Screen slide={slide} region={page} /></div>)}
+      </div>
+    </div>
+    <div class="links">
+      {more.map(([name, path]) => <a class="link" href={docs(path)}>{name} <ArrowUpRight size={16}/></a>)}
+    </div>
+  </div>
+</section>
+<script>
+  const index = document.querySelector('.index')!;
+  const rows = [...index.querySelectorAll('li')];
+  const items = index.querySelectorAll('.item');
+  function show(row: Element) {
+    const position = rows.indexOf(row as HTMLLIElement);
+    rows.forEach((item, i) => item.classList.toggle('on', i === position));
+    items.forEach((item, i) => item.classList.toggle('on', i === position));
+  }
+  rows.forEach(row => {
+    row.addEventListener('pointerenter', () => show(row));
+    row.addEventListener('focusin', () => show(row));
+  });
+</script>
+<style>
+  .index { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: clamp(32px, 5vw, 80px); align-items: start; margin-top: clamp(36px, 4vw, 60px); }
+  li { border-top: 1px solid var(--line); }
+  li:last-child { border-bottom: 1px solid var(--line); }
+  li a { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 15px 0; color: var(--text); transition: color .2s; }
+  h3 { font-size: 21px; font-weight: 560; letter-spacing: -.025em; }
+  li svg { opacity: 0; transition: opacity .2s; }
+  li p { grid-column: 1 / -1; max-width: 28em; font-size: 15.5px; }
+  .screens { position: sticky; top: calc(var(--header) + 32px); display: grid; }
+  .item { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s; }
+  .item.on { visibility: visible; opacity: 1; transition: opacity .3s; }
+  .links { margin-top: 32px; }
+  @media (min-width: 951px) {
+    li a { grid-template-rows: auto 0fr; }
+    li p { overflow: hidden; min-height: 0; opacity: 0; transition: opacity .25s; }
+    li a { transition: grid-template-rows .35s var(--out), color .2s; }
+    li.on a { grid-template-rows: auto 1fr; color: var(--ink); }
+    li.on p { opacity: 1; margin-top: 3px; }
+    li.on svg { opacity: 1; color: var(--purple); }
+    .index { min-height: 520px; }
+  }
+  @media (max-width: 950px) {
+    .index { grid-template-columns: minmax(0, 1fr); }
+    .screens { display: none; }
+    h3 { color: var(--ink); }
+    li svg { opacity: 1; }
+    li p { margin-top: 3px; }
+  }
+</style>

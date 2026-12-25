@@ -1,0 +1,56 @@
+{
+  "field": {
+    "generateFailed": "Failed to generate content",
+    "title": "AI Assist · {{field}}",
+    "close": "Close AI panel",
+    "operations": {
+      "rewrite": "Rewrite",
+      "expand": "Expand",
+      "shorten": "Shorten",
+      "grammar": "Fix grammar",
+      "tone": "Adjust tone",
+      "title_suggestions": "Titles"
+    },
+    "toneLabel": "Tone:",
+    "tones": {
+      "professional": "Professional",
+      "casual": "Casual",
+      "urgent": "Urgent"
+    },
+    "generating": "Generating...",
+    "regenerate": "Regenerate",
+    "generate": "Generate",
+    "results_one": "{{count}} result",
+    "results_other": "{{count}} results",
+    "applyLabel": "Apply: {{text}}",
+    "viewSuggestions_one": "View {{count}} suggestion",
+    "viewSuggestions_other": "View {{count}} suggestions",
+    "noSuggestions": "No suggestions were generated. Try a different operation or add more content to the field.",
+    "suggestionsTitle": "AI suggestions · {{field}}",
+    "suggestionsHint_one": "{{count}} suggestion — click one to apply.",
+    "suggestionsHint_other": "{{count}} suggestions — click one to apply."
+  },
+  "metadata": {
+    "generateFailed": "Failed to generate",
+    "title": "AI assist",
+    "operations": {
+      "metadata": "Metadata",
+      "seo": "SEO",
+      "slug": "Slug",
+      "outline": "Outline",
+      "draft_from_brief": "Draft"
+    },
+    "brief": "Brief",
+    "briefPlaceholder": "Add a topic, bullets, or instructions...",
+    "selectValue": "Select {{field}}: {{value}}",
+    "taxonomySuggestions": "Taxonomy suggestions",
+    "taxonomyTerms_one": "{{taxonomy}}: {{count}} term",
+    "taxonomyTerms_other": "{{taxonomy}}: {{count}} terms",
+    "generatedOutline": "Generated outline",
+    "generatedDraft": "Generated draft",
+    "noResults": "No results were generated. Try adding more content first.",
+    "applyOutline": "Apply outline",
+    "applyDraft": "Apply draft",
+    "applyCount": "Apply ({{count}})"
+  }
+}

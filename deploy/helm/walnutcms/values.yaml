@@ -1,0 +1,171 @@
+image:
+  repository: registry.walnutcms.com/walnutcms
+  tag: ""
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The controller is a separate Helm release and PVC; it survives CMS rollback.
+releaseController:
+  managed: false
+  operationID: ""
+  databaseSecret: ""
+  url: ""
+  clientTLSSecret: ""
+  signingKeyConfigMap: ""
+
+api:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+worker:
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 1Gi}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 70
+
+# Sidecar plugins run in their own pod with no database access or CMS
+# secrets; each run is further fenced with Landlock.
+pluginRunner:
+  enabled: true
+  # NetworkPolicies that let the runner reach only the API, the egress proxy,
+  # and cluster DNS, and let only the runner use the egress proxy. They select
+  # the plugin pods only, independent of networkPolicy.enabled. Requires a CNI
+  # that enforces NetworkPolicy. When off, plugins are limited by port only and
+  # the Plugins page reports reduced isolation.
+  networkPolicy:
+    enabled: true
+  # Memory shared by concurrent runs; keep it below the container limit.
+  memoryMB: 256
+  maxRuns: 2
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+  # Scratch space concurrent runs may fill together. The runner kills the run
+  # using the most when they go over, so keep it below workDirSizeLimit (which
+  # also holds the package cache) to stop a plugin before the pod is evicted.
+  # Imports download their source file here: raise both for larger imports.
+  diskMB: 1536
+  # Plugin package cache and run directories.
+  workDirSizeLimit: 2Gi
+
+# The only route to the internet for plugins approved for it.
+pluginEgress:
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 64Mi}
+
+config:
+  appURL: https://cms.example.com
+  # Client IP trust: set hops OR cidrs, never both. Default hops=0 ignores
+  # X-Forwarded-For / X-Real-IP (safe when no trusted ingress rewrites them).
+  # Behind a single reverse proxy that overwrites those headers, use hops: 1.
+  trustedProxyHops: 0
+  trustedProxyCIDRs: ""
+  # Upgrades from charts that stored config.trustProxyHeaders=true migrate it
+  # to trustedProxyHops=1 unless CIDRs or a nonzero hop count are configured.
+  # Process-local response entries cannot be invalidated safely across API
+  # replicas. Leave this off for a scale-ready deployment; it may be enabled
+  # only when the API Deployment is fixed at one replica.
+  localResponseCacheEnabled: false
+  dbMaxOpenConns: 25
+  dbMaxIdleConns: 5
+  webhookWorkers: 4
+
+# Prefer externalDatabase.databaseURL through a secret manager in production.
+externalDatabase:
+  databaseURL: ""
+
+secrets:
+  # When set, this Secret must contain DATABASE_URL, JWT_SECRET, and
+  # APP_ENCRYPTION_KEY, plus PLUGIN_RUNNER_SECRET (32+ characters) when
+  # pluginRunner.enabled. Values below are ignored.
+  existingSecret: ""
+  # Authenticates plugin runners. Generated and then kept when empty.
+  pluginRunnerSecret: ""
+  jwtSecret: ""
+  # Preserve this value across upgrades. Changing it requires an explicit data
+  # rotation because existing encrypted records depend on the original key.
+  appEncryptionKey: ""
+
+postgresql:
+  enabled: false
+  auth:
+    username: walnutcms
+    database: walnutcms
+    password: ""
+  primary:
+    persistence:
+      enabled: true
+      size: 20Gi
+
+persistence:
+  # Required: API pods store sidecar plugin packages and import files and
+  # worker pods clean them up, so both roles must mount the same volume.
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  # API and worker pods both access sidecar packages. Use a storage class
+  # that supports ReadWriteMany when they can run on different nodes.
+  accessModes: [ReadWriteMany]
+  size: 5Gi
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: cms.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: false
+
+migrationJob:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+
+# Additional container env vars for API, worker, and migration pods.
+# Chart-managed names (DATABASE_URL, JWT_SECRET, APP_ENCRYPTION_KEY,
+# PROCESS_ROLE, and other values set by this chart) are rejected.
+extraEnv: []

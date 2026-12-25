@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+@import "fumadocs-openapi/css/preset.css";
+
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+
+@theme inline {
+  --default-font-family: var(--font-inter);
+}
+
+@theme {
+  --default-mono-font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+#nd-docs-layout {
+  --fd-layout-width: 100vw;
+}
+
+/*
+ * Diagrams and charts: the accent always means "part of WalnutCMS", and the stage
+ * colours are the ones the default workflow gives its stages.
+ */
+:root {
+  --viz-accent: #7e50b5;
+  --viz-neutral: #5f5f66;
+  --viz-draft: #6b7280;
+  --viz-review: #d97706;
+  --viz-scheduled: #0891b2;
+  --viz-published: #15803d;
+  --viz-danger: #c2342f;
+  --viz-node: #ffffff;
+  --viz-node-border: #d9d9dc;
+  --viz-region: rgb(0 0 0 / 0.035);
+  --viz-edge: #7d7d82;
+  --viz-muted: #5f5f66;
+}
+
+.dark {
+  --viz-accent: #a97fe0;
+  --viz-neutral: #a6a6ad;
+  --viz-draft: #9ca3af;
+  --viz-review: #e09a3e;
+  --viz-scheduled: #38a9c6;
+  --viz-published: #4caf6a;
+  --viz-danger: #e5706b;
+  --viz-node: #202022;
+  --viz-node-border: #37373b;
+  --viz-region: rgb(255 255 255 / 0.035);
+  --viz-edge: #86868c;
+  --viz-muted: #a6a6ad;
+}

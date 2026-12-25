@@ -1,0 +1,26 @@
+---
+import { docs } from '../site';
+
+const quickStart = docs('guides/quick-start');
+const selfHosting = docs('self-hosting');
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Redirecting to WalnutCMS documentation</title>
+    <link rel="canonical" href={quickStart} />
+    <meta http-equiv="refresh" content={`0;url=${quickStart}`} />
+    <script is:inline define:vars={{ quickStart, selfHosting }}>
+      location.replace(location.hash === '#server' ? selfHosting : quickStart);
+    </script>
+  </head>
+  <body>
+    <p>
+      Redirecting to the WalnutCMS documentation:{' '}
+      <a href={quickStart}>Quick start</a> or{' '}
+      <a href={selfHosting}>Self-hosting guide</a>.
+    </p>
+  </body>
+</html>

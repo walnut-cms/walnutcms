@@ -1,0 +1,91 @@
+---
+import { ArrowLeft, ArrowRight, ArrowUpRight, X, ZoomIn, ZoomOut } from '@lucide/astro';
+import { slides } from '../tour';
+import { docs } from '../site';
+import Screenshot from './Screenshot.astro';
+---
+<dialog id="tour" aria-label="WalnutCMS product tour">
+  <div class="toolbar">
+    <strong>Product tour</strong>
+    <span class="count" aria-live="polite"></span>
+    <button id="zoom" aria-pressed="false" aria-label="Zoom image"><ZoomIn size={19}/><ZoomOut size={19}/></button>
+    <button id="close" aria-label="Close tour" autofocus><X size={20}/></button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    {slides.map(slide => (
+      <figure hidden>
+        <div class="image" tabindex="0" role="region" aria-label={slide.title + ' screenshot'}>
+          <Screenshot slide={slide} />
+        </div>
+        <figcaption>
+          <a class="link" href={docs(slide.guide)}>{slide.title} <ArrowUpRight size={16}/></a>
+          <p>{slide.description}</p>
+        </figcaption>
+      </figure>
+    ))}
+  </div>
+  <div class="controls">
+    <button id="previous" aria-label="Previous screen"><ArrowLeft size={19}/></button>
+    <button id="next" aria-label="Next screen"><ArrowRight size={19}/></button>
+  </div>
+</dialog>
+<script>
+  const tour = document.querySelector<HTMLDialogElement>('#tour')!;
+  const slides = tour.querySelectorAll('figure');
+  const zoom = tour.querySelector<HTMLButtonElement>('#zoom')!;
+  let index = 0;
+  function showSlide(position: number) {
+    slides[index].hidden = true;
+    index = (position + slides.length) % slides.length;
+    zoom.setAttribute('aria-pressed', 'false');
+    slides[index].hidden = false;
+    slides[index].querySelector('.image')!.scrollTo(0, 0);
+    tour.querySelector('.count')!.textContent = `${index + 1} / ${slides.length}`;
+  }
+  document.querySelectorAll<HTMLElement>('[data-tour]').forEach(button => {
+    button.addEventListener('click', () => {
+      showSlide(Number(button.dataset.tour));
+      tour.showModal();
+    });
+  });
+  tour.querySelector('#previous')!.addEventListener('click', () => showSlide(index - 1));
+  tour.querySelector('#next')!.addEventListener('click', () => showSlide(index + 1));
+  tour.querySelector('#close')!.addEventListener('click', () => tour.close());
+  zoom.onclick = () => {
+    zoom.setAttribute('aria-pressed', String(zoom.getAttribute('aria-pressed') !== 'true'));
+  };
+  tour.addEventListener('click', event => {
+    if (event.target === tour) tour.close();
+  });
+  tour.onkeydown = event => {
+    if (event.target instanceof HTMLElement && event.target.matches('.image') && zoom.getAttribute('aria-pressed') === 'true') return;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      showSlide(index + (event.key === 'ArrowRight' ? 1 : -1));
+    }
+  };
+</script>
+<style>
+  :global(html:has(dialog[open])) { overflow: hidden; }
+  dialog { padding: 0; width: min(94%, 1050px, 126dvh); max-height: 94dvh; border: 0; color: var(--ink); border-radius: 16px; overscroll-behavior: contain; }
+  dialog[open] { background: var(--surface); animation: enter .28s var(--out); }
+  dialog::backdrop { background: #140d24b8; backdrop-filter: blur(7px); }
+  .toolbar, .controls { display: flex; align-items: center; gap: 8px; }
+  .toolbar { padding: 10px 16px 10px 24px; font-size: 16px; }
+  .count { margin-right: auto; color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .controls { position: absolute; right: 24px; bottom: 28px; }
+  button { display: grid; place-items: center; height: 40px; width: 40px; border-radius: 50%; transition: background .18s, transform .16s; }
+  .controls button { background: var(--hover); }
+  .image { height: min(58vw, 64dvh, 650px); overflow: auto; overscroll-behavior: contain; background: var(--hover); border-block: 1px solid var(--line); }
+  .image:focus-visible { outline-offset: -3px; }
+  .image :global(.screenshot) { animation: enter .26s var(--out); }
+  dialog:has([aria-pressed=true]) :global(.screenshot) { min-width: max(150%, 1100px); }
+  [aria-pressed=false] svg:last-child, [aria-pressed=true] svg:first-child { display: none; }
+  figcaption { padding: 20px 132px 20px 24px; min-height: 96px; animation: enter .25s var(--out); }
+  p { font-size: 15px; margin-top: 4px; }
+  @media (hover:hover) { button:hover { background: var(--band); } }
+  @media (max-width: 680px), (max-height: 550px) {
+    figcaption { padding: 16px 20px; min-height: 115px; }
+    .controls { position: static; justify-content: center; padding-bottom: 16px; gap: 18px; }
+  }
+</style>

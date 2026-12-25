@@ -1,0 +1,151 @@
+{{- $name := printf "%s-controller" .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" .Values.image) }}{{ fail "controller image must be pinned by digest" }}{{ end -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments, deployments/scale, replicasets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods, pods/log, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $name }}}
+subjects:
+  - {kind: ServiceAccount, name: {{ $name }}, namespace: {{ .Release.Namespace }}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  annotations: {helm.sh/resource-policy: keep}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- if .Values.storageClass }}
+  storageClassName: {{ .Values.storageClass | quote }}
+  {{- end }}
+  resources:
+    requests: {storage: {{ .Values.storageSize }}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  controller.json: |
+    {{- $config := deepCopy .Values.deployment -}}
+    {{- $_ := set $config "mode" "kubernetes" -}}
+    {{- $_ := set $config "namespace" .Release.Namespace -}}
+    {{- $_ := set $config "plugin_directory" "/var/lib/walnutcms/plugins" -}}
+    {{ $config | toJson | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      serviceAccountName: {{ $name }}
+      securityContext: {runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: initialize-state
+          image: {{ .Values.image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args: ["umask 077; test -f /state/controller.env || cp /initial/controller.env /state/controller.env"]
+          volumeMounts:
+            - {name: state, mountPath: /state}
+            - {name: initial-environment, mountPath: /initial, readOnly: true}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      containers:
+        - name: controller
+          image: {{ .Values.image | quote }}
+          args: [update-agent]
+          env:
+            - {name: WALNUTCMS_CONTROLLER_CONFIG, value: /config/controller.json}
+            - {name: WALNUTCMS_NATIVE_ENV_FILE, value: /state/controller.env}
+            - {name: WALNUTCMS_UPDATE_STATE_DIR, value: /state}
+            - {name: WALNUTCMS_INSTALL_LOCK_PATH, value: /state/controller.lock}
+            - {name: WALNUTCMS_UPDATE_PUBLIC_KEY_FILE, value: /signing/update-public-key.pem}
+            - {name: WALNUTCMS_CONTROLLER_LISTEN, value: ":9443"}
+            - {name: WALNUTCMS_CONTROLLER_PROGRESS_LISTEN, value: ":9444"}
+            - {name: WALNUTCMS_CONTROLLER_CA_FILE, value: /tls/ca.crt}
+            - {name: WALNUTCMS_CONTROLLER_CERT_FILE, value: /tls/tls.crt}
+            - {name: WALNUTCMS_CONTROLLER_KEY_FILE, value: /tls/tls.key}
+            - {name: HELM_CACHE_HOME, value: /state/helm/cache}
+            - {name: HELM_CONFIG_HOME, value: /state/helm/config}
+            - {name: HELM_DATA_HOME, value: /state/helm/data}
+          ports:
+            - {name: controller, containerPort: 9443}
+            - {name: progress, containerPort: 9444}
+          readinessProbe: {tcpSocket: {port: controller}}
+          livenessProbe: {tcpSocket: {port: controller}}
+          resources: {{ toYaml .Values.resources | nindent 12 }}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: state, mountPath: /state}
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: signing, mountPath: /signing, readOnly: true}
+            - {name: plugins, mountPath: /var/lib/walnutcms/plugins, readOnly: true}
+            - {name: temporary, mountPath: /tmp}
+      volumes:
+        - name: state
+          persistentVolumeClaim: {claimName: {{ $name }}}
+        - name: initial-environment
+          secret: {secretName: {{ required "environmentSecret containing controller.env is required" .Values.environmentSecret }}}
+        - name: config
+          configMap: {name: {{ $name }}}
+        - name: tls
+          secret: {secretName: {{ required "serverTLSSecret is required" .Values.serverTLSSecret }}}
+        - name: signing
+          configMap: {name: {{ required "signingKeyConfigMap is required" .Values.signingKeyConfigMap }}}
+        - name: plugins
+          persistentVolumeClaim: {claimName: {{ required "pluginClaim is required" .Values.pluginClaim }}}
+        - name: temporary
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector: {app: {{ $name }}}
+  ports:
+    - {name: controller, port: 9443, targetPort: controller}
+    - {name: progress, port: 9444, targetPort: progress}

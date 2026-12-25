@@ -1,0 +1,95 @@
+{{- include "walnutcms.validateChartManagedSecretChanges" . }}
+{{- include "walnutcms.validateSharedPluginPersistence" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "walnutcms.fullname" . }}-worker
+  labels:
+    {{- include "walnutcms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  {{- if not .Values.worker.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "walnutcms.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      annotations:
+        walnutcms.com/operation: {{ .Values.releaseController.operationID | quote }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "walnutcms.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: worker
+    spec:
+      terminationGracePeriodSeconds: 45
+      serviceAccountName: {{ include "walnutcms.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        {{- include "walnutcms.waitForMigration" . | nindent 8 }}
+      containers:
+        - name: worker
+          image: {{ include "walnutcms.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["serve"]
+          env:
+            {{- include "walnutcms.commonEnv" . | nindent 12 }}
+            - name: PROCESS_ROLE
+              value: worker
+            - name: WORKER_HEALTH_PORT
+              value: "8081"
+            - name: INSTANCE_ID
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          ports:
+            - {name: health, containerPort: 8081, protocol: TCP}
+          livenessProbe:
+            httpGet: {path: /livez, port: health}
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: plugins, mountPath: /var/lib/walnutcms/plugins}
+            - {name: runtime-tmp, mountPath: /tmp}
+            {{- if .Values.releaseController.signingKeyConfigMap }}
+            - {name: signing-key, mountPath: /etc/walnutcms/signing, readOnly: true}
+            {{- end }}
+      volumes:
+        {{- if .Values.releaseController.signingKeyConfigMap }}
+        - name: signing-key
+          configMap: {name: {{ .Values.releaseController.signingKeyConfigMap }}}
+        {{- end }}
+        - name: runtime-tmp
+          emptyDir: {}
+        - name: plugins
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-plugins" (include "walnutcms.fullname" .)) .Values.persistence.existingClaim }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,112 @@
+---
+title: Dashboard tour
+description: Find your way around the admin dashboard.
+icon: Monitor
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The dashboard is where editors write and publish, and where administrators manage
+sites, people, and settings.
+
+<Screenshot name="dashboard" alt="The dashboard home page with content totals, a chart of entries by status, recent activity, and your recent edits." caption="The dashboard home page. Screenshots in these docs use a fictional demo site." />
+
+The five cards at the top summarize content, published entries, drafts, content
+types, and assets. Hover over a slice of **Content by status** or focus a stage
+in the legend to see its count in the middle of the ring.
+Choose a stage in the legend, then select a content type to open its filtered
+list. With one content type, the stage opens the list directly.
+
+If your role includes audit access, the dashboard also shows recent activity.
+Open an entry from **Your recent edits** to resume work.
+
+## Navigation
+
+Choose **Quick search** or press **Ctrl+K** (**⌘K** on Mac) outside an input or
+editor. Type a page name or a search term. Use the arrow keys and Enter to open
+a page or search one of the site's content types.
+
+The sidebar groups everyday content tools above **Configuration** and
+**Administration**. Collapse either group with its heading. The browser remembers
+these choices and keeps separate sidebar preferences for the editor and other
+pages. On narrow screens, open the drawer from the header. In the compact
+editor, use the back arrow to return to the content list. You only see the
+sections your role allows.
+
+| Section | What it is for | Guide |
+|---|---|---|
+| **Dashboard** | Site overview and your recent work | — |
+| **Analytics** | Publishing activity and public API usage | [Analytics](/docs/guides/analytics) |
+| **Content** | One list per content type, such as **Article** | [Editor](/docs/guides/editor) |
+| **Content types** | Define the fields of each kind of content | [Content types](/docs/guides/content-types) |
+| **Taxonomies** | Categories, tags, and their terms | [Taxonomies](/docs/guides/taxonomies) |
+| **Workflows** | Stages and transitions | [Workflows](/docs/guides/workflows) |
+| **Webhooks** | Outbound webhook endpoints and deliveries | [Webhooks](/docs/guides/webhooks) |
+| **Assets** | The media library | [Media library](/docs/guides/media) |
+| **Forms** | Form builder and responses | [Forms](/docs/guides/forms) |
+| **Archive** | Archived entries | [Editor](/docs/guides/editor#archive-and-restore) |
+| **Audit log** | Who did what, and when | [Audit log](/docs/guides/audit-log) |
+| **Users** | Accounts, roles, and approvals | [Users and roles](/docs/guides/users-and-roles) |
+| **Roles & permissions** | Role definitions and the permission matrix | [Users and roles](/docs/guides/users-and-roles#custom-roles) |
+| **Sites** | Sites, their storage, and API keys | [Sites](/docs/guides/sites) |
+| **Settings** | Instance-wide configuration | [Settings](/docs/self-hosting/settings) |
+| **Plugins** | Built-in and sidecar plugins (super admins only) | [Plugins](/docs/plugins) |
+
+## Content lists
+
+Each content type has its own list, except a type that holds
+[one entry only](/docs/guides/content-types#one-entry-only), which opens its
+entry directly. Filter by workflow stage or author, search
+by title or slug, and open an entry in the [editor](/docs/guides/editor).
+The URL includes your search, filters and sort order. Narrow lists use a
+status menu in place of tabs. **Clear search** keeps the selected status.
+
+Choose **View options** beside the author filter to show slugs, authors,
+last updates or translation details. The browser remembers your choices for
+each content type. Sort by title, status, author or last update from this menu
+or by selecting a column heading. Select the same field to reverse the order.
+
+Use the row's **…** menu to edit or archive an entry. If other entries point at
+it, the dashboard names them and asks first. The archive notification
+offers **Undo**. With archive permission, select several entries and choose
+**Archive**, or **Restore** in the **Archived** tab. The header checkbox
+selects the current page. Changing pages or filters clears the selection.
+Search and sorting cover all matching entries, including in **Archived**.
+
+<Screenshot name="content-list" alt="The article list with status filters, a search box, and entries showing their status, author, and last update." />
+
+## Sites
+
+Selecting a site on the **Sites** page opens its settings at `/sites/{id}`, split
+into **General**, **Storage**, **Languages**, **API**, **Preview**, **API keys**,
+**Caching**, **AI apps**, and **Danger zone**. See [Sites](/docs/guides/sites).
+
+<Screenshot name="site-settings" alt="A site's page with its section list and the API section: API mode, the API key requirement, and the public REST and GraphQL URLs." />
+
+## Settings
+
+The **Settings** page groups instance-wide options in a section list: **General**
+and **Uploads**, **Access** and **Security**, **API** and **AI apps**,
+**Retention** and **Backups**, and **Updates**. Each section has its own URL, such as
+`/settings/security`. Only super admins see Backups, Updates, the default API
+mode, and cache policies. See [Settings](/docs/self-hosting/settings) for every
+option.
+
+<Screenshot name="settings" alt="The settings page with its section list and the General section's instance card." />
+
+## Saving changes
+
+Settings pages save each group on its own, from the row under it, and send
+only what changed. Unsaved edits survive switching sections, the section list
+marks sections that have them, and the browser warns before you leave the page
+with unsaved edits.
+
+## Theme
+
+The dashboard has light, dark, and system modes. Your choice is remembered.
+
+<Callout type="info" title="Sign-in requirements">
+If your account must change its password, or your instance requires two-factor
+authentication and you have not set it up, the dashboard shows only that step
+until you finish it. See [Account security](/docs/guides/account-security).
+</Callout>

@@ -1,0 +1,114 @@
+{
+  "account-security": {
+    "width": 2040,
+    "height": 1275
+  },
+  "analytics": {
+    "width": 2040,
+    "height": 2250
+  },
+  "archive": {
+    "width": 2040,
+    "height": 1275
+  },
+  "assets": {
+    "width": 2040,
+    "height": 1275
+  },
+  "audit-log": {
+    "width": 2040,
+    "height": 1275
+  },
+  "content-editor": {
+    "width": 2040,
+    "height": 1275
+  },
+  "content-list": {
+    "width": 2040,
+    "height": 1275
+  },
+  "content-type-editor": {
+    "width": 2040,
+    "height": 1275
+  },
+  "content-types": {
+    "width": 2040,
+    "height": 1275
+  },
+  "dashboard": {
+    "width": 2040,
+    "height": 1275
+  },
+  "form-editor": {
+    "width": 2040,
+    "height": 1275
+  },
+  "form-responses": {
+    "width": 2040,
+    "height": 1275
+  },
+  "forms": {
+    "width": 2040,
+    "height": 1275
+  },
+  "image-editor": {
+    "width": 2040,
+    "height": 1275
+  },
+  "plugins": {
+    "width": 2040,
+    "height": 1650
+  },
+  "roles": {
+    "width": 2040,
+    "height": 1875
+  },
+  "settings": {
+    "width": 2040,
+    "height": 1275
+  },
+  "settings-api": {
+    "width": 2040,
+    "height": 1950
+  },
+  "settings-backups": {
+    "width": 2040,
+    "height": 3000
+  },
+  "setup": {
+    "width": 2040,
+    "height": 1275
+  },
+  "site-settings": {
+    "width": 2040,
+    "height": 1275
+  },
+  "sites": {
+    "width": 2040,
+    "height": 1275
+  },
+  "taxonomies": {
+    "width": 2040,
+    "height": 1275
+  },
+  "users": {
+    "width": 2040,
+    "height": 1275
+  },
+  "version-history": {
+    "width": 2040,
+    "height": 1275
+  },
+  "webhook-editor": {
+    "width": 2040,
+    "height": 1275
+  },
+  "webhooks": {
+    "width": 2040,
+    "height": 1275
+  },
+  "workflows": {
+    "width": 2040,
+    "height": 1875
+  }
+}

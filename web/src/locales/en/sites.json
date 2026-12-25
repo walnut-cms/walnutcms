@@ -1,0 +1,347 @@
+{
+  "languages": {
+    "title": "Languages",
+    "description": "The languages this site publishes content in. A read in a language without a translation falls back along that language's fallback, then to the default.",
+    "add": "Add language",
+    "addTitle": "Add a language",
+    "addDescription": "Entries of translatable content types can then be written in it. Existing content is not changed.",
+    "addAction": "Add language",
+    "adding": "Adding...",
+    "added": "Language added",
+    "addFailed": "Failed to add the language",
+    "code": "Code",
+    "codeHint": "A BCP 47 code such as fr, pt-BR or zh-Hant. It cannot be changed later.",
+    "codeInvalid": "Use a code such as fr, pt-BR or zh-Hant.",
+    "codeTaken": "This site already has this language.",
+    "name": "Name",
+    "namePlaceholder": "French",
+    "nameRequired": "Enter a name.",
+    "fallback": "Falls back to",
+    "fallbackHint": "Where a read goes when an entry has no translation in this language.",
+    "fallbackDefault": "The default language",
+    "fallsBackToDefault": "Default language",
+    "defaultBadge": "Default",
+    "loading": "Loading languages...",
+    "columns": {
+      "language": "Language",
+      "fallback": "Falls back to"
+    },
+    "actionsFor": "Actions for {{name}}",
+    "edit": "Edit",
+    "editTitle": "Edit {{name}}",
+    "editDescription": "The code {{code}} stays the same.",
+    "saved": "Language saved",
+    "saveFailed": "Failed to save the language",
+    "makeDefault": "Make default",
+    "defaultChanged": "{{name}} is now the default language",
+    "defaultFailed": "Failed to change the default language",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "reorderFailed": "Failed to reorder the languages",
+    "deleteNothing": "No translations use it. This cannot be undone.",
+    "deleteRemoves": "Its translations are deleted with it: {{terms}}, {{assets}} and {{forms}}. This cannot be undone.",
+    "deleted": "Language deleted",
+    "deleteFailed": "Failed to delete the language",
+    "inUse": "{{name}} is still in use",
+    "usage": {
+      "entries_one": "{{count}} content entry is written in it.",
+      "entries_other": "{{count}} content entries are written in it.",
+      "fallbacks_one": "{{count}} other language falls back to it.",
+      "fallbacks_other": "{{count}} other languages fall back to it.",
+      "terms_one": "{{count}} term",
+      "terms_other": "{{count}} terms",
+      "assets_one": "{{count}} asset",
+      "assets_other": "{{count}} assets",
+      "forms_one": "{{count}} form",
+      "forms_other": "{{count}} forms"
+    },
+    "deleteTitle": "Delete the language {{name}}?"
+  },
+  "preview": {
+    "title": "Preview",
+    "description": "Lets editors open a draft on the site's own frontend before it is published.",
+    "url": "Preview URL",
+    "urlHint": "The frontend route that receives the preview token, such as https://example.com/api/preview. It reads the draft with one of this site's API keys. Use https; http works only for localhost. The Preview guide in the docs shows the route to add.",
+    "needsKey": "Preview needs an API key: the frontend sends one with the preview token to read drafts.",
+    "createKey": "Create a key",
+    "note": "Leave it empty to turn preview off. Each content type also needs a preview path.",
+    "saved": "Preview settings saved"
+  },
+  "newSite": {
+    "language": "Default language",
+    "languageHint": "{{name}}. Content is written in it first; add more languages later in the site's settings.",
+    "languageUnknown": "A BCP 47 code such as en or pt-BR",
+    "languageInvalid": "Use a language code such as en, fr or pt-BR.",
+    "created": "Site created successfully",
+    "requiredFields": "Please fill in all required fields",
+    "r2Required": "Please configure all R2 storage settings",
+    "s3Required": "Please configure all S3 storage settings (bucket, access key, secret key)",
+    "description": "Set up your site to start publishing content.",
+    "create": "Create site",
+    "info": "Site information",
+    "infoHint": "Basic details about your site",
+    "siteId": "Site ID *",
+    "siteIdHint": "Unique identifier (lowercase, hyphens only)",
+    "name": "Site name *",
+    "namePlaceholder": "My Awesome Site",
+    "descriptionPlaceholder": "A brief description of your site",
+    "storage": "Storage configuration",
+    "storageHint": "Choose your storage provider for assets"
+  },
+  "sections": {
+    "general": {
+      "label": "General",
+      "description": "Name, domain and the fixed site ID."
+    },
+    "storage": {
+      "label": "Storage",
+      "description": "Where this site keeps its media files."
+    },
+    "languages": {
+      "label": "Languages",
+      "description": "The languages this site publishes content in."
+    },
+    "api": {
+      "label": "API",
+      "description": "Protocols, access and the public endpoints."
+    },
+    "preview": {
+      "label": "Preview",
+      "description": "Where editors open drafts on the site before publishing."
+    },
+    "apiKeys": {
+      "label": "API keys",
+      "description": "Keys that let apps read this site through the public API."
+    },
+    "caching": {
+      "label": "Caching",
+      "description": "How long public API responses are cached."
+    },
+    "aiApps": {
+      "label": "AI apps",
+      "description": "Whether AI apps connected over MCP may use this site."
+    },
+    "danger": {
+      "label": "Danger zone",
+      "description": "Deactivate or delete this site."
+    }
+  },
+  "groups": {
+    "site": "Site",
+    "developers": "Developers",
+    "advanced": "Advanced"
+  },
+  "caching": {
+    "title": "Cache policies",
+    "description": "Overrides for this site's public API responses. They take precedence over the global policies."
+  },
+  "delete": {
+    "blockers": {
+      "workflow_definitions": "Custom workflows",
+      "taxonomy_definitions": "Custom taxonomies",
+      "taxonomy_terms": "Taxonomy terms",
+      "content_types": "Custom content types",
+      "content_entries": "Content entries",
+      "assets": "Assets",
+      "asset_folders": "Asset folders",
+      "forms": "Forms",
+      "form_responses": "Form responses",
+      "webhook_endpoints": "Webhook endpoints",
+      "site_api_keys": "Site API keys",
+      "site_memberships": "Site memberships",
+      "site_scoped_plugins": "Site-scoped plugins",
+      "plugin_jobs": "Plugin jobs",
+      "import_references": "Import references",
+      "site_api_cache_policies": "Site API cache policies"
+    },
+    "blockerCount": "{{label}}: {{count}}",
+    "deleted": "Site deleted",
+    "notEmptyToast": "This site still has user data. Deactivate it to archive access instead.",
+    "notEmpty": "Site is not empty",
+    "title": "Delete {{name}}?",
+    "blockedDescription": "This site still contains user data, so it cannot be deleted. Deactivate it to take it offline for the public API. Stored media objects are not removed by deletion or deactivation.",
+    "description": "Deletion only works for empty or bootstrap-only sites. Deactivate a site instead when you want to archive public access. This does not remove stored media objects.",
+    "typeToConfirm": "Type the site ID <strong>{{id}}</strong> or name <strong>{{name}}</strong> to confirm.",
+    "confirmLabel": "Site ID or name",
+    "deleting": "Deleting..."
+  },
+  "aiApps": {
+    "confirmTitle": "Allow AI apps to publish?",
+    "confirmDescription": "Connected apps whose person can publish here may then make content public or schedule it without anyone else reviewing it first.",
+    "confirmLabel": "Allow publishing",
+    "saved": "AI app settings saved",
+    "title": "AI apps",
+    "description": "Apps connected over MCP act as the member who approved them and never get more than that member's role. Connections are allowed for the whole instance in <anchor>Settings</anchor>.",
+    "note": "Changes apply to connected apps on their next request.",
+    "allow": "Allow AI apps",
+    "allowHint": "Members can connect apps to this site and the apps can read and draft content here.",
+    "publish": "Allow AI apps to publish",
+    "publishHint": "Apps may run transitions that publish or schedule, when the connection was granted publishing and the member's role can publish."
+  },
+  "lifecycle": {
+    "title": "Lifecycle",
+    "description": "Take this site offline, or remove it for good.",
+    "deactivateSite": "Deactivate site",
+    "activateSite": "Activate site",
+    "deactivateHint": "The public API stops serving content and the site leaves the site switcher. Content, media and settings are kept.",
+    "activateHint": "The site is inactive: its public API serves nothing. Activate it to serve content again.",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "delete": "Delete site",
+    "deleteHint": "Only an empty site can be deleted. Stored media objects are not removed.",
+    "activated": "Site activated",
+    "deactivated": "Site deactivated",
+    "deactivateTitle": "Deactivate “{{name}}”?",
+    "deactivateDescription": "Its public API stops serving content and it leaves the site switcher. Content, media and settings are kept, and you can activate it again at any time."
+  },
+  "apiKeys": {
+    "status": {
+      "revoked": "Revoked",
+      "active": "Active",
+      "expired": "Expired"
+    },
+    "expiry": {
+      "never": "Never",
+      "7d": "7 days",
+      "30d": "30 days",
+      "90d": "90 days",
+      "1y": "1 year"
+    },
+    "created": "API key created",
+    "createTitle": "Create API key",
+    "createPublicHint": "Creating a key also turns on “Require an API key”, so requests without a key stop working.",
+    "createHint": "The key is shown once, right after you create it.",
+    "name": "Name",
+    "namePlaceholder": "Production app",
+    "expires": "Expires",
+    "creating": "Creating...",
+    "create": "Create key",
+    "revokeTitle": "Revoke “{{name}}”?",
+    "revokeDescription": "Requests using this key stop working immediately. The key stays listed as revoked.",
+    "revoke": "Revoke",
+    "revoked": "API key revoked",
+    "deleteTitle": "Delete the API key “{{name}}”?",
+    "deleteDescription": "Requests using this key stop working immediately. This cannot be undone.",
+    "deleted": "API key deleted",
+    "title": "Keys",
+    "description": "When the site requires a key, apps send one as a Bearer token or in the X-API-Key header.",
+    "new": "New key",
+    "loading": "Loading keys...",
+    "empty": "No API keys yet",
+    "emptyHint": "Create a key for each app that reads this site, so you can revoke one without affecting the others.",
+    "columns": {
+      "key": "Key",
+      "status": "Status",
+      "lastUsed": "Last used",
+      "expires": "Expires",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "never": "Never",
+    "revokeNamed": "Revoke {{name}}",
+    "deleteNamed": "Delete {{name}}",
+    "secretTitle": "Copy your API key",
+    "secretDescription": "This key is shown once. Store it in your app's secret manager.",
+    "copy": "Copy API key",
+    "copied": "I have copied the key"
+  },
+  "api": {
+    "endpoints": "Endpoints",
+    "endpointsHint": "Where apps read this site's published content. They are built from the site ID.",
+    "restUrl": "REST base URL",
+    "restUrlHint": "Content, media and form paths sit under this URL.",
+    "restOff": "Not served while the API mode leaves REST off.",
+    "copyRest": "Copy REST base URL",
+    "graphqlUrl": "GraphQL URL",
+    "graphqlUrlHint": "Send GraphQL queries to this URL.",
+    "graphqlOff": "Not served while the API mode leaves GraphQL off.",
+    "copyGraphql": "Copy GraphQL URL",
+    "accessOff": "Off: anyone who knows the URL can read published content.",
+    "accessOn": "On: requests need a valid API key.",
+    "accessNoKeys": "On, but this site has no active key, so the API refuses every request. <anchor>Create a key</anchor>",
+    "accessKeys_one": "On: requests need this site's {{count}} active key.",
+    "accessKeys_other": "On: requests need one of this site's {{count}} active keys.",
+    "makePublicTitle": "Make this API public?",
+    "makePublicDescription": "Anyone who knows the URL will be able to read published content without an API key.",
+    "makePublic": "Make public",
+    "saved": "API settings saved",
+    "title": "Public API",
+    "description": "Which protocols this site serves and who may call them.",
+    "note": "Changes apply to the public API right away.",
+    "mode": "API mode",
+    "modeHint": "Now serving {{mode}}. Inherit follows the default in instance settings.",
+    "inherit": "Inherit default",
+    "requireKey": "Require an API key"
+  },
+  "general": {
+    "nameRequired": "Enter a name.",
+    "saved": "Site details saved",
+    "title": "Details",
+    "description": "How this site is named and where it is published.",
+    "name": "Name",
+    "nameHint": "Shown in the site switcher and across the dashboard.",
+    "domain": "Domain",
+    "domainHint": "Where the site's frontend lives. It is linked from the Sites list.",
+    "descriptionLabel": "Description",
+    "descriptionHint": "A short note for the people who manage this site.",
+    "identifier": "Identifier",
+    "identifierHint": "Set when the site is created and never changes.",
+    "siteId": "Site ID",
+    "siteIdHint": "Admin routes, public API paths and API keys use it, so renaming the site leaves them working.",
+    "copySiteId": "Copy site ID"
+  },
+  "storage": {
+    "saved": "Storage settings saved",
+    "title": "Media storage",
+    "description": "The provider and bucket that hold this site's uploaded files.",
+    "provider": "Storage provider",
+    "local": "Local filesystem",
+    "localHint": "Files are stored on this server, in the directory set by <code>LOCAL_STORAGE_DIR</code>, and served from the CMS itself. Keep that directory on persistent storage and include it in your server backups. For more than one server, use R2 or S3.",
+    "fields": {
+      "bucket": "Bucket name",
+      "endpoint": "Endpoint",
+      "publicUrl": "Public URL",
+      "accessKey": "Access key",
+      "secretKey": "Secret key",
+      "region": "Region",
+      "cloudfrontUrl": "CloudFront URL"
+    },
+    "optional": "(optional)",
+    "keepExisting": "Leave blank to keep existing",
+    "placeholders": {
+      "s3Endpoint": "Leave blank for AWS S3"
+    },
+    "privateBucket": "Private bucket (requires signed URLs)"
+  },
+  "page": {
+    "loading": "Loading site...",
+    "loadFailed": "This site could not be loaded.",
+    "inactive": "Inactive",
+    "settingsLabel": "Site settings"
+  },
+  "list": {
+    "title": "Sites",
+    "description": "Manage sites, storage, and API access.",
+    "new": "New site",
+    "loadFailed": "Failed to load sites. Refresh the page to try again.",
+    "empty": "No sites yet",
+    "emptyHint": "Create your first site to start publishing content.",
+    "columns": {
+      "site": "Site",
+      "domain": "Domain",
+      "storage": "Storage",
+      "status": "Status",
+      "created": "Created",
+      "actions": "Actions"
+    },
+    "storage": {
+      "local": "Local filesystem",
+      "s3": "Amazon S3",
+      "r2": "Cloudflare R2"
+    },
+    "active": "Active",
+    "actionsFor": "Actions for {{name}}",
+    "settings": "Settings",
+    "apiKeys": "API keys"
+  }
+}

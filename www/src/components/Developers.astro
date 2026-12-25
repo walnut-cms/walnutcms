@@ -1,0 +1,180 @@
+---
+import { Code } from 'astro:components';
+import { ArrowRight } from '@lucide/astro';
+import CodePanel from './CodePanel.astro';
+import Screenshot from './Screenshot.astro';
+import { lobe } from '../lobes';
+import { docs } from '../site';
+import { screens } from '../tour';
+
+// The same entry over both APIs. Field keys match the content type beside it.
+const fields = {
+  title: 'Autumn ridge walk',
+  summary: 'A guided day on the northern crest.',
+  starts_at: '2027-01-14T09:00:00Z',
+  capacity: 10,
+  difficulty: 'strenuous',
+  booking_open: true,
+};
+const json = (value: unknown) => JSON.stringify(value, null, 2);
+const examples = [
+  {
+    name: 'REST',
+    lang: 'http',
+    request: 'GET /api/v1/marketing/content/event/autumn-ridge-walk',
+    response: json({ data: { type_key: 'event', slug: 'autumn-ridge-walk', locale: 'en', fields } })
+      .replace('  }\n}', '    // plus its ID, dates, and translation group\n  }\n}'),
+  },
+  {
+    name: 'GraphQL',
+    lang: 'graphql',
+    request: '{ publicContent(typeKey: "event", limit: 1) { items { slug fields } } }',
+    response: json({ data: { publicContent: { items: [{ slug: 'autumn-ridge-walk', fields }] } } }),
+  },
+] as const;
+
+// Where each field's row sits in the screenshot crop below, top to bottom.
+const crop = { x: 453, y: 327, w: 978, h: 943 };
+const rows = { title: 113, summary: 207, starts_at: 299, capacity: 390, difficulty: 482, booking_open: 757 };
+const rowHeight = 91;
+---
+<section class="section" id="developers" aria-labelledby="api-title">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="api-title">Your field names carry over to the&nbsp;API</h2>
+      <div>
+        <p>Fetch published entries over REST, GraphQL, or both. Choose which content types to expose and whether to require an API key.</p>
+        <div class="links">
+          <a class="link" href={docs('api/public-content')}>REST <ArrowRight size={16}/></a>
+          <a class="link" href={docs('api/graphql')}>GraphQL <ArrowRight size={16}/></a>
+          <a class="link" href={docs('reference')}>API reference <ArrowRight size={16}/></a>
+        </div>
+      </div>
+    </div>
+    <div class="pair" data-active="title">
+      <div class="type">
+        <Screenshot slide={screens.types} region={crop} mobile={{ ...crop, w: 620 }} />
+        {Object.entries(rows).map(([key, y]) => (
+          <span class="row" data-key={key} style={`top: ${y / crop.h * 100}%; height: ${rowHeight / crop.h * 100}%`}></span>
+        ))}
+      </div>
+      <CodePanel>
+        <Fragment slot="bar">
+          {examples.map((example, i) => <button class="tab" type="button" aria-pressed={i === 0 ? 'true' : 'false'}>{example.name}</button>)}
+        </Fragment>
+        <div class="snippets">
+          {examples.map((example, i) => (
+            <div class="snippet" inert={i !== 0}>
+              <div data-copy><Code code={example.request} lang={example.lang} theme="github-dark" /></div>
+              <Code code={example.response} lang="jsonc" theme="github-dark" />
+            </div>
+          ))}
+        </div>
+      </CodePanel>
+      <svg class="wire" aria-hidden="true"><path/><path class="piece" d={lobe(15)}/></svg>
+    </div>
+  </div>
+</section>
+<script>
+  const developers = document.querySelector('#developers')!;
+  const pair = developers.querySelector<HTMLElement>('.pair')!;
+  const tabs = developers.querySelectorAll<HTMLButtonElement>('.tab');
+  const snippets = developers.querySelectorAll<HTMLElement>('.snippet');
+  const rows = [...pair.querySelectorAll<HTMLElement>('.row')];
+  const [wire, piece] = pair.querySelectorAll<SVGPathElement>('.wire path');
+  const keys = rows.map(row => row.dataset.key!);
+
+  // Find the line that holds each field in both responses.
+  snippets.forEach(snippet => {
+    snippet.querySelectorAll<HTMLElement>('.line').forEach(line => {
+      const key = keys.find(name => line.textContent!.includes(`"${name}":`));
+      if (key) line.dataset.key = key;
+    });
+  });
+
+  /** Point at a field in the dashboard and at its line in the response. */
+  function show(key: string) {
+    pair.dataset.active = key;
+    pair.querySelectorAll<HTMLElement>('[data-key]').forEach(item => item.classList.toggle('on', item.dataset.key === key));
+    const row = rows.find(item => item.dataset.key === key)!;
+    const line = pair.querySelector(`.snippet:not([inert]) .line[data-key="${key}"]`)!;
+    const area = pair.getBoundingClientRect();
+    const from = row.getBoundingClientRect();
+    const to = line.getBoundingClientRect();
+    const x1 = from.right - area.x;
+    const y1 = from.y + from.height / 2 - area.y;
+    const x2 = to.x - area.x;
+    const y2 = to.y + to.height / 2 - area.y;
+    const middle = (x1 + x2) / 2;
+    const r = Math.min(18, (x2 - x1) / 2, Math.abs(y2 - y1) / 2);
+    const down = y2 > y1 ? 1 : 0;
+    const way = down ? 1 : -1;
+    const d = `M${x1} ${y1}H${middle - r}A${r} ${r} 0 0 ${down} ${middle} ${y1 + r * way}V${y2 - r * way}A${r} ${r} 0 0 ${1 - down} ${middle + r} ${y2}H${x2}`;
+    wire.setAttribute('d', d);
+    piece.style.offsetPath = `path('${d}')`;
+    piece.getAnimations().forEach(animation => { animation.cancel(); animation.play(); });
+  }
+
+  tabs.forEach((tab, index) => tab.addEventListener('click', () => {
+    if (tab.getAttribute('aria-pressed') === 'true') return;
+    tab.closest('.code-panel')!.dispatchEvent(new Event('panel:change'));
+    tabs.forEach((item, i) => {
+      item.setAttribute('aria-pressed', String(i === index));
+      snippets[i].inert = i !== index;
+    });
+    show(pair.dataset.active!);
+  }));
+
+  // Walk through the fields until the visitor points at one.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let timer = 0;
+  let visible = false;
+  function walk() {
+    window.clearInterval(timer);
+    if (!visible || reduced.matches) return;
+    timer = window.setInterval(() => show(keys[(keys.indexOf(pair.dataset.active!) + 1) % keys.length]), 2200);
+  }
+  pair.addEventListener('pointerover', event => {
+    window.clearInterval(timer);
+    const key = (event.target as Element).closest<HTMLElement>('[data-key]')?.dataset.key;
+    if (key && key !== pair.dataset.active) show(key);
+  });
+  pair.addEventListener('pointerleave', walk);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    walk();
+  }, { threshold: .35 }).observe(pair);
+  new ResizeObserver(() => show(pair.dataset.active!)).observe(pair);
+  document.fonts.ready.then(() => show(pair.dataset.active!));
+</script>
+<style>
+  .pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 88px); align-items: start; margin-top: clamp(40px, 5vw, 72px); }
+  .type { position: relative; overflow: hidden; border-radius: 16px; outline: 1px solid var(--frame-line); background: var(--screen); }
+  .row { position: absolute; inset-inline: 0; }
+  .row::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1.5px var(--purple); background: color-mix(in srgb, var(--purple) 9%, transparent); opacity: 0; transition: opacity .3s; }
+  .row.on::after { opacity: 1; }
+  .wire { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; }
+  .wire path:first-child { stroke: var(--frame-line); stroke-width: 2; }
+  .wire .piece { fill: var(--purple); offset-rotate: auto -45deg; offset-distance: 100%; animation: send .75s cubic-bezier(.5,0,.3,1) both; }
+  @keyframes send { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+  .tab { padding: 8px 14px; border-radius: 8px; font-weight: 550; transition: background .2s, color .2s; }
+  .tab[aria-pressed=true] { color: #fff; background: #ffffff17; }
+  .snippets { display: grid; }
+  .snippet { grid-area: 1 / 1; min-width: 0; transition: opacity .25s; }
+  .snippet[inert] { opacity: 0; }
+  .snippet [data-copy] { border-bottom: 1px solid var(--code-line); }
+  .snippet [data-copy] :global(pre) { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .snippet :global(pre) { overflow-x: auto; margin: 0; padding: 18px 22px; background: none !important; font-size: 13.5px; line-height: 1.85; }
+  .snippet :global(.line) { transition: background .3s; }
+  .snippet :global(.line[data-key]) { display: inline-block; width: calc(100% + 16px); margin-left: -8px; padding-left: 8px; border-radius: 5px; }
+  /* The line lights up as the field's value gets there. */
+  .snippet :global(.line.on) { background: #a47cf03b; transition-delay: .5s; }
+  @media (max-width: 950px) {
+    .pair { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .wire { display: none; }
+  }
+  @media (max-width: 700px) {
+    .type { border-radius: 12px; }
+    .snippet :global(pre) { padding: 14px 16px; font-size: 12.5px; }
+  }
+</style>

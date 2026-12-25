@@ -1,0 +1,64 @@
+---
+title: Kubernetes (Helm)
+description: Run WalnutCMS on Kubernetes with the Helm chart.
+icon: Ship
+---
+
+The Helm chart in `deploy/helm/walnutcms` runs WalnutCMS on Kubernetes with
+separate API, worker, and plugin runner Deployments.
+
+## Install
+
+Create a Secret with the runtime credentials, then install the chart:
+
+```bash
+kubectl create secret generic walnutcms-runtime \
+  --from-literal=DATABASE_URL='postgres://...' \
+  --from-literal=JWT_SECRET='at-least-32-random-characters' \
+  --from-literal=APP_ENCRYPTION_KEY='a-different-random-secret'
+
+helm upgrade --install cms ./deploy/helm/walnutcms \
+  --set secrets.existingSecret=walnutcms-runtime \
+  --set config.appURL=https://cms.example.com
+```
+
+Create the first owner with a setup token; see
+[Claim the instance](/docs/self-hosting/first-owner).
+
+## Migrations and upgrades
+
+The first install runs a migration Job. On upgrade, that Job is a blocking
+`pre-upgrade` hook that runs `walnutcms migrate --drain`: it puts the instance in
+maintenance, lets in-flight requests and background work finish, then changes
+the schema. Old pods stop serving once the schema no longer matches them, and new
+pods wait in an init container until the database matches their image.
+
+## Secrets
+
+Keep `JWT_SECRET` and `APP_ENCRYPTION_KEY` the same across every upgrade.
+Encrypted data cannot be read after a key change, and a new `JWT_SECRET` signs
+everyone out. The chart refuses an upgrade that changes the database target,
+`JWT_SECRET`, or `APP_ENCRYPTION_KEY` of a running release, and refuses to switch
+to `secrets.existingSecret` when its credentials differ.
+
+To move to a different database, migrate it separately and provide it through a
+pre-created `secrets.existingSecret` with matching credentials.
+
+`extraEnv` adds your own variables. It cannot set values the chart manages, such
+as `DATABASE_URL`, `JWT_SECRET`, `APP_ENCRYPTION_KEY`, `PROCESS_ROLE`, or
+`PLUGIN_RUNNER_SECRET`.
+
+## Production checklist
+
+The bundled PostgreSQL is meant for evaluation. For production, use:
+
+- a managed PostgreSQL database;
+- a secret manager for the runtime Secret;
+- an ingress controller;
+- a rate limiter at the edge when you run several API replicas (see [Rate limits](/docs/api/rate-limits));
+- a ReadWriteMany volume for plugin packages: `persistence.enabled=true` is
+  required, because API pods store sidecar packages and worker pods clean them up.
+
+See [Scaling](/docs/self-hosting/scaling) for process roles and caching, and
+[Plugin runner](/docs/plugins/runner#kubernetes-helm) for the plugin runner's
+settings.

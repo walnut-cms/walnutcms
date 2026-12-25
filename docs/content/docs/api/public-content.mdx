@@ -1,0 +1,427 @@
+---
+title: Public content API
+description: Read-only public API for consuming published content.
+icon: Share2
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+The public content API provides read-only REST access to published content. A site's
+explicit access mode determines whether a key is required: `public` allows
+unauthenticated reads; `api_key_required` requires a valid active site key even if
+all previously issued keys have been revoked. GraphQL is available separately at
+`/api/v1/{site}/graphql`.
+
+Base path:
+
+```
+/api/v1/{site}/content/{typeKey}
+```
+
+<Callout type="info" title="{site} means site ID">
+`{site}` is the immutable site ID stored in `sites.id`, not the editable site name shown in the dashboard.
+</Callout>
+
+<Callout type="info" title="Active sites only">
+Public routes load the site with `is_active = true` before protocol selection, API-key auth, caching, REST, GraphQL, or form submission. Inactive and nonexistent sites both return identical `404 not_found` (`Site not found`). Admin and plugin APIs can still access inactive sites.
+</Callout>
+
+<Callout type="info" title="API mode">
+The global default is `rest`. Super admins can change it or set a per-site override
+to `rest`, `graphql`, `both`, or `disabled`. Disabled protocol routes return `404 not_found`.
+</Callout>
+
+<Callout type="info">
+Only content types with `is_public: true` are accessible through this API. Requests for a private or unknown content type return `404 not_found`; private content is available only through the authenticated admin API.
+</Callout>
+
+<PublicRequestDiagram />
+
+## List published content
+
+```
+GET /api/v1/{site}/content/{typeKey}
+```
+
+**Query Parameters:**
+
+| Parameter | Type   | Default      | Description                                        |
+|-----------|--------|--------------|----------------------------------------------------|
+| `limit`   | int    | `10`         | Page size; maximum 100. Invalid or excessive values use 10. |
+| `offset`  | int    | `0`          | Pagination offset                                  |
+| `sort`    | string | `published_at` | Sort field: `published_at`, published-version `updated_at`, or entry `created_at` |
+| `order`   | string | `desc`       | Sort order: `asc` or `desc`                        |
+| `locale`  | string | site default | Locale to read, such as `fr` or `pt-BR`. See [Localization](#localization). |
+| `fallback`| bool   | `true`       | Walk the locale's fallback chain when an entry has no translation in it. `false` returns only the requested locale. |
+
+### Field filtering
+
+Filter results by top-level document fields of the published version. Each
+`filter[field_key]` value is compared for exact equality with the field's text
+representation:
+
+```
+GET /api/v1/{site}/content/{typeKey}?filter[status]=active&filter[featured]=true
+```
+
+### Taxonomy filtering
+
+Filter by taxonomy term slugs. Multiple slugs are comma-separated:
+
+```
+GET /api/v1/{site}/content/{typeKey}?taxonomy[category]=news,updates&taxonomy[tag]=javascript
+```
+
+### Selecting fields
+
+Return only the content fields you need with the `fields` parameter:
+
+```
+GET /api/v1/{site}/content/{typeKey}?fields=title,excerpt,cover_image
+```
+
+A list page rarely needs whole article bodies, so selecting fields can make its
+response many times smaller. The other fields are never read from the database.
+Each item's `id`, `slug`, `display_title`, dates, and locale are always returned,
+unknown field keys are ignored, and related data is only expanded for the fields
+you select. A request can name up to 100 fields.
+
+### Including related data
+
+Expand related data in the response using the `include` parameter:
+
+```
+GET /api/v1/{site}/content/{typeKey}?include=taxonomies,media,references,localizations,author
+```
+
+`localizations` lists each item's published translations as `{locale, slug}`,
+for `hreflang` links and language switchers. It costs one extra query, so it is
+off by default.
+
+`author` adds the byline as `{id, name, avatar_url, bio}`. It is left out when
+the content type does not [show bylines](/docs/guides/content-types#bylines),
+when the entry hides its author, or when it has none. Email addresses are never
+returned.
+
+Expanded references expose the referenced entry's published slug and title.
+Unpublished revision values remain private until that revision is published.
+Expanded media values include populated dimensions and animation state,
+`transformable`, `transform_block_reason`, a ready `thumbnail` or `null`, and a
+`variants` map keyed by semantic name. Media fields still store only asset UUIDs.
+GraphQL JSON content fields inherit the same enriched resolved value.
+
+**Response:**
+
+```json
+{
+  "data": [
+    {
+      "id": "entry-uuid",
+      "type_key": "article",
+      "slug": "my-first-post",
+      "locale": "en",
+      "translation_group_id": "group-uuid",
+      "display_title": "My First Post",
+      "fields": {
+        "title": "My First Post",
+        "content": {
+          "type": "doc",
+          "content": []
+        }
+      },
+      "published_at": "2026-04-15T12:00:00Z",
+      "updated_at": "2026-04-16T08:30:00Z",
+      "taxonomies": {
+        "categories": [
+          { "id": "term-uuid", "name": "News", "slug": "news" }
+        ]
+      }
+    }
+  ],
+  "meta": {
+    "total": 42,
+    "limit": 10,
+    "hasMore": true
+  }
+}
+```
+
+## Get single entry
+
+```
+GET /api/v1/{site}/content/{typeKey}/{slug}
+```
+
+Returns a single published entry identified by its slug. Supports the same `fields`, `include`, `locale`, and `fallback` parameters as the list endpoint.
+The response's `updated_at` is the published version timestamp, so unpublished
+revision work does not change public metadata or `sort=updated_at` ordering.
+
+`published_at` is the date to show readers. It is when the entry was first
+published, or the date an editor set by hand. Publishing an update does not move
+it, so `sort=published_at` keeps articles in their original order.
+
+### Old slugs
+
+When a published entry gets a new slug, its old slugs keep finding it. The
+response carries the current slug, so redirect when it differs from the one you
+asked for:
+
+```js
+const { data } = await response.json();
+if (data.slug !== requestedSlug) redirect(`/blog/${data.slug}`, 301);
+```
+
+An entry that uses a slug now always wins over one that used it before.
+
+## Get the entry of a single type
+
+```
+GET /api/v1/{site}/single/{typeKey}
+```
+
+Returns the entry of a content type that holds
+[one entry only](/docs/guides/content-types#one-entry-only), such as a home page.
+No slug is needed. It supports the same `fields`, `include`, `locale`,
+and `fallback` parameters, and returns `404 not_found` while nothing is
+published or when the type holds many entries.
+
+## Localization
+
+Each translation of an entry is its own entry with its own slug, linked to the
+others by `translation_group_id`. Reads pick one translation per group:
+
+- `locale` selects the language. Missing or empty means the site's default
+  locale. A code the site does not have returns `400 unknown_locale`.
+- With `fallback=true` (the default), an entry that has no published
+  translation in the requested locale is served in the next locale of the
+  chain: the locale's fallback, then that locale's fallback, ending at the
+  default locale. With `fallback=false`, only the requested locale is served.
+- Lists choose the translation first, then apply filters, sorting, and
+  pagination to the chosen translations, so `meta.total` matches the items. A
+  French translation that fails a filter does not fall through to English.
+- A slug lookup finds the content by a slug of any locale in the chain, then
+  serves its translation earliest in the chain. `hello-world?locale=fr-CA`
+  serves the French translation when there is one, with its own `slug`, so a
+  frontend can redirect to the localized URL.
+- Content types that are not translatable ignore `locale` and `fallback`.
+  Their items still report their `locale`.
+
+Every item reports what was served:
+
+| Field | Description |
+|---|---|
+| `locale` | The locale of the served translation. |
+| `requested_locale` | Set only when a fallback locale answered instead of the requested one. |
+| `translation_group_id` | Shared by every translation of the entry. |
+| `localizations` | Published translations as `{locale, slug}`, with `include=localizations`. |
+
+```
+GET /api/v1/{site}/content/article/hello-world?locale=fr-CA
+```
+
+```json
+{
+  "data": {
+    "id": "entry-uuid",
+    "slug": "bonjour-le-monde",
+    "locale": "fr",
+    "requested_locale": "fr-CA",
+    "translation_group_id": "group-uuid"
+  }
+}
+```
+
+References, taxonomy terms, and media follow the request's chain too. A
+reference resolves to the referenced entry's published translation earliest in
+the chain. Each term name, slug, and description, and each asset alt text and
+caption, comes from the first translation in the chain that has it, else its
+default value.
+`taxonomy[key]=slug` matches a translated slug or the default slug.
+
+The CMS does not read `Accept-Language`. Responses depend only on the URL, so
+cached responses stay predictable.
+
+### List locales
+
+```
+GET /api/v1/{site}/locales
+```
+
+Returns the site's locales in their display order, with the same access rules
+as content:
+
+```json
+{
+  "data": [
+    { "code": "en", "name": "English", "fallback_code": null, "is_default": true },
+    { "code": "fr", "name": "Français", "fallback_code": null, "is_default": false },
+    { "code": "fr-CA", "name": "Français (Canada)", "fallback_code": "fr", "is_default": false }
+  ]
+}
+```
+
+## Preview
+
+A frontend server can read an entry's unpublished draft with a preview token
+from the CMS. The request needs **both** a valid site API key and the
+`X-Preview-Token` header, whatever the site's access mode. See the
+[Preview guide](/docs/guides/preview) for the full flow.
+
+### Start a preview session
+
+```
+GET /api/v1/{site}/preview
+X-API-Key: cmsk_…
+X-Preview-Token: cmsp_…
+```
+
+Returns the entry the token opens and the frontend path to show it on:
+
+```json
+{
+  "data": {
+    "entry_id": "entry-uuid",
+    "type_key": "article",
+    "locale": "fr",
+    "slug": "bonjour-le-monde",
+    "path": "/fr/articles/bonjour-le-monde",
+    "expires_at": "2026-12-09T10:20:00Z"
+  }
+}
+```
+
+`path` is the content type's preview path, filled with the entry's draft slug.
+Redirect only to this path, and only on your own origin.
+
+### Reading the draft
+
+A `GET /content/{typeKey}/{slug}` request that carries a valid token serves the
+entry's newest version (draft, else scheduled, else published) when the type
+matches the token's entry and `slug` is that entry's draft or published slug.
+`GET /single/{typeKey}` does the same when the type matches.
+A read with an explicit `locale` also needs the entry's locale in that locale's
+chain, with no earlier published translation to serve instead. Another
+language's page stays published content.
+The item then has a `preview` block:
+
+```json
+"preview": {
+  "version_id": "version-uuid",
+  "version_number": 4,
+  "stage_key": "draft",
+  "expires_at": "2026-12-09T10:20:00Z"
+}
+```
+
+Any other slug gets normal published content, so links inside a preview
+session keep working. Lists are not affected, and references and media inside
+the draft resolve to published content only.
+
+Every request that carries `X-Preview-Token` skips the response cache and
+returns `Cache-Control: private, no-store`. The header is not allowed in CORS
+requests, so browsers cannot send it cross-origin.
+
+| Status | Code | Meaning |
+|---|---|---|
+| `401` | `preview_requires_api_key` | No valid API key for this site was sent with the token. |
+| `401` | `preview_token_invalid` | The token is unknown, expired, from another site, for an archived entry or a type that is no longer public, or its editor may no longer view the site's content. |
+
+Preview reads are rate limited and counted in API usage under the key.
+
+## Get a form
+
+```
+GET /api/v1/{site}/form/{formId}?locale=fr
+```
+
+Returns a form's fields with labels, placeholders, and option labels in the
+requested locale, walking the fallback chain and ending at the form's default
+labels. `fallback=false` returns only the requested locale's translations. The
+`formId` can be a UUID or slug. Access follows the same rules as content.
+
+```json
+{
+  "data": {
+    "id": "form-uuid",
+    "slug": "contact",
+    "name": "Contact",
+    "locale": "fr",
+    "accepting_submissions": true,
+    "honeypot_field": "website",
+    "fields": [
+      { "key": "email", "type": "email", "required": true, "label": "E-mail", "placeholder": "vous@exemple.fr" }
+    ]
+  }
+}
+```
+
+## REST form submission
+
+```
+POST /api/v1/{site}/form/{formId}
+```
+
+Submit data to a standalone form endpoint. The `formId` can be a UUID or slug.
+Pass `?locale=` with the locale the visitor used. It is stored on the response,
+and the dashboard can filter responses by it.
+
+REST form submission is part of REST mode and does **not** require a site API key.
+GraphQL `submitForm` follows the GraphQL endpoint's API-key policy instead. If a
+site is GraphQL-only, submit forms with the GraphQL mutation.
+
+**Request Body:**
+
+```json
+{
+  "name": "Jane Smith",
+  "email": "jane@example.com",
+  "message": "Hello, I have a question."
+}
+```
+
+**Response:**
+
+```json
+{
+  "id": "submission-uuid",
+  "submitted_at": "2026-04-16T10:30:00Z"
+}
+```
+
+A field that fails validation returns `422 validation_error` with
+`details.field` and a stable `details.reason` the frontend can translate:
+`required`, `invalid_email`, `invalid_phone`, `invalid_number`, `invalid_date`,
+`invalid_option`, `invalid_checkbox`, `invalid_text`, `value_too_large`,
+`unknown_field`, `field_name_too_long`, or `too_many_fields`.
+
+<Callout type="info" title="Spam protection">
+Form submissions support honeypot spam detection. If the configured honeypot field is filled in, the response is marked as spam and still stored. Spam responses are retained for 7 days, then deleted by the elected worker. Legitimate responses are never deleted by that cleanup.
+</Callout>
+
+## Response format
+
+Paginated content lists return a `data` and `meta` envelope. Zero-valued metadata
+fields are omitted by the response helper, so an empty first page can look like:
+
+```json
+{
+  "data": [],
+  "meta": {
+    "limit": 10
+  }
+}
+```
+
+## Caching
+
+Public responses carry an `ETag` and must be revalidated before reuse. See
+[Caching](/docs/api/caching).
+
+## Reference visibility
+
+Reference expansion only includes summaries of published, non-archived entries
+from public content types in the same site. A published version must exist and its
+publication time must not be in the future. Private, unpublished, archived,
+missing, and cross-site targets remain their original UUIDs without title, slug,
+or type metadata. Arrays preserve their order and duplicates, including inside
+blocks. Making a target content type private invalidates cached site responses.

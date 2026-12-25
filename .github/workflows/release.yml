@@ -1,0 +1,359 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Releases go to one Cloudflare R2 bucket: updates.walnutcms.com serves the
+# files, registry.walnutcms.com the container image, and get.walnutcms.com the
+# installer. Everything is uploaded and verified first; `promote` then makes the
+# release visible.
+jobs:
+  # Fail before the long build when the release could not be published.
+  preflight:
+    if: github.repository == 'walnut-cms/walnutcms'
+    runs-on: ubuntu-latest
+    environment: updates
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the release tag, signing key, and bucket access
+        env:
+          SIGNING_KEY: ${{ secrets.WALNUTCMS_UPDATE_SIGNING_PRIVATE_KEY_B64 }}
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          source scripts/release_lib.sh
+          require_release_version "$GITHUB_REF_NAME"
+          require_bucket_settings
+          [[ -n "$SIGNING_KEY" ]] || release_die "WALNUTCMS_UPDATE_SIGNING_PRIVATE_KEY_B64 is not configured"
+          object_exists install.sh >/dev/null || release_die "the release bucket cannot be read"
+
+  verify:
+    if: github.repository == 'walnut-cms/walnutcms'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cms_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cms_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/cms_test?sslmode=disable
+      JWT_SECRET: test-secret-key-at-least-32-characters
+      APP_ENCRYPTION_KEY: test-encryption-key-at-least-32-characters
+      APP_URL: http://127.0.0.1:5173
+      ENV: development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with: {version: 10}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/install-restic
+      - run: go test ./...
+      - name: Verify signed release publication gates
+        run: |
+          bash scripts/test_update_manifest.sh
+          bash scripts/test_publish_release.sh
+      - working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm lint
+          pnpm exec tsc -p tsconfig.app.json --noEmit
+          pnpm test
+
+  image:
+    needs: [preflight, verify]
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          # Only the version tag. Moving tags such as `latest` are selected at
+          # promotion time so a stale run cannot roll them back.
+          tags: type=ref,event=tag
+      - id: build
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # Publish only an unpromoted staging tag until the digest passes the
+          # vulnerability gate and is signed.
+          tags: ghcr.io/${{ github.repository }}:staging-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
+            COMMIT=${{ github.sha }}
+            BUILD_TIME=${{ github.event.head_commit.timestamp || github.event.repository.updated_at }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan release image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
+
+  artifacts:
+    needs: image
+    runs-on: ubuntu-latest
+    environment: updates
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with: {version: 10}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - name: Build frontend and release binaries
+        env:
+          VERSION: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          BUILD_TIME: ${{ github.event.head_commit.timestamp || github.event.repository.updated_at }}
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            mkdir -p "dist/walnutcms-linux-${arch}"
+            GOOS=linux GOARCH="$arch" bash scripts/build_backend.sh "dist/walnutcms-linux-${arch}/walnutcms"
+            tar -C "dist/walnutcms-linux-${arch}" -czf "dist/walnutcms_linux_${arch}.tar.gz" walnutcms
+          done
+      - name: Derive the update public key
+        env:
+          PRIVATE_KEY_B64: ${{ secrets.WALNUTCMS_UPDATE_SIGNING_PRIVATE_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PRIVATE_KEY_B64" | base64 --decode \
+            | openssl pkey -pubout -out "$RUNNER_TEMP/walnutcms-update-public-key.pem"
+      - name: Package deploy assets, Helm chart, and sidecars
+        run: |
+          umask 077
+          mkdir -p dist/deploy
+          cp deploy/compose/compose.yml deploy/compose/compose.postgres.yml deploy/compose/compose.updater.yml deploy/compose/Caddyfile dist/deploy/
+          cp deploy/systemd/walnutcms-api.service deploy/systemd/walnutcms-worker.service deploy/systemd/walnutcms-migrate.service deploy/systemd/walnutcms-updater.service deploy/systemd/walnutcms-updater.socket deploy/systemd/walnutcms-plugin-runner.service deploy/systemd/walnutcms-plugin-egress.service dist/deploy/
+          cp deploy/systemd/Caddyfile dist/deploy/Caddyfile.native
+          cp scripts/install.sh dist/deploy/install.sh
+          cp "$RUNNER_TEMP/walnutcms-update-public-key.pem" dist/deploy/update-public-key.pem
+          cp scripts/install.sh dist/install.sh
+          tar -C dist/deploy -czf dist/walnutcms_deploy.tar.gz .
+          helm dependency build deploy/helm/walnutcms
+          helm lint deploy/helm/walnutcms \
+            --set externalDatabase.databaseURL=postgres://user:pass@db/cms \
+            --set secrets.jwtSecret=01234567890123456789012345678901 \
+            --set secrets.appEncryptionKey=abcdefghijklmnopqrstuvwxyz012345
+          helm package deploy/helm/walnutcms --destination dist \
+            --app-version "${GITHUB_REF_NAME}" --version "${GITHUB_REF_NAME#v}"
+          helm lint deploy/helm/walnutcms-controller             --set image=ghcr.io/example/controller@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa             --set environmentSecret=controller-env --set serverTLSSecret=controller-tls             --set signingKeyConfigMap=signing --set pluginClaim=plugins
+          helm package deploy/helm/walnutcms-controller --destination dist             --app-version "${GITHUB_REF_NAME}" --version "${GITHUB_REF_NAME#v}"
+          cp Dockerfile.controller dist/Dockerfile.controller
+          bash scripts/package_wp_migrator.sh
+          bash scripts/package_ghost_migrator.sh
+          cp build/*.cms-plugin.zip dist/
+      - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          path: ./dist
+          format: spdx-json
+          output-file: ./dist/release.spdx.json
+          upload-artifact: false
+      - name: Create checksums
+        working-directory: dist
+        run: |
+          find . -maxdepth 1 -type f ! -name checksums.txt -printf '%f\n' \
+            | sort | xargs sha256sum > ../checksums.txt
+          mv ../checksums.txt checksums.txt
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign checksums
+        working-directory: dist
+        run: cosign sign-blob --yes --output-signature checksums.txt.sig --output-certificate checksums.txt.pem checksums.txt
+      - name: Build signed update manifest
+        env:
+          WALNUTCMS_VERSION: ${{ github.ref_name }}
+          WALNUTCMS_RELEASE_BINARY: dist/walnutcms-linux-amd64/walnutcms
+          WALNUTCMS_RELEASE_IMAGE: registry.walnutcms.com/walnutcms@${{ needs.image.outputs.digest }}
+          WALNUTCMS_REVOKED_BUILDS_FILE: deploy/revoked-releases.json
+          WALNUTCMS_UPDATE_BASE_URL: https://updates.walnutcms.com
+          WALNUTCMS_UPDATE_RELEASE_NOTES_URL: https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+          PRIVATE_KEY_B64: ${{ secrets.WALNUTCMS_UPDATE_SIGNING_PRIVATE_KEY_B64 }}
+          WALNUTCMS_UPDATE_PRIVATE_KEY: ${{ runner.temp }}/walnutcms-update-private-key.pem
+        # The private key is on disk only while this step runs.
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$WALNUTCMS_UPDATE_PRIVATE_KEY"' EXIT
+          printf '%s' "$PRIVATE_KEY_B64" | base64 --decode > "$WALNUTCMS_UPDATE_PRIVATE_KEY"
+          bash scripts/build_update_manifest.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/
+          if-no-files-found: error
+
+  # Upload everything under permanent names. Nothing refers to it yet.
+  upload:
+    needs: [image, artifacts]
+    runs-on: ubuntu-latest
+    environment: updates
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SOURCE_IMAGE: ghcr.io/${{ github.repository }}
+      DIGEST: ${{ needs.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Upload release files and image
+        env:
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          bash scripts/publish_release_files.sh dist "$GITHUB_REF_NAME"
+          skopeo copy --all --preserve-digests "docker://$SOURCE_IMAGE@$DIGEST" "oci:$RUNNER_TEMP/image"
+          bash scripts/publish_release_image.sh "$RUNNER_TEMP/image" "$GITHUB_REF_NAME" "$DIGEST"
+          # cosign keeps an image's signature under a tag named after its digest.
+          signature_tag="${DIGEST/:/-}.sig"
+          skopeo copy --preserve-digests "docker://$SOURCE_IMAGE:$signature_tag" "oci:$RUNNER_TEMP/signature"
+          bash scripts/publish_release_image.sh "$RUNNER_TEMP/signature" "$signature_tag"
+          docker buildx imagetools create --tag "$SOURCE_IMAGE:$GITHUB_REF_NAME" "$SOURCE_IMAGE@$DIGEST"
+      - name: Verify the public downloads
+        run: |
+          set -euo pipefail
+          bash scripts/verify_published_release.sh dist "$GITHUB_REF_NAME"
+          cosign verify "registry.walnutcms.com/walnutcms@$DIGEST" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+
+  github-release:
+    needs: [verify, upload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          # Order by version, so a hotfix for an older line is not "latest".
+          make_latest: legacy
+          files: |
+            dist/*.tar.gz
+            dist/*.tgz
+            dist/*.zip
+            dist/install.sh
+            dist/checksums.txt
+            dist/checksums.txt.sig
+            dist/checksums.txt.pem
+            dist/release.spdx.json
+            dist/update.json
+            dist/update.json.sig
+            dist/compatibility.json
+            dist/Dockerfile.controller
+
+  promote:
+    needs: github-release
+    runs-on: ubuntu-latest
+    environment: updates
+    concurrency:
+      group: walnutcms-release-promotion
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - id: promote
+        name: Move the channels, image tags, and installer
+        env:
+          RELEASE_BUCKET: ${{ vars.RELEASE_BUCKET }}
+          RELEASE_S3_ENDPOINT: ${{ vars.RELEASE_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_SECRET_ACCESS_KEY }}
+        run: bash scripts/promote_release.sh dist "$GITHUB_REF_NAME"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move the same tags on the GitHub copy of the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          RECOMMENDED: ${{ steps.promote.outputs.recommended }}
+          NEWEST: ${{ steps.promote.outputs.newest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$RECOMMENDED"
+          docker buildx imagetools create --tag "$IMAGE:beta" "$IMAGE:$NEWEST"

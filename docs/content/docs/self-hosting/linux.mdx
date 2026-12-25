@@ -1,0 +1,57 @@
+---
+title: Linux (systemd)
+description: Run WalnutCMS as native systemd services on Debian or Ubuntu.
+icon: Server
+---
+
+WalnutCMS runs natively on Debian and Ubuntu as systemd services under the
+unprivileged `walnutcms` user. The [install script](/docs/self-hosting/install-script)
+sets this up when you choose native mode.
+
+## Services
+
+| Unit | Runs |
+|---|---|
+| `walnutcms-api` | The API and dashboard |
+| `walnutcms-worker` | Background work: scheduled publishing, webhooks, backups |
+| `walnutcms-plugin-runner` | [Plugin runner](/docs/plugins/runner#native-systemd) |
+| `walnutcms-plugin-egress` | Internet access for approved plugins |
+| `walnutcms-migrate` | Applies database migrations once, then exits |
+| `walnutcms-updater` | The [release controller](/docs/self-hosting/release-controller) |
+
+## Start
+
+The install script applies the migrations, starts the services, and prints the
+first setup token. To do the same by hand:
+
+```bash
+sudo systemctl start walnutcms-migrate
+sudo systemctl enable --now walnutcms-api walnutcms-worker
+```
+
+The services read their configuration from `/etc/walnutcms/walnutcms.env`, but a
+command you type in a shell does not. Run `walnutcms` commands through systemd so
+they use the same configuration. For example, to create a setup token:
+
+```bash
+sudo systemd-run --quiet --pipe --wait --collect --uid=walnutcms \
+  -p EnvironmentFile=/etc/walnutcms/walnutcms.env \
+  /usr/local/bin/walnutcms setup token create
+```
+
+## Configuration
+
+Configuration lives in `/etc/walnutcms/walnutcms.env`; see
+[Environment variables](/docs/self-hosting/environment). The installer sets it to
+`root:walnutcms` and mode `0640`. Keep `PROCESS_ROLE` and `INSTANCE_ID` out of
+this file; each unit sets its own role.
+
+## Backup tools
+
+[Backups](/docs/self-hosting/backups) need `pg_dump` and `pg_restore` at least as
+new as the database server, and `restic` 0.17 or newer. The installer checks the
+PostgreSQL tools, and installs restic 0.20.0 to `/usr/local/bin/restic` after
+verifying its checksum unless a recent restic is already installed; Debian and
+Ubuntu packages are too old. Missing or older tools never stop the CMS from
+starting; only backup and restore runs fail, with the reason. The container
+image includes PostgreSQL 18 client tools and restic 0.20.0.

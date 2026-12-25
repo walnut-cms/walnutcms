@@ -1,0 +1,54 @@
+---
+import AiApps from '../components/AiApps.astro';
+import Developers from '../components/Developers.astro';
+import Faq from '../components/Faq.astro';
+import Hero from '../components/Hero.astro';
+import Included from '../components/Included.astro';
+import Install from '../components/Install.astro';
+import Layout from '../components/Layout.astro';
+import Operations from '../components/Operations.astro';
+import Publishing from '../components/Publishing.astro';
+import Sites from '../components/Sites.astro';
+import Tour from '../components/Tour.astro';
+import { questions } from '../faq';
+import { description, name, title } from '../site';
+
+const url = Astro.site!.href;
+const schema = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', name, url },
+    {
+      '@type': 'SoftwareApplication',
+      name,
+      url,
+      description,
+      applicationCategory: 'BusinessApplication',
+      operatingSystem: 'Linux',
+      license: 'https://opensource.org/license/mit',
+      image: new URL('/og.png', url).href,
+      offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+    },
+    {
+      '@type': 'FAQPage',
+      mainEntity: questions.map(({ question, answer }) => ({
+        '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    },
+  ],
+};
+---
+<Layout title={title} description={description} schema={schema} markdown="/index.md">
+  <main id="main">
+    <Hero />
+    <Sites />
+    <Publishing />
+    <Developers />
+    <AiApps />
+    <Operations />
+    <Included />
+    <Faq />
+    <Install />
+  </main>
+  <Tour />
+</Layout>

@@ -1,0 +1,123 @@
+---
+title: Webhooks
+description: Webhook envelope, signatures, and administration API.
+icon: Webhook
+---
+
+Webhook administration routes are site-scoped under:
+
+```text
+/api/admin/{site}/webhooks
+```
+
+They use the standard WalnutCMS authentication, site access, JSON response envelope, reauthentication, and audit behavior. API version `2026-07-01` is fixed for this release.
+
+## Event envelope
+
+```json
+{
+  "id": "evt_...",
+  "type": "content.entry.published",
+  "api_version": "2026-07-01",
+  "occurred_at": "2026-07-25T14:42:18.124Z",
+  "site_id": "site-1",
+  "source": "admin_api",
+  "actor": { "type": "user", "id": "..." },
+  "correlation_id": "...",
+  "test": false,
+  "data": {}
+}
+```
+
+Actor types are `user` and `system`. Sources are `admin_api`, `mcp` (changes made by [AI apps](/docs/guides/ai-apps)), `scheduler`, `asset_worker`, and `system`. Actor email, credentials, storage keys, secrets, private site configuration, and user profile data are never included.
+
+## Signature
+
+Each attempt includes:
+
+```text
+Walnut-Timestamp: 1721918538
+Walnut-Signature: v1=<lowercase hexadecimal HMAC-SHA256>
+```
+
+The signing input is the timestamp, a period, and the exact raw request body:
+
+```text
+<unix timestamp>.<raw request body>
+```
+
+Compute HMAC-SHA256 with the endpoint's `whsec_...` secret and compare in constant time. Reject timestamps outside five minutes. `Walnut-Event-ID` and `Idempotency-Key` contain the stable event ID; `Walnut-Event-Type` carries the event type; `Walnut-Delivery-ID` identifies one delivery generation and `Walnut-Attempt` identifies its current attempt.
+
+## Endpoint API
+
+```text
+GET    /metadata
+GET    /stats
+GET    /?search=&status=&health=&limit=&offset=
+POST   /
+GET    /{webhookId}
+PUT    /{webhookId}
+DELETE /{webhookId}
+POST   /{webhookId}/pause
+POST   /{webhookId}/resume
+POST   /{webhookId}/rotate-secret
+POST   /{webhookId}/test
+```
+
+Creation and update accept:
+
+```json
+{
+  "name": "Production rebuild",
+  "description": "",
+  "url": "https://hooks.example.com/deploy",
+  "status": "active",
+  "event_types": ["content.entry.published"],
+  "filters": {
+    "content_type_keys": ["article"],
+    "from_stage_keys": [],
+    "to_stage_keys": [],
+    "actor_types": [],
+    "actor_ids": [],
+    "sources": [],
+    "asset_mime_types": []
+  },
+  "payload": {
+    "mode": "custom",
+    "mappings": [
+      {
+        "target_path": "content.title",
+        "kind": "source",
+        "source_path": "/data/document/title"
+      }
+    ]
+  },
+  "headers": [
+    {
+      "name": "authorization",
+      "value": "Bearer ...",
+      "is_secret": true
+    }
+  ],
+  "log_retention_days": 30
+}
+```
+
+Creation additionally returns `signing_secret`. Rotation returns `signing_secret`, `rotated_at`, and `previous_secret_valid_until`. Signing secrets and saved secret-header values are never returned by read endpoints.
+
+The metadata response is the authoritative catalog for event groups, filters, mapping source paths, payload modes, limits, and retention choices.
+
+## Deliveries
+
+```text
+GET  /{webhookId}/deliveries?status=&test=&limit=&offset=
+GET  /{webhookId}/deliveries/{deliveryId}
+POST /{webhookId}/deliveries/{deliveryId}/replay
+```
+
+Replay requires a trimmed 3–500 character `reason`. It creates a new generation from the exact snapshotted payload, target, headers, and signing secret; it does not modify the source delivery.
+
+Without `webhooks:view_payloads`, delivery detail sets `payload_redacted=true` and omits request/response bodies and headers. Reading payload detail is audited.
+
+Any `2xx` response succeeds. WalnutCMS retains bounded, redacted attempt evidence and never logs signing secrets, custom-header values, credential-bearing URLs, or payload bodies in audit entries.
+

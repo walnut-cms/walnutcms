@@ -1,0 +1,132 @@
+---
+title: Environment variables
+description: Every environment variable the server reads at startup.
+icon: Settings2
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+WalnutCMS reads these variables at startup. `ENV`, `DATABASE_URL`, and
+`JWT_SECRET` are required, and production also requires `APP_ENCRYPTION_KEY`.
+Where the variables live depends on how you installed. Never commit a `.env` file to version control.
+
+| Install | File |
+|---|---|
+| Docker Compose | `.env` next to `compose.yml` |
+| Linux (systemd) | `/etc/walnutcms/walnutcms.env` |
+| Kubernetes (Helm) | Chart values and the runtime Secret |
+| From source | `.env` in the project root |
+
+Options that change while the CMS runs, such as sign-up rules and upload limits,
+are [settings](/docs/self-hosting/settings) in the dashboard instead.
+
+## Server and processes
+
+| Variable | Default | Description |
+|---|---|---|
+| `ENV` | — | Required application mode. Accepted values are `development`/`dev` or `production`/`prod` (case-insensitive). Unknown or missing values stop startup. |
+| `PORT` | `8080` | Port the API server listens on. |
+| `BIND_ADDRESS` | `127.0.0.1` | Network address to bind. Containers and pods normally set `0.0.0.0`. |
+| `APP_URL` | `http://localhost:5173` | Public absolute http(s) URL of the application. Used in emails and links. Trailing slashes are stripped. Production requires https except localhost / 127.0.0.1 / `[::1]`. |
+| `PROCESS_ROLE` | `all` | `api`, `worker`, or `all`. Use separate API and worker processes when scaling. |
+| `WORKER_HEALTH_PORT` | `8081` | Health port used by worker-only processes. |
+| `INSTANCE_ID` | hostname | Unique worker identity stored in durable job leases. |
+| `GOMEMLIMIT` | 90% of the container's memory limit | Soft memory limit for the server process, for example `400MiB`. Without a container limit it defaults to none. |
+| `WALNUTCMS_INSTALLATION_MODE` | _(empty)_ | Set by official deployment tooling to `native`, `compose`, or `kubernetes`. Leave it unset in development. |
+| `LOCAL_RESPONSE_CACHE_ENABLED` | `true` for `all`; `false` otherwise | Cache public responses and access metadata in this process. Enable only when exactly one API process serves traffic; scaled deployments revalidate access metadata and should use a shared edge cache for responses. |
+
+## Database
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATABASE_URL` | — | PostgreSQL connection string. Format: `postgres://user:pass@host:port/db?sslmode=disable` |
+| `DB_MAX_OPEN_CONNS` | `25` | Maximum PostgreSQL connections per process. |
+| `DB_MAX_IDLE_CONNS` | `5` | Maximum idle PostgreSQL connections per process. |
+| `DB_CONN_MAX_LIFETIME_MINUTES` | `30` | Maximum lifetime of a pooled connection. |
+| `DB_CONN_MAX_IDLE_TIME_MINUTES` | `5` | Maximum idle duration of a pooled connection. |
+
+See [Scaling](/docs/self-hosting/scaling#connection-budget) for sizing the pool.
+
+## Secrets and proxies
+
+| Variable | Default | Description |
+|---|---|---|
+| `JWT_SECRET` | — | Secret key used to sign JWT tokens. Must be at least 32 characters in production. |
+| `APP_ENCRYPTION_KEY` | `JWT_SECRET` in development only | Secret key used for app-level encryption. Required in production, at least 32 characters, and different from `JWT_SECRET`. |
+| `TRUSTED_PROXY_CIDRS` | _(empty)_ | Comma-separated CIDRs (or bare IPs) of trusted reverse proxies. Mutually exclusive with `TRUSTED_PROXY_HOPS`. |
+| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse-proxy hops when resolving client IP. Compose+Caddy defaults to `1`. Mutually exclusive with `TRUSTED_PROXY_CIDRS`. |
+
+<Callout type="warn" title="Behind a reverse proxy">
+The client IP address comes from `X-Forwarded-For` or `X-Real-IP` only when
+`TRUSTED_PROXY_CIDRS` or `TRUSTED_PROXY_HOPS` is set. Without either, every
+request appears to come from the proxy, so [rate limits](/docs/api/rate-limits)
+and audit log addresses apply to the proxy instead of your users.
+</Callout>
+
+## Storage
+
+| Variable | Default | Description |
+|---|---|---|
+| `LOCAL_STORAGE_DIR` | `media` in development; unset in production | Directory for sites that use the [local filesystem storage provider](/docs/self-hosting/storage#local-filesystem-configuration). Unset or empty disables that provider. Must be persistent and shared by every API and worker process. |
+| `AUDIT_SPOOL_DIR` | `PLUGIN_DIR/.audit` | Persistent encrypted retry storage for audit events that cannot be written to PostgreSQL. See [Logs and audit storage](/docs/self-hosting/logs-and-audit). |
+
+## Restoring onto a new server
+
+Only `walnutcms backup list` and `walnutcms backup restore` read these. The
+server keeps its backup settings in the database, set in **Settings → Backups**.
+See [Restore onto a new server](/docs/self-hosting/backups#restore-onto-a-new-server).
+
+| Variable | Description |
+|---|---|
+| `BACKUP_PROVIDER` | `r2` or `s3` |
+| `BACKUP_ENDPOINT` | Endpoint URL of the bucket's service |
+| `BACKUP_BUCKET` | Bucket that holds the backups |
+| `BACKUP_PREFIX` | Path prefix in the bucket. Defaults to `backups` |
+| `BACKUP_REGION` | Region, for AWS S3. R2 uses `auto` |
+| `BACKUP_ACCESS_KEY`, `BACKUP_SECRET_KEY` | Keys that can read the bucket |
+| `BACKUP_PASSWORD` | The backup password, when backups are password protected |
+
+## Plugins
+
+| Variable | Default | Description |
+|---|---|---|
+| `PLUGIN_DIR` | `plugins` | Managed sidecar packages and persistent plugin state directory. |
+| `PLUGIN_IMPORT_MAX_SIZE_MB` | `10240` | Maximum staged source-file size for sidecar import jobs. This does not change the normal asset upload limit. |
+| `PLUGIN_RUNNER_MODE` | `embedded` for `all`; `external` otherwise | Where [sidecar plugins](/docs/plugins) run: `external` (a separate `plugin-runner` service), `embedded` (inside this process; `PROCESS_ROLE=all` only), or `disabled`. An invalid `PLUGIN_RUNNER_*` value does not stop startup: it turns sidecar plugins off, is logged as an error, and is shown on the plugins page. |
+| `PLUGIN_RUNNER_SECRET` | — | Shared secret that authenticates external plugin runners, at least 32 characters and different from `JWT_SECRET` and `APP_ENCRYPTION_KEY`. Without it, the runner API is off. Not needed in `embedded` mode. |
+| `PLUGIN_RUNNER_DIR` | `plugin-runner`; `/var/lib/walnutcms-runner` in the container image | Embedded runner only: package cache and run work directories. |
+| `PLUGIN_RUNNER_MEMORY_MB` | `256` | Embedded runner only: memory shared by concurrent plugin runs, `32`–`1048576`. |
+| `PLUGIN_RUNNER_MAX_RUNS` | `2` | Embedded runner only: concurrent plugin runs, `1`–`64`. |
+| `PLUGIN_RUNNER_DISK_MB` | `12288` | Embedded runner only: scratch space concurrent plugin runs may fill together, `64`–`1048576`. See [Disk space](/docs/plugins/how-plugins-run#disk-space). |
+
+The plugin runner service has its own settings; see [Plugin runner](/docs/plugins/runner#runner-settings).
+
+## Logging and metrics
+
+| Variable | Default | Description |
+|---|---|---|
+| `LOG_LEVEL` | `info` | Minimum server log level: `debug`, `info`, `warn`, or `error`. Invalid values stop startup. |
+| `LOG_FORMAT` | `json` in production; `text` otherwise | Server log encoding: `json` (one object per line, for log collectors) or `text` (`key=value` lines). Invalid values stop startup. |
+| `METRICS_ADDRESS` | empty (disabled) | Dedicated internal Prometheus listener, for example `127.0.0.1:9091`. See [Monitoring](/docs/self-hosting/monitoring). |
+
+## Public API
+
+| Variable | Default | Description |
+|---|---:|---|
+| `GRAPHQL_RATE_LIMIT_PER_MINUTE` | `120` | Uncached public GraphQL queries per client IP per minute without a site API key. Queries with a valid key and server cache hits are not counted. Must be between 1 and 100000. |
+
+Each API process applies the limit separately; see [Rate limits](/docs/api/rate-limits).
+Docker Compose reads this variable from its `.env` file. With the Helm chart, set
+it through `extraEnv`.
+
+## Webhook delivery
+
+| Variable | Default | Description |
+|---|---:|---|
+| `WEBHOOK_WORKERS` | `4` | Concurrent delivery workers per server instance. |
+| `WEBHOOK_POLL_INTERVAL_MS` | `500` | Dispatcher and delivery polling interval. |
+| `WEBHOOK_REQUEST_TIMEOUT_SECONDS` | `10` | Total timeout for one outgoing request. |
+| `WEBHOOK_DISPATCH_BATCH_SIZE` | `100` | Maximum outbox events claimed per dispatch pass. |
+| `WEBHOOK_DELIVERY_BATCH_SIZE` | `25` | Maximum deliveries claimed by one worker per pass. |
+
+Production startup fails when these values are outside their supported ranges; development falls back to the defaults. Any number of worker processes can deliver webhooks at once without sending the same attempt twice. See [Scaling](/docs/self-hosting/scaling#webhook-delivery).

@@ -1,0 +1,174 @@
+---
+title: Development setup
+description: Build and run WalnutCMS from source to work on it.
+icon: Download
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Steps, Step } from 'fumadocs-ui/components/steps';
+
+This page sets up a development environment for working on WalnutCMS itself. To just try it, follow the [Quick start](/docs/guides/quick-start). To run it in production, see [Self-hosting](/docs/self-hosting).
+
+## Prerequisites
+
+Install these first:
+
+- **Go 1.26.12+** — [Download Go](https://go.dev/dl/)
+- **Node.js 22.22+** — [Download Node.js](https://nodejs.org/)
+- **pnpm** — `npm install -g pnpm`
+- **Make and Bash** for the build commands, and **OpenSSL** to generate secrets
+- **PostgreSQL 14+** — [Download PostgreSQL](https://www.postgresql.org/download/)
+- **restic 0.17+** — [Download restic](https://restic.readthedocs.io/en/stable/020_installation.html); backup tests are skipped without it locally and fail without it in CI
+
+<Steps>
+<Step>
+### Clone the repository [!toc]
+
+```bash
+git clone https://github.com/walnut-cms/walnutcms.git
+cd walnutcms
+```
+</Step>
+
+<Step>
+### Install Go dependencies [!toc]
+
+```bash
+go mod download
+```
+</Step>
+
+<Step>
+### Install frontend dependencies [!toc]
+
+```bash
+cd web
+pnpm install
+cd ..
+```
+</Step>
+
+<Step>
+### Set up the database [!toc]
+
+Connect to PostgreSQL and run:
+
+```sql
+CREATE USER cms WITH PASSWORD 'your_password';
+CREATE DATABASE cms OWNER cms;
+```
+
+<Callout type="info">
+Update the username and password to match your environment.
+</Callout>
+</Step>
+
+<Step>
+### Configure backend environment [!toc]
+
+```bash
+cp .env.example .env
+```
+
+Set `DATABASE_URL` in `.env` to match the database you created.
+
+```properties
+DATABASE_URL=postgres://cms:your_password@localhost:5432/cms?sslmode=disable
+```
+
+Run `openssl rand -hex 32` twice. In `.env`, set `JWT_SECRET` to the first
+result and `APP_ENCRYPTION_KEY` to the second. Keep these values private and
+reuse them when restarting the same instance.
+</Step>
+
+<Step>
+### Run database migrations [!toc]
+
+```bash
+make migrate
+```
+
+Or run directly:
+
+```bash
+go run ./cmd/server migrate
+```
+</Step>
+
+<Step>
+### Start the backend [!toc]
+
+```bash
+make run
+```
+
+The API server starts at `http://localhost:8080`.
+</Step>
+
+<Step>
+### Start the frontend [!toc]
+
+In a separate terminal:
+
+```bash
+make dev
+```
+
+The Vite dev server starts at `http://localhost:5173`. API requests are proxied to the backend automatically.
+No `web/.env` file is needed: the dashboard sends requests to `/api`, which the
+Vite dev server forwards to the Go API.
+</Step>
+
+<Step>
+### Create the first owner [!toc]
+
+For a new instance, run this in another terminal from the repository root.
+
+```bash
+go run ./cmd/server setup token create
+```
+
+Open [the local setup page](http://localhost:5173/setup) and paste the one-time
+token to create your account.
+</Step>
+</Steps>
+
+## Production build
+
+To create a single binary with the frontend embedded:
+
+```bash
+make build
+```
+
+This builds the React frontend and compiles the Go binary. The executable serves the API and admin dashboard. PostgreSQL is required; asset uploads use R2, S3-compatible storage, or a local directory (`LOCAL_STORAGE_DIR`), and backups require restic and PostgreSQL client tools. See [Environment variables](/docs/self-hosting/environment) for runtime configuration and [Backups](/docs/self-hosting/backups) for backup prerequisites.
+
+<Callout type="warn">
+The `ENV` variable must be set to `production` for the Go server to serve the embedded frontend. In development mode it only serves the API.
+</Callout>
+
+## Changing the schema
+
+Database changes start in the Go models. See [Schema workflow](/docs/contributing/schema-workflow).
+Until the first stable release, schema changes can replace the baseline
+migrations; recreate your local database when they do. The application never
+drops it for you.
+
+## Continuous integration
+
+Pull requests run the Go tests and staticcheck, the dashboard's lint, type check,
+and tests, the browser tests, and the deployment checks. Changes only to `docs/`
+or `www/` skip them, and a new push cancels the checks still running for the
+previous one.
+
+Two checks run only after a merge to `main`:
+
+- The Go tests again with the race detector. For a change to concurrent code, run
+  `go test -race` on its package before you open the pull request; it needs a C
+  compiler.
+- The scan for known vulnerabilities in Go and pnpm dependencies.
+
+## Docs site
+
+The documentation is a separate Astro site in `docs/`. See `docs/README.md` for
+running it, regenerating screenshots, and the checks to run before committing.

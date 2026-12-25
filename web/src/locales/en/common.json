@@ -1,0 +1,169 @@
+{
+  "actions": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving...",
+    "delete": "Delete",
+    "close": "Close",
+    "retry": "Retry",
+    "apply": "Apply",
+    "discard": "Discard",
+    "remove": "Remove",
+    "edit": "Edit",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "table": {
+    "actions": "Actions"
+  },
+  "translations": {
+    "loading": "Loading translations...",
+    "translated": "Translated",
+    "usesDefault": "Uses the default text",
+    "editIn": "Edit the {{name}} translation",
+    "addIn": "Add a {{name}} translation",
+    "removeIn": "Remove the {{name}} translation",
+    "removed": "Translation removed",
+    "removeFailed": "Failed to remove the translation",
+    "saved": "{{name}} translation saved",
+    "saveFailed": "Failed to save the translation",
+    "required": "{{field}} is required.",
+    "placeholderHint": "Empty fields use the default text.",
+    "translateAI": "Translate with AI",
+    "aiFailed": "The AI translation failed",
+    "aiPartial_one": "{{count}} text could not be translated.",
+    "aiPartial_other": "{{count}} texts could not be translated.",
+    "aiFieldFailed": "The AI could not translate this text.",
+    "sectionTitle": "Translations",
+    "defaultHint": "Default text, used when a language has no translation."
+  },
+  "copy": {
+    "failed": "Copy failed. Select the text and copy it manually."
+  },
+  "secret": {
+    "copy": "Copy secret",
+    "acknowledge": "I have copied the secret"
+  },
+  "password": {
+    "show": "Show {{field}}",
+    "hide": "Hide {{field}}",
+    "field": "password"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  },
+  "picker": {
+    "more": "Showing the first {{count}}. Search to find more."
+  },
+  "pager": {
+    "range": "Showing {{start}}–{{end}} of {{rows}}",
+    "previous": "Prev",
+    "next": "Next"
+  },
+  "device": {
+    "unknown": "Unknown device",
+    "browserOn": "{{browser}} on {{system}}"
+  },
+  "charts": {
+    "noActivity": "No activity in this period",
+    "day": "Day"
+  },
+  "confirm": {
+    "removeOnSave": "Nothing changes until you save.",
+    "cannotUndo": "This cannot be undone.",
+    "deleteTitle": "Delete {{subject}}?",
+    "removeTitle": "Remove {{subject}}?"
+  },
+  "stages": {
+    "published": "Published",
+    "draft": "Draft",
+    "in_review": "In review",
+    "scheduled": "Scheduled",
+    "archived": "Archived"
+  },
+  "untitled": "Untitled",
+  "noResults": "No results found.",
+  "yes": "Yes",
+  "no": "No",
+  "nav": {
+    "dashboard": "Dashboard",
+    "analytics": "Analytics",
+    "contentTypes": "Content types",
+    "taxonomies": "Taxonomies",
+    "workflows": "Workflows",
+    "webhooks": "Webhooks",
+    "assets": "Assets",
+    "forms": "Forms",
+    "archive": "Archive",
+    "audit": "Audit log",
+    "users": "Users",
+    "roles": "Roles & permissions",
+    "sites": "Sites",
+    "settings": "Settings",
+    "plugins": "Plugins",
+    "open": "Open navigation",
+    "close": "Close navigation",
+    "expand": "Expand navigation",
+    "collapse": "Collapse navigation",
+    "selectSite": "Select site",
+    "groups": {
+      "workspace": "Workspace",
+      "content": "Content",
+      "site": "Configuration",
+      "administration": "Administration"
+    },
+    "accountSecurity": "Account security",
+    "logOut": "Log out",
+    "account": "Account",
+    "navigation": "Navigation",
+    "logOutTitle": "Log out?",
+    "logOutDescription": "You will need to sign in again to continue managing your content.",
+    "jump": "Quick search",
+    "searchPlaceholder": "Find a page or search a collection…",
+    "searchIn": "Search {{type}} for “{{term}}”",
+    "noResults": "No matching pages",
+    "breadcrumb": "Breadcrumb",
+    "search": "Search"
+  },
+  "unsaved": "Unsaved changes",
+  "unsavedSuffix": "(unsaved changes)",
+  "units": {
+    "days": "days",
+    "seconds": "sec"
+  },
+  "sectionNav": {
+    "select": "{{label}} section",
+    "nav": "{{label}} sections"
+  },
+  "loading": "Loading...",
+  "leaveGuard": {
+    "title": "Discard unsaved changes?",
+    "description": "You have unsaved changes. If you leave now, they will be lost.",
+    "keep": "Keep editing",
+    "leave": "Leave without saving"
+  },
+  "opensInNewTab": "(opens in a new tab)",
+  "roles": {
+    "super_admin": "Super admin",
+    "admin": "Admin",
+    "editor": "Editor",
+    "author": "Author",
+    "viewer": "Viewer"
+  },
+  "usage": {
+    "live": "Live",
+    "archived": "Archived",
+    "archive": "Archive",
+    "title": "Used in",
+    "none": "No entry uses it.",
+    "usedIn_one": "Used in {{count}} entry",
+    "usedIn_other": "Used in {{count}} entries",
+    "someUsed_one": "{{count}} of them is in use",
+    "someUsed_other": "{{count}} of them are in use",
+    "more_one": "And {{count}} more entry.",
+    "more_other": "And {{count}} more entries.",
+    "unknown": "Could not check whether anything uses it.",
+    "notAllowed": "Your role cannot delete something that is in use. Remove it from the entries that use it first.",
+    "archiveHint": "The entries below stop showing it to readers until you restore it."
+  }
+}

@@ -1,0 +1,168 @@
+---
+import { ArrowRight } from '@lucide/astro';
+import { lobe } from '../lobes';
+import { docs } from '../site';
+
+// Share of each backup that is new data. Illustrative, not a measurement.
+const uploads = [100, 12, 7, 18, 9, 14, 6, 11];
+// The application line is a bundle that bends where the version changes.
+const bundle = [-22, -14, -7, 7, 14, 22];
+const release = (y: number) => `M0 ${118 + y}H${210 - y * .5}C${246 - y * .5} ${118 + y} ${240 + -y * .5} ${60 + y} 276 ${60 + y}H424C${460 + y * .5} ${60 + y} ${454 + y * .5} ${118 + y} ${490 + y * .5} ${118 + y}H700`;
+// From the CMS to each plugin, with round corners.
+const wires = {
+  email: 'M190 78H245A20 20 0 0 0 265 58V50A20 20 0 0 1 285 30H340',
+  importer: 'M190 102H340',
+  backups: 'M190 126H245A20 20 0 0 1 265 146V154A20 20 0 0 0 285 174H340',
+};
+const saves = [30, 88, 131, 196, 262, 300, 367, 424, 489, 531, 598, 660];
+---
+<section class="section" aria-labelledby="operations-title">
+  <div class="wrap">
+    <h2 id="operations-title">Updates and recovery</h2>
+    <div class="grid">
+      <article class="rollback">
+        <div>
+          <h3>Roll back without losing edits</h3>
+          <p>Switch to an earlier release from the dashboard. Your content stays up to date.</p>
+          <a class="link" href={docs('self-hosting/updates')}>Updates and rollback <ArrowRight size={16}/></a>
+        </div>
+        <svg viewBox="0 0 700 260" role="img" aria-label="The application goes from version 2.0 to 2.1 and back to 2.0, while entries keep being saved to the database throughout.">
+          <text x="0" y="16">Application</text>
+          {bundle.map(y => <path class="fibre" d={release(y)}/>)}
+          <path class="run" pathLength="1" d={release(0)}/>
+          {[['2.0', 100, 118, 0], ['2.1', 350, 60, 1], ['2.0', 590, 118, 2]].map(([label, x, y, i]) => (
+            <g class="release" style={`--i: ${i}`} transform={`translate(${x} ${y})`}>
+              <rect x="-31" y="-19" width="62" height="38" rx="10"/>
+              <text class="version" y="6">{label}</text>
+            </g>
+          ))}
+          <text x="0" y="200">Entries</text>
+          <path class="track" d="M0 236H700"/>
+          {saves.map((x, i) => <circle class="save" style={`--i: ${i}`} cx={x} cy="236" r="6"/>)}
+        </svg>
+      </article>
+      <article>
+        <svg viewBox="0 0 520 210" role="img" aria-label="Eight backups of the same size. The first uploads everything, and each later one uploads a small part.">
+          {uploads.map((share, i) => (
+            <g transform={`translate(${i * 66} 0)`} style={`--i: ${i}`}>
+              <rect class="held" width="54" height="164" rx="8"/>
+              <rect class="sent" y={164 - 1.64 * share} width="54" height={1.64 * share} rx="8"/>
+            </g>
+          ))}
+          <rect class="sent key" y="190" width="13" height="13" rx="4"/><text x="21" y="202">Uploaded</text>
+          <rect class="held" x="108" y="190" width="13" height="13" rx="4"/><text x="129" y="202">Already in your bucket</text>
+        </svg>
+        <h3>Upload only what changed</h3>
+        <p>Schedule database and media backups to an S3-compatible bucket. Restore any snapshot on this server or a new one.</p>
+        <a class="link" href={docs('self-hosting/backups')}>Backups <ArrowRight size={16}/></a>
+      </article>
+      <article>
+        <svg viewBox="0 0 520 210" role="img" aria-label="Three plugins connected to the CMS. One has failed and is retrying while the CMS keeps running.">
+          {Object.values(wires).map(d => <path class="track" d={d}/>)}
+          <path class="track cut" d="M296 102H340"/>
+          {Object.entries(wires).map(([name, d]) => (
+            <path class:list={['piece', name]} d={lobe(16)} style={`offset-path: path('${d}')`}/>
+          ))}
+          <g class="core">
+            <rect x="0" y="34" width="190" height="136" rx="14"/>
+            <g transform="translate(95 74)"><g class="mark">
+              {[0, 90, 180, 270].map(turn => <path d={lobe(15)} transform={`rotate(${turn}) translate(-8.84 -8.84)`}/>)}
+            </g></g>
+            <text class="version" x="95" y="122">WalnutCMS</text>
+            <text class="version sub" x="95" y="145">Running</text>
+          </g>
+          {[['Email', 30], ['Importer', 102], ['Backups', 174]].map(([name, y]) => (
+            <g transform={`translate(340 ${y})`}><g class:list={['plugin', { failed: name === 'Importer' }]}>
+              <rect y="-28" width="179" height="56" rx="11"/>
+              <text x="18" y={name === 'Importer' ? -3 : 6}>{name}</text>
+              {name === 'Importer' && <text class="retry" x="18" y="16">Failed, retrying</text>}
+            </g></g>
+          ))}
+        </svg>
+        <h3>Keep plugin failures isolated</h3>
+        <p>Each plugin runs in a sandbox with the permissions you grant. If it crashes, the CMS keeps running.</p>
+        <a class="link" href={docs('plugins')}>Plugins <ArrowRight size={16}/></a>
+      </article>
+    </div>
+  </div>
+</section>
+<script>
+  // Diagrams play when they come into view. Without this script they show their end state.
+  const observer = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) target.classList.toggle('waiting', !isIntersecting);
+  }, { threshold: .35 });
+  document.querySelectorAll('#operations-title + .grid svg[role]').forEach(diagram => observer.observe(diagram));
+</script>
+<style>
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(40px, 5vw, 72px); border-top: 1px solid var(--line); }
+  article { padding: clamp(32px, 4vw, 56px) 0 0; }
+  article:nth-child(2) { padding-right: clamp(24px, 4vw, 56px); border-right: 1px solid var(--line); }
+  article:nth-child(3) { padding-left: clamp(24px, 4vw, 56px); }
+  .rollback { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 32px clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(32px, 4vw, 56px); border-bottom: 1px solid var(--line); }
+  h3 { font-size: clamp(21px, 1.8vw, 25px); font-weight: 580; letter-spacing: -.025em; }
+  p { margin: 8px 0 14px; max-width: 30em; }
+  article > svg { width: 100%; height: auto; display: block; overflow: visible; }
+  article:not(.rollback) > svg { margin-bottom: 32px; }
+
+  text { fill: var(--text); font-size: 16px; }
+  .version { text-anchor: middle; font-weight: 600; fill: var(--ink); }
+  .track { fill: none; stroke: var(--frame-line); stroke-width: 2; }
+  .fibre { fill: none; stroke: var(--frame-line); stroke-width: 1.25; }
+  .cut { stroke: var(--page); stroke-width: 6; stroke-dasharray: 7 7; }
+  .piece { fill: var(--purple); offset-rotate: auto -45deg; offset-distance: 45%; }
+  .piece.importer { fill: var(--failed); offset-distance: 60%; }
+  .run { fill: none; stroke: var(--purple); stroke-width: 2.5; stroke-dasharray: 1 1; }
+  .release rect { fill: var(--page); stroke: var(--purple); stroke-width: 2; }
+  .release:nth-of-type(3) rect { fill: var(--interactive); stroke: var(--interactive); }
+  .release:nth-of-type(3) text { fill: #fff; }
+  .save { fill: var(--purple); stroke: var(--page); stroke-width: 3; }
+  .held { fill: var(--line); }
+  .sent { fill: var(--purple); }
+  .core rect { fill: var(--interactive); }
+  .core text, .mark { fill: #fff; }
+  .core .version { font-size: 18px; }
+  .core .sub { font-size: 14.5px; font-weight: 400; }
+  .plugin rect { fill: var(--page); stroke: var(--frame-line); stroke-width: 1.5; }
+  .plugin text { fill: var(--ink); font-weight: 600; }
+  .plugin .retry { fill: var(--failed); font-size: 13.5px; font-weight: 500; }
+  .failed rect { stroke: var(--failed); stroke-dasharray: 5 5; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .run { transition: stroke-dashoffset 3.4s cubic-bezier(.5,0,.4,1); }
+    .waiting .run { stroke-dashoffset: 1; transition: none; }
+    .release rect, .release text { transition: transform .5s var(--out), opacity .3s; transition-delay: calc(var(--i) * 1.15s + .4s); }
+    .waiting .release rect, .waiting .release text { transform: scale(.7); opacity: 0; transition: none; }
+    .save { transform-box: fill-box; transform-origin: center; transition: transform .45s var(--out); transition-delay: calc(var(--i) * .27s + .2s); }
+    .waiting .save { transform: scale(0); transition: none; }
+    .sent:not(.key) { transform-box: fill-box; transform-origin: bottom; transition: transform .8s var(--out); transition-delay: calc(var(--i) * .13s); }
+    .waiting .sent:not(.key) { transform: scaleY(0); transition: none; }
+    /* Work keeps reaching the other plugins while one of them drops what it is sent. */
+    .piece { animation: deliver 2.8s cubic-bezier(.45,0,.4,1) infinite; }
+    .piece.backups { animation-delay: -1.3s; }
+    .piece.importer { animation: drop 2.8s infinite; animation-delay: -.6s; }
+    .failed { animation: knock 2.8s infinite; animation-delay: -.6s; }
+    .mark { animation: turn 5.6s cubic-bezier(.6,0,.2,1) infinite; }
+    .waiting :is(.piece, .failed, .mark) { animation-play-state: paused; }
+    @keyframes deliver { 0% { offset-distance: 0%; } 62%, 100% { offset-distance: 104%; } }
+    @keyframes drop {
+      0% { offset-distance: 0%; opacity: 1; animation-timing-function: cubic-bezier(.45,0,.8,.6); }
+      38% { offset-distance: 93%; opacity: 1; animation-timing-function: cubic-bezier(.1,.6,.4,1); }
+      62% { offset-distance: 66%; opacity: 1; }
+      76%, 100% { offset-distance: 64%; opacity: 0; }
+    }
+    @keyframes knock { 0%, 37% { transform: none; } 41% { transform: translateX(6px); } 47% { transform: translateX(-3px); } 53%, 100% { transform: none; } }
+    @keyframes turn { 0%, 12% { rotate: 0deg; } 25%, 37% { rotate: 90deg; } 50%, 62% { rotate: 180deg; } 75%, 87% { rotate: 270deg; } 100% { rotate: 360deg; } }
+  }
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .rollback { grid-template-columns: minmax(0, 1fr); }
+    article:nth-child(2) { padding-right: 0; padding-bottom: clamp(32px, 4vw, 56px); border-right: 0; border-bottom: 1px solid var(--line); }
+    article:nth-child(3) { padding-left: 0; }
+  }
+  @media (max-width: 700px) {
+    .rollback text { font-size: 24px; }
+    .rollback .version { font-size: 22px; }
+    article:not(.rollback) text { font-size: 19px; }
+    article:not(.rollback) .retry { font-size: 17px; }
+  }
+</style>
