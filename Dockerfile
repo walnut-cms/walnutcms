@@ -22,21 +22,29 @@ COPY --from=frontend /src/internal/embed/dist ./internal/embed/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     bash scripts/build_backend.sh /out/walnutcms
 
-# Backups use a pinned restic release; distribution packages are too old.
-FROM debian:bookworm-slim AS restic
+# Released restic and Compose binaries keep the Go version they were built with,
+# and its known vulnerabilities, until their next release. Building the same
+# source here gives them our patched Go and golang.org/x/net.
+FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS tools
+ARG TARGETOS
 ARG TARGETARCH
-RUN apt-get update && apt-get install -y --no-install-recommends bzip2 ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && case "$TARGETARCH" in \
-         amd64) sum=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7 ;; \
-         arm64) sum=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef ;; \
-         *) echo "restic: unsupported architecture '$TARGETARCH'" >&2; exit 1 ;; \
-       esac \
-    && curl -fsSLo /tmp/restic.bz2 "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_${TARGETARCH}.bz2" \
-    && echo "$sum  /tmp/restic.bz2" | sha256sum -c - \
-    && bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic \
-    && chmod 0755 /usr/local/bin/restic \
-    && /usr/local/bin/restic version
+ENV CGO_ENABLED=0
+# restic v0.20.0
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    git init -q /src/restic && cd /src/restic \
+    && git fetch -q --depth 1 https://github.com/restic/restic 9c88ff768f10c192dc6a87619a65a16374080e33 \
+    && git checkout -q FETCH_HEAD \
+    && go get golang.org/x/net@v0.64.0 \
+    && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags disable_grpc_modules \
+         -ldflags '-s -w' -o /out/restic ./cmd/restic
+# Docker Compose v5.8.1
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    git init -q /src/compose && cd /src/compose \
+    && git fetch -q --depth 1 https://github.com/docker/compose 60046ef6022f64924562cb01806aaee0353ea5a1 \
+    && git checkout -q FETCH_HEAD \
+    && go get golang.org/x/net@v0.64.0 \
+    && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags e2e \
+         -ldflags '-s -w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose ./cmd
 
 # The updater service of a Compose installation switches releases with the
 # Docker CLI. Only that service gets the Docker socket; everywhere else these
@@ -58,9 +66,9 @@ RUN chmod 0644 /usr/share/keyrings/pgdg.asc \
     && install -d -o walnutcms -g walnutcms /var/lib/walnutcms/plugins /var/lib/walnutcms/media \
     && install -d -m 0700 -o walnutcms -g walnutcms /var/lib/walnutcms-runner
 # Tools go before the application, so an update downloads only the application.
-COPY --from=restic /usr/local/bin/restic /usr/local/bin/restic
+COPY --from=tools /out/restic /usr/local/bin/restic
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --from=tools /out/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=backend /out/walnutcms /usr/local/bin/walnutcms
 # The embedded runner of a single-container install and the plugin-runner
 # service both use the directory created for them above; the working
