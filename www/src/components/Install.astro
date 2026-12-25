@@ -4,7 +4,7 @@ import CodePanel from './CodePanel.astro';
 import Field from './Field.astro';
 import { docs } from '../site';
 
-const command = 'curl -fsSL https://get.walnutcms.com/install.sh | sudo bash';
+const command = 'curl -fsSLO https://get.walnutcms.com/install.sh && sudo bash install.sh';
 const requirements = [
   { Icon: Server, name: 'Server', value: 'Linux on amd64 or arm64' },
   { Icon: Database, name: 'Database', value: 'PostgreSQL 14 or newer' },
@@ -16,7 +16,7 @@ const requirements = [
   <div class="wrap">
     <div class="intro" data-field-quiet>
       <h2 id="start-title">Host it on your own&nbsp;server</h2>
-      <p>One Go binary serves the dashboard and API. The installer can set up PostgreSQL and HTTPS on Debian or Ubuntu.</p>
+      <p>One Go binary serves the dashboard and API. The installer sets up Docker, PostgreSQL, and HTTPS on Debian or Ubuntu.</p>
     </div>
     <div class="command" data-field-front>
       <CodePanel>

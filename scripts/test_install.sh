@@ -211,6 +211,136 @@ piped_help="$(bash -s -- --help < "$script_dir/install.sh")" \
 grep -q '^Usage: install.sh' <<<"$piped_help" \
   || die "the piped installer did not run its command"
 
+# Answers the installer's questions on a real terminal, under a parent that
+# behaves like sudo-rs: the piped installer starts in the background, and when
+# reading the terminal stops it, only its first process is resumed.
+cat > "$test_root/terminal.py" <<'EOF'
+import os, pty, select, signal, sys, time
+
+script, steps = sys.argv[1], [step.split("=", 1) for step in sys.argv[2:]]
+monitor, terminal = pty.fork()
+if monitor == 0:
+    signal.signal(signal.SIGTTIN, signal.SIG_IGN)
+    signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+    command = os.fork()
+    if command == 0:
+        os.setpgid(0, 0)
+        signal.signal(signal.SIGTTIN, signal.SIG_DFL)
+        signal.signal(signal.SIGTTOU, signal.SIG_DFL)
+        source = os.open(script, os.O_RDONLY)
+        read_end, write_end = os.pipe()
+        os.write(write_end, os.read(source, 65536))
+        os.close(write_end)
+        os.dup2(read_end, 0)
+        os.execvp("bash", ["bash"])
+    while True:
+        _, status = os.waitpid(command, os.WUNTRACED)
+        if not os.WIFSTOPPED(status):
+            os._exit(os.waitstatus_to_exitcode(status) & 0xFF)
+        os.tcsetpgrp(1, command)
+        os.kill(command, signal.SIGCONT)
+
+output, deadline = "", time.time() + 20
+while time.time() < deadline:
+    if select.select([terminal], [], [], 0.1)[0]:
+        try:
+            output += os.read(terminal, 4096).decode()
+        except OSError:
+            break
+    if steps and steps[0][0] in output:
+        os.write(terminal, steps.pop(0)[1].encode() + b"\r")
+else:
+    sys.exit("the installer is still waiting for an answer: " + repr(output))
+print(output.replace("\r", ""))
+EOF
+cat > "$test_root/questions.sh" <<EOF
+source "$script_dir/install.sh"
+piped=true
+prompt "First" "one"
+first="\$answer"
+prompt_secret "Secret"
+secret="\$answer"
+configure_public_url
+if confirm "Sure"; then printf 'answers=%s,%s,%s,%s\n' "\$first" "\$secret" "\$app_url" "\$site_address"; fi
+EOF
+answers="$(python3 "$test_root/terminal.py" "$test_root/questions.sh" 'First [one]: =' 'Secret: =hidden' \
+  'example.com: =http://203.0.113.9' 'example.com: =https://cms.test/' 'Sure [no]: =yes')" \
+  || die "a piped installer did not receive the answers typed into the terminal"
+grep -q '^answers=one,hidden,https://cms.test/,cms.test$' <<<"$answers" \
+  || die "the piped installer read the wrong answers: $answers"
+grep -q 'http:// works only for localhost' <<<"$answers" \
+  || die "an unusable public URL was not explained"
+
+for url in https://cms.example.com https://cms.example.com/ https://cms.example.com:8443 https://203.0.113.9 \
+  http://localhost http://localhost:8080/ http://127.0.0.1 'http://[::1]:8080'; do
+  public_url_is_valid "$url" || die "a usable public URL was refused: $url"
+done
+for url in '' cms.example.com http://cms.example.com http://203.0.113.9 http://localhost.example.com \
+  https:// https://cms.example.com/path https://user@cms.example.com 'https://cms.example.com?x=1' ftp://cms.example.com; do
+  if public_url_is_valid "$url"; then
+    die "an unusable public URL was accepted: $url"
+  fi
+done
+[[ "$(site_address_for https://cms.example.com/) $(site_address_for http://localhost/)" == "cms.example.com http://localhost" ]] \
+  || die "the Caddy site address was not derived from the public URL"
+
+# Runs ensure_docker on a host described by its arguments: what is installed,
+# and the "package=version" pairs that apt offers. Prints the apt installs.
+ensure_docker_on() (
+  installed=" $1 "
+  shift
+  offers=("$@")
+  # shellcheck disable=SC2317,SC2329
+  command() { [[ "$2" != docker || "$installed" == *" docker "* ]]; }
+  # shellcheck disable=SC2317,SC2329
+  docker() {
+    case "$1" in
+      compose) [[ "$installed" == *" compose "* ]] ;;
+      info) [[ "$installed" == *" running "* ]] ;;
+    esac
+  }
+  # shellcheck disable=SC2317,SC2329
+  is_debian_family() { [[ "$installed" != *" other "* ]]; }
+  # shellcheck disable=SC2317,SC2329
+  docker_repository_suite() { printf 'ubuntu noble'; }
+  # shellcheck disable=SC2317,SC2329
+  apt_update() { :; }
+  # shellcheck disable=SC2317,SC2329
+  apt_candidate() {
+    local offer
+    for offer in "${offers[@]}"; do
+      [[ "${offer%%=*}" != "$1" ]] || printf '%s' "${offer#*=}"
+    done
+  }
+  # shellcheck disable=SC2317,SC2329
+  dpkg() { [[ "${2%%.*}" -ge "$4" ]]; }
+  # shellcheck disable=SC2317,SC2329
+  download() { [[ "$installed" != *" unsupported "* ]]; }
+  # shellcheck disable=SC2317,SC2329
+  add_apt_source() { printf 'source %s\n' "$3"; }
+  # shellcheck disable=SC2317,SC2329
+  apt_get() { printf 'apt %s\n' "$*"; installed+="docker compose running "; }
+  # shellcheck disable=SC2317,SC2329
+  systemctl() { :; }
+  ensure_docker 2>/dev/null
+)
+[[ -z "$(ensure_docker_on "docker compose running")" ]] || die "an existing Docker was changed"
+fresh_docker="$(ensure_docker_on "")" || die "Docker was not installed on a new server"
+grep -q '^source https://download.docker.com/linux/ubuntu noble stable$' <<<"$fresh_docker" \
+  || die "Docker's package repository was not added"
+grep -q '^apt install -y --no-remove docker-ce docker-ce-cli containerd.io docker-compose-plugin$' <<<"$fresh_docker" \
+  || die "Docker and Compose were not installed together"
+if ensure_docker_on "" docker-ce=5.29 | grep -q '^source'; then
+  die "Docker's package repository was added twice"
+fi
+[[ "$(ensure_docker_on "docker running" docker-compose=1.29.2 docker-compose-v2=2.40.3 | grep ^apt)" == *" docker-compose-v2" ]] \
+  || die "Compose v2 was not added to an existing Docker"
+for unusable in "other" "unsupported" "docker other running" "docker running" "docker compose"; do
+  if ensure_docker_on "$unusable" docker-compose=1.29.2 >/dev/null; then
+    die "the installer continued without a working Docker: $unusable"
+  fi
+done
+
 mkdir -p "$CONFIG_DIR"
 printf '%s\n' \
   'DATABASE_URL="postgres://example"' \
@@ -373,7 +503,7 @@ compose_calls="$test_root/compose-calls"
 grep -q '^config --quiet$' "$compose_calls" || die "Compose resume did not validate its configuration"
 grep -q '^pull$' "$compose_calls" || die "Compose resume did not pull the persisted image"
 grep -q '^stop api worker$' "$compose_calls" || die "Compose resume did not stop surviving services"
-grep -q '^run --rm migrate$' "$compose_calls" || die "Compose resume did not run idempotent migrations"
+grep -q '^run --rm -T migrate$' "$compose_calls" || die "Compose resume did not run idempotent migrations"
 grep -q '^up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
   || die "Compose resume did not wait for healthy services"
 [[ "$(tr -d '[:space:]' < "$INSTALL_STATE_FILE")" == "awaiting-claim" ]] \
@@ -421,7 +551,7 @@ if (
   # shellcheck disable=SC2317,SC2329
   compose() {
     printf '%s\n' "$*" >> "$compose_calls"
-    [[ "$*" != 'run --rm migrate' ]]
+    [[ "$*" != 'run --rm -T migrate' ]]
   }
   install_command
 ); then
@@ -451,7 +581,7 @@ if (
 ); then
   die "unhealthy services completed the resumed Compose install"
 fi
-grep -q '^run --rm migrate$' "$compose_calls" || die "Compose did not retry the interrupted migration phase"
+grep -q '^run --rm -T migrate$' "$compose_calls" || die "Compose did not retry the interrupted migration phase"
 grep -q '^up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
   || die "Compose did not wait for services after the retried phase"
 [[ "$(tr -d '[:space:]' < "$INSTALL_PHASE_FILE")" == "migrated" ]] \
@@ -475,7 +605,7 @@ grep -q '^up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
 ) || die "retrying the healthy Compose services failed"
 grep -q '^up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
   || die "Compose did not retry its incomplete service phase"
-if grep -q '^run --rm migrate$' "$compose_calls"; then
+if grep -q '^run --rm -T migrate$' "$compose_calls"; then
   die "Compose reran its completed migration after a service health failure"
 fi
 if grep -Eq '^(pull|stop )' "$compose_calls"; then
@@ -521,7 +651,7 @@ grep -q '^down --remove-orphans$' "$compose_calls" || die "Compose uninstall did
 grep -q '^config --quiet$' "$compose_calls" || die "Compose reinstall did not validate its configuration"
 grep -q '^pull$' "$compose_calls" || die "Compose reinstall did not restore the selected image"
 grep -q '^stop api worker$' "$compose_calls" || die "Compose reinstall did not stop surviving services"
-grep -q '^run --rm migrate$' "$compose_calls" || die "Compose reinstall did not run idempotent migrations"
+grep -q '^run --rm -T migrate$' "$compose_calls" || die "Compose reinstall did not run idempotent migrations"
 grep -q '^up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
   || die "Compose reinstall did not wait for healthy services"
 
@@ -597,7 +727,7 @@ run_compose_upgrade() (
   compose() {
     [[ "${WALNUTCMS_UPDATER_VERSION:-}" == "${WALNUTCMS_VERSION:-}" ]] || return 1
     printf '%s|%s\n' "${WALNUTCMS_VERSION:-missing}" "$*" >> "$compose_calls"
-    if [[ "${FAIL_COMPOSE_UPGRADE_MIGRATION:-false}" == true && "$*" == 'run --rm migrate migrate --drain' ]]; then
+    if [[ "${FAIL_COMPOSE_UPGRADE_MIGRATION:-false}" == true && "$*" == 'run --rm -T migrate migrate --drain' ]]; then
       return 1
     fi
     if [[ "${FAIL_COMPOSE_UPGRADE_SERVICES:-false}" == true && "$*" == 'up -d --remove-orphans --wait --wait-timeout 300' ]]; then
@@ -643,7 +773,7 @@ if (
   die "uninstall command ignored an incomplete Compose upgrade"
 fi
 grep -q '^v9.9.9|pull$' "$compose_calls" || die "Compose upgrade did not pull the temporary target image"
-grep -q '^v9.9.9|run --rm migrate migrate --drain$' "$compose_calls" \
+grep -q '^v9.9.9|run --rm -T migrate migrate --drain$' "$compose_calls" \
   || die "Compose upgrade did not attempt a drained migration with the target image"
 if grep -q '|up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls"; then
   die "Compose upgrade started services after its migration failed"
@@ -658,7 +788,7 @@ if grep -Eq '^(bundle |manifests$)|\|pull$' "$compose_calls"; then
 fi
 grep -q '^v9.9.9|config --quiet$' "$compose_calls" \
   || die "Compose upgrade did not verify its checkpointed target configuration"
-grep -q '^v9.9.9|run --rm migrate migrate --drain$' "$compose_calls" \
+grep -q '^v9.9.9|run --rm -T migrate migrate --drain$' "$compose_calls" \
   || die "Compose upgrade did not retry its interrupted migration"
 grep -q '^v9.9.9|up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
   || die "Compose upgrade did not wait for target services"
@@ -684,7 +814,7 @@ grep -q '^v9.9.9|up -d --remove-orphans --wait --wait-timeout 300$' "$compose_ca
 : > "$compose_calls"
 NEXT_UPGRADE_VERSION=v10.0.0 run_compose_upgrade \
   || die "resuming the healthy Compose upgrade failed"
-if grep -Eq '^(bundle |manifests$)|\|pull$|\|run --rm migrate migrate --drain$' "$compose_calls"; then
+if grep -Eq '^(bundle |manifests$)|\|pull$|\|run --rm -T migrate migrate --drain$' "$compose_calls"; then
   die "Compose upgrade reran a phase completed before service readiness"
 fi
 grep -q '^v9.9.9|up -d --remove-orphans --wait --wait-timeout 300$' "$compose_calls" \
@@ -930,32 +1060,55 @@ printf '%s\n' 'APP_URL="https://cms.example.com"' 'TRUSTED_PROXY_HOPS="1"' >> "$
 : > "$proxy_calls"
 (
   # shellcheck disable=SC2317,SC2329
-  apt-get() { printf 'apt-get %s\n' "$*" >> "$proxy_calls"; }
+  apt_get() { printf 'apt %s\n' "$*" >> "$proxy_calls"; }
+  # shellcheck disable=SC2317,SC2329
+  apt_candidate() { :; }
+  # shellcheck disable=SC2317,SC2329
+  add_apt_source() { printf 'source %s\n' "$1" >> "$proxy_calls"; }
   # shellcheck disable=SC2317,SC2329
   caddy_installed() { return 1; }
   # shellcheck disable=SC2317,SC2329
   install_native_proxy_config() { printf 'site %s\n' "$1" >> "$proxy_calls"; }
   resume_native_proxy
 ) || die "resuming the preserved native proxy failed"
-grep -q '^apt-get install -y caddy$' "$proxy_calls" \
-  || die "native proxy resume did not restore the Caddy package"
+[[ "$(head -n2 "$proxy_calls")" == $'source caddy-stable\napt install -y caddy' ]] \
+  || die "native proxy resume did not restore Caddy where the system has no package for it"
 grep -q '^site cms.example.com$' "$proxy_calls" \
   || die "native proxy resume did not derive the preserved site address"
 : > "$proxy_calls"
 (
   # shellcheck disable=SC2317,SC2329
-  apt-get() { printf 'apt-get %s\n' "$*" >> "$proxy_calls"; }
+  apt_get() { printf 'apt %s\n' "$*" >> "$proxy_calls"; }
   # shellcheck disable=SC2317,SC2329
   caddy_installed() { return 0; }
   # shellcheck disable=SC2317,SC2329
   install_native_proxy_config() { printf 'site %s\n' "$1" >> "$proxy_calls"; }
   resume_native_proxy
 ) || die "reapplying the native proxy with Caddy present failed"
-if grep -q '^apt-get' "$proxy_calls"; then
+if grep -q '^apt' "$proxy_calls"; then
   die "native proxy reapply reinstalled an existing Caddy package"
 fi
 grep -q '^site cms.example.com$' "$proxy_calls" \
   || die "native proxy reapply did not render the site configuration"
+
+# psql fills in :'password' only for SQL from standard input, not --command.
+postgres_calls="$test_root/postgres-calls"
+: > "$postgres_calls"
+(
+  # shellcheck disable=SC2317,SC2329
+  apt_get() { :; }
+  # shellcheck disable=SC2317,SC2329
+  systemctl() { :; }
+  # shellcheck disable=SC2317,SC2329
+  runuser() {
+    if [[ "$*" == *--set=password=* ]]; then
+      printf '%s | %s\n' "$*" "$(cat)" >> "$postgres_calls"
+    fi
+  }
+  configure_local_postgres local-password
+) || die "configuring the local PostgreSQL failed"
+grep -q -- "--set=password=local-password | ALTER ROLE walnutcms WITH LOGIN PASSWORD :'password';$" "$postgres_calls" \
+  || die "the local PostgreSQL password was not set through standard input"
 
 sync_bundle_dir="$test_root/sync-bundle"
 sync_calls="$test_root/sync-calls"
@@ -1044,7 +1197,7 @@ run_native_resume() (
   # shellcheck disable=SC2317,SC2329
   require_command() { :; }
   # shellcheck disable=SC2317,SC2329
-  apt-get() { printf 'apt-get %s\n' "$*" >> "$native_calls"; }
+  apt_get() { printf 'apt %s\n' "$*" >> "$native_calls"; }
   # shellcheck disable=SC2317,SC2329
   install_release_bundle() { printf 'bundle %s\n' "$*" >> "$native_calls"; }
   # shellcheck disable=SC2317,SC2329
@@ -1114,7 +1267,7 @@ fi
   || die "failed native resume changed its preserved configuration"
 grep -q '^systemctl stop walnutcms-api.service$' "$native_calls" \
   || die "native resume did not stop the API before the interrupted runtime phase"
-if grep -q '^systemctl start walnutcms-migrate.service$' "$native_calls"; then
+if grep -q '^native migrate$' "$native_calls"; then
   die "native resume migrated after its runtime phase failed"
 fi
 
@@ -1133,7 +1286,7 @@ grep -q '^systemctl stop walnutcms-api.service$' "$native_calls" \
   || die "native resume did not stop a surviving API service"
 grep -q '^systemctl stop walnutcms-worker.service$' "$native_calls" \
   || die "native resume did not stop a surviving worker service"
-grep -q '^systemctl start walnutcms-migrate.service$' "$native_calls" \
+grep -q '^native migrate$' "$native_calls" \
   || die "native resume did not run migrations"
 grep -q '^systemctl enable walnutcms-api.service walnutcms-worker.service$' "$native_calls" \
   || die "native resume did not enable services"
@@ -1143,7 +1296,7 @@ grep -q '^ready$' "$native_calls" \
   || die "native resume did not verify service readiness"
 stop_line="$(grep -n '^systemctl stop walnutcms-api.service$' "$native_calls" | head -n1 | cut -d: -f1)"
 binary_line="$(grep -n '^binary$' "$native_calls" | head -n1 | cut -d: -f1)"
-migrate_line="$(grep -n '^systemctl start walnutcms-migrate.service$' "$native_calls" | head -n1 | cut -d: -f1)"
+migrate_line="$(grep -n '^native migrate$' "$native_calls" | head -n1 | cut -d: -f1)"
 ((stop_line < binary_line && binary_line < migrate_line)) \
   || die "native resume did not stop services before binary replacement and migration"
 
@@ -1154,7 +1307,7 @@ NATIVE_SETUP_STATE=initialized run_native_resume \
   || die "resuming an awaiting-claim native deployment changed its secrets"
 [[ "$(tr -d '[:space:]' < "$INSTALL_STATE_FILE")" == "awaiting-claim" ]] \
   || die "awaiting-claim native resume changed the installation state"
-if grep -Eq '^(bundle|account|binary|units|proxy$|systemctl start walnutcms-migrate|systemctl restart walnutcms-(api|worker)\.service)' "$native_calls"; then
+if grep -Eq '^(bundle|account|binary|units|proxy$|native migrate$|systemctl restart walnutcms-(api|worker)\.service)' "$native_calls"; then
   die "completed native phases were executed again"
 fi
 grep -q '^systemctl restart walnutcms-updater.socket walnutcms-updater.service$' "$native_calls" \
@@ -1195,7 +1348,7 @@ grep -q '^database postgres://example$' "$native_calls" \
 grep -q '^proxy$' "$native_calls" || die "native reinstall did not reconcile its proxy configuration"
 grep -q '^binary$' "$native_calls" || die "native reinstall did not restore the binary"
 grep -q '^units$' "$native_calls" || die "native reinstall did not restore the systemd units"
-grep -q '^systemctl start walnutcms-migrate.service$' "$native_calls" \
+grep -q '^native migrate$' "$native_calls" \
   || die "native reinstall did not run migrations"
 grep -q '^systemctl enable walnutcms-api.service walnutcms-worker.service$' "$native_calls" \
   || die "native reinstall did not enable services"

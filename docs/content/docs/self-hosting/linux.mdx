@@ -22,12 +22,18 @@ sets this up when you choose native mode.
 ## Start
 
 The install script applies the migrations, starts the services, and prints the
-first setup token. To do the same by hand:
+first setup token. To do the same by hand on a new database:
 
 ```bash
-sudo systemctl start walnutcms-migrate
+sudo systemd-run --quiet --pipe --wait --collect --uid=walnutcms \
+  -p EnvironmentFile=/etc/walnutcms/walnutcms.env \
+  /usr/local/bin/walnutcms migrate
 sudo systemctl enable --now walnutcms-api walnutcms-worker
 ```
+
+To move an existing database to a newer release, use
+`sudo systemctl start walnutcms-migrate` instead. It waits for running work to
+finish first, which a new database is not set up for.
 
 The services read their configuration from `/etc/walnutcms/walnutcms.env`, but a
 command you type in a shell does not. Run `walnutcms` commands through systemd so

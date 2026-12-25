@@ -17,20 +17,35 @@ configure Caddy for HTTPS.
 Run this on the target server:
 
 ```bash
-curl -fsSL https://get.walnutcms.com/install.sh | sudo bash
+curl -fsSLO https://get.walnutcms.com/install.sh && sudo bash install.sh
 ```
 
-To read the script first, download it and run it yourself:
+The script is saved as `install.sh`, so you can read it before running it, and
+use it again for the [commands](#commands) below.
 
-```bash
-curl -fsSLO https://get.walnutcms.com/install.sh
-less install.sh
-sudo bash install.sh install
-```
-
-It prompts for Compose or native mode, an existing or local PostgreSQL database,
+It asks for Compose or native mode, an existing or local PostgreSQL database,
 and the public URL. Secrets are generated independently and stored with
 restrictive permissions. Caddy can be configured automatically.
+
+### What it installs
+
+On Debian and Ubuntu, the script installs what the chosen mode needs:
+
+| Mode | Installed when missing |
+|---|---|
+| Compose | Docker and Docker Compose, from Docker's package repository |
+| Native | PostgreSQL and its client tools, restic, and Caddy if you choose it |
+
+An existing Docker is kept as it is. If only Compose v2 is missing, the script
+adds it. On other Linux distributions,
+[install Docker](https://docs.docker.com/engine/install/) first, then choose
+Compose.
+
+### Public URL
+
+Enter `https://` and a domain that already points to the server, with ports 80
+and 443 open, so Caddy can get a certificate. `http://` works only for
+`localhost`.
 
 Both modes include [updates from the dashboard](/docs/self-hosting/updates). In
 Compose mode this adds a service that
@@ -72,7 +87,9 @@ it does not upgrade the selected release. Use `upgrade` to change versions and
 | `sudo bash install.sh uninstall` | Remove the services, keeping data and secrets |
 
 The commands work without a downloaded copy too:
-`curl -fsSL https://get.walnutcms.com/install.sh | sudo bash -s -- status`.
+`curl -fsSL https://get.walnutcms.com/install.sh | sudo bash -s -- status`. If a
+piped command cannot read your answers from the terminal, it stops and asks you
+to download the script instead.
 
 ## Settings
 

@@ -4,6 +4,8 @@ umask 077
 
 # Repository whose release workflow signs the published checksums.
 readonly REPOSITORY="${WALNUTCMS_REPOSITORY:-walnut-cms/walnutcms}"
+readonly INSTALLER_URL="https://get.walnutcms.com/install.sh"
+readonly DOCKER_HELP_URL="https://docs.docker.com/engine/install/"
 # Releases live at $UPDATE_URL/releases/<version>/, and the newest version of a
 # channel is named by $UPDATE_URL/v1/<channel>/update.json. Mirrors keep the
 # same layout.
@@ -35,6 +37,7 @@ tmp_dir=""
 checksum_manifest_verified=false
 active_release_base=""
 installer_lock_fd=""
+answer=""
 # BASH_SOURCE is unset here when the script is piped into bash. It then has no
 # file name to suggest for running it again.
 piped=false
@@ -128,32 +131,39 @@ prompt_input() {
   fi
 }
 
+# Asks a question and leaves the reply in `answer`. Never call this inside
+# $(...): when a piped installer reads the terminal, sudo-rs (Ubuntu's sudo)
+# stops the installer and then resumes only the process it started. A subshell
+# would wait forever.
 prompt() {
-  local message="$1" default_value="$2" answer input
+  local message="$1" default_value="${2:-}" input
   input="$(prompt_input)"
   if [[ -z "$input" ]]; then
     [[ -n "$default_value" ]] || die "interactive input is required for: $message"
-    printf '%s' "$default_value"
+    answer="$default_value"
     return
   fi
-  read -r -p "$message${default_value:+ [$default_value]}: " answer < "$input"
-  printf '%s' "${answer:-$default_value}"
+  read -r -p "$message${default_value:+ [$default_value]}: " answer < "$input" || answer_unreadable
+  answer="${answer:-$default_value}"
 }
 
 prompt_secret() {
-  local message="$1" answer input
+  local message="$1" input
   input="$(prompt_input)"
   [[ -n "$input" ]] || die "interactive input is required for: $message"
-  read -r -s -p "$message: " answer < "$input"
+  read -r -s -p "$message: " answer < "$input" || answer_unreadable
   printf '\n' >&2
   [[ -n "$answer" ]] || die "$message cannot be empty"
   [[ "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || die "$message contains a newline"
-  printf '%s' "$answer"
+}
+
+answer_unreadable() {
+  printf '\n' >&2
+  die "could not read an answer from the terminal; download the installer and run it again: curl -fsSLO $INSTALLER_URL && sudo bash install.sh"
 }
 
 confirm() {
-  local message="$1" answer
-  answer="$(prompt "$message" "no")"
+  prompt "$1" "no"
   [[ "$answer" == "yes" ]]
 }
 
@@ -634,7 +644,7 @@ compose_setup_status() {
   if [[ "$(read_compose_env_value COMPOSE_FILE)" == */compose.postgres.yml* ]]; then
     compose up -d postgres >/dev/null
   fi
-  compose run --rm --no-deps api setup status --json 2>/dev/null || return 1
+  compose run --rm -T --no-deps api setup status --json 2>/dev/null || return 1
 }
 
 native_setup_status() {
@@ -765,17 +775,30 @@ install_release_bundle() {
   tar -xzf "$bundle" -C "$tmp_dir/deploy" || return 1
 }
 
+# Matches the server's own rule for APP_URL, so a bad address is refused here
+# and not after it is saved.
+public_url_is_valid() {
+  local url="$1" origin='^https?://[^/?#@[:space:]]+/?$' loopback='^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?/?$'
+  [[ "$url" =~ $origin ]] || return 1
+  [[ "$url" == https://* || "$url" =~ $loopback ]]
+}
+
+# Prints the Caddy site address of a public URL. Caddy manages HTTPS for an
+# address without a scheme.
+site_address_for() {
+  local url="${1%/}"
+  printf '%s' "${url#https://}"
+}
+
+# Sets app_url and site_address for the caller.
 configure_public_url() {
-  local app_url site_address
-  app_url="$(prompt "Public WalnutCMS URL" "https://cms.example.com")"
-  [[ "$app_url" =~ ^https?://[^/[:space:]]+/?$ ]] || die "the public URL must be an http(s) origin without a path"
-	if [[ "$app_url" == http://* ]]; then
-	  site_address="${app_url%/}"
-	else
-	  site_address="${app_url#https://}"
-	  site_address="${site_address%/}"
-	fi
-  printf '%s\n%s' "$app_url" "$site_address"
+  while true; do
+    prompt "Public URL, for example https://cms.example.com"
+    if public_url_is_valid "$answer"; then break; fi
+    warn "enter https:// and a domain that points to this server, without a path; http:// works only for localhost"
+  done
+  app_url="$answer"
+  site_address="$(site_address_for "$app_url")"
 }
 
 issue_compose_setup_token() {
@@ -787,10 +810,10 @@ issue_compose_setup_token() {
   fi
   log "One-time owner setup token"
   if grep -q '"state":"claim_ready"' <<<"$status"; then
-    compose run --rm --no-deps api setup token create --rotate \
+    compose run --rm -T --no-deps api setup token create --rotate \
       || die "could not rotate the Compose owner setup token"
   else
-    compose run --rm --no-deps api setup token create \
+    compose run --rm -T --no-deps api setup token create \
       || die "could not create the Compose owner setup token"
   fi
 }
@@ -818,7 +841,7 @@ resume_compose_install() {
     phase=services-stopped
   fi
   if install_phase_before "$phase" migrated; then
-    compose run --rm migrate || die "Compose migration failed; the stopped services and checkpoint were preserved"
+    compose run --rm -T migrate || die "Compose migration failed; the stopped services and checkpoint were preserved"
     persist_install_phase migrated
     phase=migrated
   fi
@@ -839,8 +862,7 @@ resume_compose_install() {
 }
 
 install_compose() {
-  require_command docker
-  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
+  ensure_docker
 
   if [[ "$(detect_existing_mode || true)" == compose ]]; then
     resume_compose_install
@@ -850,21 +872,21 @@ install_compose() {
   local database_choice app_url site_address postgres_password="" database_url target_version
   target_version="$(initial_install_version)"
   install_release_bundle "$target_version"
-  database_choice="$(prompt "Database: bundled PostgreSQL or existing URL" "bundled")"
+  prompt "Database: bundled PostgreSQL or existing URL" "bundled"
+  database_choice="$answer"
   case "$database_choice" in
     bundled)
       postgres_password="$(random_hex)"
       database_url="postgres://walnutcms:${postgres_password}@postgres:5432/walnutcms?sslmode=disable"
       ;;
     existing)
-      database_url="$(prompt_secret "Existing PostgreSQL DATABASE_URL")"
+      prompt_secret "Existing PostgreSQL DATABASE_URL"
+      database_url="$answer"
       [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
       ;;
     *) die "choose bundled or existing" ;;
   esac
-  mapfile -t public_config < <(configure_public_url)
-  app_url="${public_config[0]}"
-  site_address="${public_config[1]}"
+  configure_public_url
 
   install -d -m 0750 "$INSTALL_DIR"
   install_compose_manifests
@@ -903,14 +925,124 @@ install_compose() {
   log "To update this server later, open Settings > Updates, or run: sudo bash install.sh upgrade"
 }
 
-require_debian_family() {
-  [[ -r /etc/os-release ]] || die "native mode requires Debian or Ubuntu"
+is_debian_family() (
+  [[ -r /etc/os-release ]] || exit 1
   # shellcheck disable=SC1091
   source /etc/os-release
   case "${ID:-}:${ID_LIKE:-}" in
-    debian:*|ubuntu:*|*:debian*) ;;
-    *) die "native mode currently supports Debian and Ubuntu only" ;;
+    debian:*|ubuntu:*|*:*debian*) ;;
+    *) exit 1 ;;
   esac
+)
+
+require_debian_family() {
+  is_debian_family || die "native mode currently supports Debian and Ubuntu only"
+}
+
+# A new server often holds the package lock while it installs its first
+# automatic updates.
+apt_get() {
+  DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 "$@" < /dev/null
+}
+
+# The lock timeout above does not cover the package lists.
+apt_update() {
+  local errors="$tmp_dir/apt-update.log" waited=0
+  until LC_ALL=C apt_get update 2> "$errors"; do
+    if ((waited >= 300)) || ! grep -q 'Could not get lock' "$errors"; then
+      cat "$errors" >&2
+      return 1
+    fi
+    ((waited > 0)) || log "Waiting for another package installation to finish"
+    sleep 5
+    waited=$((waited + 5))
+  done
+}
+
+# Prints the version apt would install, or nothing for an unknown package.
+apt_candidate() {
+  LC_ALL=C apt-cache policy "$1" | awk '$1 == "Candidate:" && $2 != "(none)" { print $2 }'
+}
+
+add_apt_source() {
+  local name="$1" key_url="$2" repository="$3" key="/etc/apt/keyrings/$1.asc"
+  download "$key_url" "$tmp_dir/$name.asc" || return 1
+  install -d -m 0755 /etc/apt/keyrings || return 1
+  install -m 0644 "$tmp_dir/$name.asc" "$key" || return 1
+  printf 'deb [arch=%s signed-by=%s] %s\n' "$(dpkg --print-architecture)" "$key" "$repository" \
+    > "$tmp_dir/$name.list" || return 1
+  install -m 0644 "$tmp_dir/$name.list" "/etc/apt/sources.list.d/$name.list" || return 1
+  apt_update || return 1
+}
+
+# Prints this system's distribution and codename in Docker's repository, such
+# as "ubuntu noble". Ubuntu derivatives name the Ubuntu release they follow.
+docker_repository_suite() (
+  # shellcheck disable=SC1091
+  source /etc/os-release
+  if [[ -n "${UBUNTU_CODENAME:-}" ]]; then
+    printf 'ubuntu %s' "$UBUNTU_CODENAME"
+  elif [[ "${ID:-}" == debian && -n "${VERSION_CODENAME:-}" ]]; then
+    printf 'debian %s' "$VERSION_CODENAME"
+  else
+    exit 1
+  fi
+)
+
+install_docker() {
+  local suite distribution codename repository
+  suite="$(is_debian_family && docker_repository_suite)" || return 1
+  read -r distribution codename <<<"$suite"
+  repository="https://download.docker.com/linux/$distribution"
+  log "Installing Docker from Docker's package repository"
+  apt_update || return 1
+  if [[ -z "$(apt_candidate docker-ce)" ]]; then
+    download "$repository/dists/$codename/Release" "$tmp_dir/docker-release" || return 1
+    add_apt_source docker "$repository/gpg" "$repository $codename stable" || return 1
+  fi
+  # Another container runtime on this server may be in use, so never remove it.
+  apt_get install -y --no-remove docker-ce docker-ce-cli containerd.io docker-compose-plugin || return 1
+  systemctl enable --now docker || return 1
+}
+
+# Adds Compose to a Docker that is already here. Docker's repository, Ubuntu,
+# and Debian each name the package differently, and an older docker-compose is
+# the unsupported v1.
+install_docker_compose() {
+  local package version
+  is_debian_family || return 1
+  log "Adding Docker Compose"
+  apt_update || return 1
+  for package in docker-compose-plugin docker-compose-v2 docker-compose; do
+    version="$(apt_candidate "$package")"
+    if [[ -n "$version" ]] && dpkg --compare-versions "$version" ge 2; then
+      apt_get install -y --no-remove --no-install-recommends "$package"
+      return
+    fi
+  done
+  return 1
+}
+
+ensure_docker() {
+  if ! command -v docker >/dev/null 2>&1; then
+    install_docker \
+      || die "could not install Docker; install it from $DOCKER_HELP_URL and run the installer again"
+  elif ! docker compose version >/dev/null 2>&1; then
+    install_docker_compose \
+      || die "could not add Docker Compose v2; install it from https://docs.docker.com/compose/install/ and run the installer again"
+  fi
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
+  docker info >/dev/null 2>&1 \
+    || die "Docker is installed but not running; start it with 'systemctl start docker' and run the installer again"
+}
+
+# Ubuntu 22.04 has no Caddy package.
+install_caddy() {
+  if [[ -z "$(apt_candidate caddy)" ]]; then
+    add_apt_source caddy-stable https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+      "https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main" || return 1
+  fi
+  apt_get install -y caddy || return 1
 }
 
 install_native_binary() {
@@ -1039,13 +1171,14 @@ validate_postgres_client_compatibility() {
 
 configure_local_postgres() {
   local password="$1"
-  DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql || return 1
+  apt_get install -y postgresql || return 1
   systemctl enable --now postgresql || return 1
   if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='walnutcms'" | grep -q 1; then
     runuser -u postgres -- createuser walnutcms || return 1
   fi
-  runuser -u postgres -- psql --set=password="$password" \
-    --command="ALTER ROLE walnutcms WITH LOGIN PASSWORD :'password';" >/dev/null || return 1
+  # psql replaces :'password' only in SQL it reads from standard input.
+  runuser -u postgres -- psql --set=ON_ERROR_STOP=1 --set=password="$password" \
+    <<<"ALTER ROLE walnutcms WITH LOGIN PASSWORD :'password';" >/dev/null || return 1
   if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='walnutcms'" | grep -q 1; then
     runuser -u postgres -- createdb --owner=walnutcms walnutcms || return 1
   fi
@@ -1143,14 +1276,9 @@ resume_native_proxy() {
   app_url="$(read_env_value APP_URL)"
   [[ "$app_url" =~ ^https?://[^/[:space:]]+/?$ ]] \
     || die "the preserved native APP_URL is missing or invalid"
-  if [[ "$app_url" == http://* ]]; then
-    site_address="${app_url%/}"
-  else
-    site_address="${app_url#https://}"
-    site_address="${site_address%/}"
-  fi
+  site_address="$(site_address_for "$app_url")"
   if ! caddy_installed; then
-    DEBIAN_FRONTEND=noninteractive apt-get install -y caddy || return 1
+    install_caddy || return 1
   fi
   install_native_proxy_config "$site_address" || return 1
 }
@@ -1419,7 +1547,9 @@ resume_native_install() {
 
   if install_phase_before "$phase" migrated; then
     log "Migrating the preserved native deployment"
-    systemctl start walnutcms-migrate.service \
+    # The migrate unit drains running processes first, which needs a schema that
+    # a new database does not have. The services are already stopped here.
+    native_command migrate \
       || die "native migration failed; services remain stopped at the migration checkpoint"
     persist_install_phase migrated
     phase=migrated
@@ -1469,27 +1599,28 @@ install_native() {
   fi
 
   log "Installing native prerequisites"
-  apt-get update
-  DEBIAN_FRONTEND=noninteractive apt-get install -y bzip2 ca-certificates curl postgresql-client
+  apt_update || die "could not refresh the package lists"
+  apt_get install -y bzip2 ca-certificates curl postgresql-client
 
   local database_choice database_url postgres_password="" proxy_choice app_url site_address bind_address target_version
   target_version="$(initial_install_version)"
-  database_choice="$(prompt "Database: local PostgreSQL or existing URL" "local")"
+  prompt "Database: local PostgreSQL or existing URL" "local"
+  database_choice="$answer"
   case "$database_choice" in
     local)
       postgres_password="$(random_hex)"
       database_url="postgres://walnutcms:${postgres_password}@127.0.0.1:5432/walnutcms?sslmode=disable"
       ;;
     existing)
-      database_url="$(prompt_secret "Existing PostgreSQL DATABASE_URL")"
+      prompt_secret "Existing PostgreSQL DATABASE_URL"
+      database_url="$answer"
       [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
       ;;
     *) die "choose local or existing" ;;
   esac
-  proxy_choice="$(prompt "Configure Caddy reverse proxy and HTTPS" "yes")"
-  mapfile -t public_config < <(configure_public_url)
-  app_url="${public_config[0]}"
-  site_address="${public_config[1]}"
+  prompt "Configure Caddy reverse proxy and HTTPS" "yes"
+  proxy_choice="$answer"
+  configure_public_url
   bind_address=0.0.0.0
   if [[ "$proxy_choice" == yes ]]; then
     bind_address=127.0.0.1
@@ -1563,7 +1694,12 @@ install_command() {
     refuse_initialized_install
   fi
   ensure_base_tools
-  [[ -n "$mode" ]] || mode="$(prompt "Deployment mode: compose or native" "compose")"
+  if [[ -z "$mode" ]]; then
+    command -v docker >/dev/null 2>&1 || is_debian_family \
+      || die "this system needs Docker first; install it from $DOCKER_HELP_URL and run the installer again"
+    prompt "Deployment mode: compose or native" "compose"
+    mode="$answer"
+  fi
   case "$mode" in
     compose) install_compose ;;
     native) install_native ;;
@@ -1596,7 +1732,7 @@ resume_compose_upgrade() {
   if install_phase_before "$phase" migrated; then
     # The new migration image drains old API and worker work. If a process
     # cannot acknowledge the barrier, the upgrade fails instead of racing it.
-    compose_for_version "$target_version" run --rm migrate migrate --drain \
+    compose_for_version "$target_version" run --rm -T migrate migrate --drain \
       || die "Compose upgrade migration failed at the preserved checkpoint"
     persist_upgrade_phase migrated
     phase=migrated
