@@ -26,25 +26,26 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # and its known vulnerabilities, until their next release. Building the same
 # source here gives them our patched Go and golang.org/x/net.
 FROM --platform=$BUILDPLATFORM golang:1.26.12-bookworm AS tools
-ARG TARGETOS
-ARG TARGETARCH
 ENV CGO_ENABLED=0
-# restic v0.20.0
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+# restic v0.20.0 and Docker Compose v5.8.1. This runs once for all platforms:
+# parallel `go get` runs that share a module cache can leave go.sum incomplete.
+RUN --mount=type=cache,target=/go/pkg/mod \
     git init -q /src/restic && cd /src/restic \
     && git fetch -q --depth 1 https://github.com/restic/restic 9c88ff768f10c192dc6a87619a65a16374080e33 \
     && git checkout -q FETCH_HEAD \
     && go get golang.org/x/net@v0.64.0 \
-    && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags disable_grpc_modules \
-         -ldflags '-s -w' -o /out/restic ./cmd/restic
-# Docker Compose v5.8.1
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    git init -q /src/compose && cd /src/compose \
+    && git init -q /src/compose && cd /src/compose \
     && git fetch -q --depth 1 https://github.com/docker/compose 60046ef6022f64924562cb01806aaee0353ea5a1 \
     && git checkout -q FETCH_HEAD \
-    && go get golang.org/x/net@v0.64.0 \
-    && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags e2e \
-         -ldflags '-s -w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose ./cmd
+    && go get golang.org/x/net@v0.64.0
+ARG TARGETOS
+ARG TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    cd /src/restic && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags disable_grpc_modules \
+      -ldflags '-s -w' -o /out/restic ./cmd/restic
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    cd /src/compose && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags e2e \
+      -ldflags '-s -w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose ./cmd
 
 # The updater service of a Compose installation switches releases with the
 # Docker CLI. Only that service gets the Docker socket; everywhere else these
