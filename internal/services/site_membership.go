@@ -45,7 +45,7 @@ func roleSpansSites(role string) bool {
 // cache: the cache could be stale on this replica, and refreshing it would
 // need a second pool connection while tx holds one.
 func assertSiteCountWithinLimit(tx *gorm.DB, userID string, addingSiteID string) error {
-	restricted, err := readBoolSetting(tx, settingRestrictUsersToSingleSite, false)
+	restricted, err := readSetting(tx, settingRestrictUsersToSingleSite, false)
 	if err != nil || !restricted {
 		return err
 	}

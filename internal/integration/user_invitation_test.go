@@ -47,7 +47,7 @@ func TestCreatedUserSetsPasswordThroughInvitation(t *testing.T) {
 		t.Fatal("expected the response to report the invitation")
 	}
 	message := singleDeliveredEmail(t, env, "invited@example.com")
-	if message.Subject != "You've Been Invited to "+fixtures.Site.Name {
+	if message.Subject != "You’re invited to "+fixtures.Site.Name {
 		t.Fatalf("unexpected subject %q", message.Subject)
 	}
 	first := emailToken(t, message)
@@ -125,7 +125,7 @@ func TestInvitedSuperAdminWithoutPasswordIsNotUsable(t *testing.T) {
 		"email": "owner@example.com", "name": "Owner", "role": string(models.RoleSuperAdmin),
 	})
 	message := singleDeliveredEmail(t, env, "owner@example.com")
-	if message.Subject != "You've Been Invited to WalnutCMS" {
+	if message.Subject != "You’re invited to WalnutCMS" {
 		t.Fatalf("expected the instance name in the subject, got %q", message.Subject)
 	}
 
@@ -154,7 +154,7 @@ func TestAddingUserToSiteQueuesOneAccessEmail(t *testing.T) {
 		}
 	}
 	message := singleDeliveredEmail(t, env, fixtures.Editor.Email)
-	if message.Subject != "You Now Have Access to "+fixtures.SecondarySite.Name || !strings.HasSuffix(emailLink(t, message), "/login") {
+	if message.Subject != "You now have access to "+fixtures.SecondarySite.Name || !strings.HasSuffix(emailLink(t, message), "/login") {
 		t.Fatalf("unexpected access email %#v", message)
 	}
 

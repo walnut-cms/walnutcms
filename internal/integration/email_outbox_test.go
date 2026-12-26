@@ -74,6 +74,7 @@ func useConfiguredEmail(t *testing.T) {
 func TestForgotPasswordQueuesUsableResetLinkWithCooldown(t *testing.T) {
 	env, fixtures := setupSeed(t)
 	useConfiguredEmail(t)
+	testsupport.SetSetting(t, "site_name", "Acme Newsroom")
 
 	request := map[string]string{"email": fixtures.Author.Email}
 	if response := env.Request(t, http.MethodPost, "/api/auth/forgot-password", request, nil); response.Code != http.StatusOK {
@@ -91,6 +92,9 @@ func TestForgotPasswordQueuesUsableResetLinkWithCooldown(t *testing.T) {
 	message := singleDeliveredEmail(t, env, fixtures.Author.Email)
 	if !strings.Contains(emailLink(t, message), "/reset-password?token=") {
 		t.Fatalf("expected a reset link, got %q", emailLink(t, message))
+	}
+	if !strings.Contains(message.HTML, "Acme Newsroom") || !strings.Contains(message.HTML, fixtures.Author.Email) {
+		t.Fatalf("expected the email to name the instance and the account:\n%s", message.HTML)
 	}
 	if err := env.DB.First(&queued, "id = ?", queued.ID).Error; err != nil {
 		t.Fatalf("reload queued email: %v", err)
@@ -244,7 +248,7 @@ func TestApprovingUserQueuesOneApprovalEmail(t *testing.T) {
 		}
 	}
 	message := singleDeliveredEmail(t, env, fixtures.PendingUser.Email)
-	if message.Subject != "Your Account Has Been Approved" || !strings.HasSuffix(emailLink(t, message), "/login") {
+	if message.Subject != "Your account is approved" || !strings.HasSuffix(emailLink(t, message), "/login") {
 		t.Fatalf("unexpected approval email %#v", message)
 	}
 }

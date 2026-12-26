@@ -59,11 +59,11 @@ func (s *SettingsService) AccountAccessPolicy() AccountAccessPolicy {
 // cache, so checks inside a transaction see committed values and reuse its
 // connection.
 func ReadAccountAccessPolicy(db *gorm.DB) (AccountAccessPolicy, error) {
-	verification, err := readBoolSetting(db, settingRequireEmailVerification, DefaultRequireEmailVerification)
+	verification, err := readSetting(db, settingRequireEmailVerification, DefaultRequireEmailVerification)
 	if err != nil {
 		return AccountAccessPolicy{}, err
 	}
-	approval, err := readBoolSetting(db, settingRequireAdminApproval, true)
+	approval, err := readSetting(db, settingRequireAdminApproval, true)
 	if err != nil {
 		return AccountAccessPolicy{}, err
 	}

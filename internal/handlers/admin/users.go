@@ -593,7 +593,6 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	instanceName := services.GetSettings().GetSiteName()
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&user).Error; err != nil {
 			return err
@@ -611,7 +610,7 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if emailConfigured {
-			return services.QueueUserInvitation(tx, &user, instanceName)
+			return services.QueueUserInvitation(tx, &user)
 		}
 		return nil
 	}); err != nil {
@@ -654,7 +653,6 @@ func (h *Handler) SendUserInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	instanceName := services.GetSettings().GetSiteName()
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		var user models.User
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
@@ -673,7 +671,7 @@ func (h *Handler) SendUserInvitation(w http.ResponseWriter, r *http.Request) {
 		if policy.Check(&user) != services.AccountAccessAllowed {
 			return errCannotSignIn
 		}
-		return services.QueueUserInvitation(tx, &user, instanceName)
+		return services.QueueUserInvitation(tx, &user)
 	})
 	switch {
 	case err == nil:

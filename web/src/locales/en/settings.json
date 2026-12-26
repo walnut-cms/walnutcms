@@ -11,7 +11,7 @@
     "title": "Instance",
     "description": "How this WalnutCMS instance presents itself.",
     "name": "Instance name",
-    "nameHint": "Shown in the sidebar, on the sign-in screen and in authenticator apps."
+    "nameHint": "Shown in the sidebar, on the sign-in screen, in account emails and in authenticator apps."
   },
   "uploads": {
     "title": "File uploads",
