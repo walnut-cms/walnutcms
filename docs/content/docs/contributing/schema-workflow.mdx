@@ -53,8 +53,9 @@ hand-written SQL in a migration:
   `CREATE EXTENSION IF NOT EXISTS` statement and its down migration ends with
   the matching `DROP EXTENSION`.
 
-To depend on another extension, add it to the list in `scripts/atlas_dev.sh`
-and to those hand-written statements. The CMS uses only `pg_trgm`, which
+To depend on another extension, add it to the list in `scripts/atlas_dev.sh`.
+Then add the same hand-written statements to the new migration that first needs
+it, and run `make schema-hash`. The CMS uses only `pg_trgm`, which
 PostgreSQL 13 and later trust: a role with `CREATE` on the database can install
 it without superuser rights.
 
@@ -90,34 +91,26 @@ go run ./cmd/server migrate
 The normal server startup checks schema readiness and asks for migration when
 needed. It does not automatically apply pending migrations.
 
-## The baseline migrations
+## Existing migrations never change
 
-Until the first stable release, `migrations/` holds one Atlas-generated baseline
-that is regenerated, not appended to. Schema changes may replace that baseline. Developers
-must explicitly recreate affected local databases and development backups; the
-application and migration commands never drop a developer's database automatically.
+The schema has been public since `v1.0.0-beta.1`, and installed databases record
+the checksum of every migration they applied. Every schema change therefore
+appends a new migration:
 
-The baseline is a fixed pair of migrations, not a single file:
+- Never edit, rename, delete, or regenerate a migration that is on `main`. Fix a
+  mistake with another migration.
+- A migration that exists only on your branch can still be regenerated. A
+  database that already applied the old version refuses the new one, so try
+  unfinished migrations on a scratch database.
+- After pulling new migrations, run `make migrate`. Nobody should have to
+  recreate a database because of a schema change.
+
+The first two migrations are the baseline:
 
 | Migration | Contents |
 |---|---|
 | `20260822220207_initial_schema` | The application schema, applied before the migration ledger exists |
 | `20260930204152_release_compatibility` | The migration ledger tables (`SchemaCompatibilityState`, `MigrationReceipt`, `MigrationAttempt`, `DataMigrationProgress`, `TrustedReleaseManifest`) |
 
-The migration runner treats these first two migrations as the ledger bootstrap
-and recovers them differently from later ones, so collapsing them into one file
-breaks it. Do not append a third migration before the first stable deployment.
-To change the schema, regenerate the pair:
-
-1. Delete both migrations and `atlas.sum`.
-2. Remove the five ledger models from `cmd/schema-loader` for the moment.
-3. Run `bash scripts/atlas_dev.sh migrate diff --env gorm initial_schema`.
-4. Restore the ledger models, then run
-   `bash scripts/atlas_dev.sh migrate diff --env gorm release_compatibility`.
-5. Rename the generated files back to the IDs above.
-6. Re-add the hand-written extension statements described above, then run
-   `make schema-hash`.
-
-After the first stable deployment, preserve the existing migrations and append
-Atlas-generated migrations for compatible changes. The repository instructions
-in `AGENTS.md` define when that transition happens.
+The migration runner treats them as the ledger bootstrap and recovers them
+differently from later ones, so they must stay the first two, unchanged.

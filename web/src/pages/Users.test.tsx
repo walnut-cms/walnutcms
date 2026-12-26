@@ -231,4 +231,79 @@ describe('Users page', () => {
       'User created successfully. They must change their password on first sign in.',
     );
   }, 20000);
+
+  it('invites a user without a password and sends the invitation again', async () => {
+    const user = userEvent.setup();
+    let users = [createUser()];
+    let requestBody: Record<string, unknown> | undefined;
+    const invited: string[] = [];
+
+    server.use(
+      http.get('/api/admin/users', () =>
+        HttpResponse.json({
+          data: {
+            data: users,
+            total: users.length,
+            page: 1,
+            per_page: 20,
+            total_pages: 1,
+            invitations_available: true,
+          },
+        }),
+      ),
+      http.post('/api/admin/users', async ({ request }) => {
+        requestBody = (await request.json()) as Record<string, unknown>;
+        const created = createUser({
+          id: 'user-9',
+          name: 'New user',
+          email: 'new@example.com',
+          must_change_password: true,
+        });
+        users = [created, ...users];
+        return HttpResponse.json(
+          { data: { ...created, invitation_sent: true } },
+          { status: 201 },
+        );
+      }),
+      http.post('/api/admin/users/:id/invitation', ({ params }) => {
+        invited.push(String(params.id));
+        return HttpResponse.json({ data: { message: 'Invitation sent' } });
+      }),
+    );
+
+    renderWithProviders(<Users />);
+    await screen.findByText('Team Member');
+
+    await user.click(screen.getByRole('button', { name: /New user/i }));
+    await user.type(screen.getByLabelText(/^Name$/i), 'New user');
+    await user.type(screen.getByLabelText(/^Email$/i), 'new@example.com');
+    expect(
+      screen.getByLabelText('Temporary password (optional)'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: /Assigned site/i }));
+    await user.click(screen.getByRole('option', { name: /Primary Site/i }));
+    await user.click(screen.getByRole('button', { name: /^Create user$/i }));
+
+    await screen.findByText('new@example.com');
+    expect(requestBody).not.toHaveProperty('password');
+    expect(toast.success).toHaveBeenCalledWith(
+      'User created. They will get an email with a link to set their password.',
+    );
+
+    // Someone who already set their password has nothing to be invited to.
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Team Member' }),
+    );
+    expect(screen.queryByText('Send invitation')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for New user' }),
+    );
+    await user.click(screen.getByText('Send invitation'));
+    await waitFor(() => expect(invited).toEqual(['user-9']));
+    expect(toast.success).toHaveBeenCalledWith(
+      'Invitation sent to new@example.com',
+    );
+  }, 20000);
 });

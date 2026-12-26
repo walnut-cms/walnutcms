@@ -58,7 +58,7 @@
     "defaultRoleHint": "Accounts created by sign-up start with this role.",
     "verificationNeedsEmail": "Email verification is on, but the email plugin cannot send. New sign-ups fail until you set up the plugin or turn verification off.",
     "emailDelivery": "Email delivery",
-    "emailDeliveryHint": "Verification, password reset and approval emails are sent by the email plugin.",
+    "emailDeliveryHint": "Invitations, password resets and other account emails are sent by the email plugin.",
     "emailReady": "Ready",
     "emailNotConfigured": "Not configured",
     "emailDisabled": "Disabled",

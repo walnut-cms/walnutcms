@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -55,11 +56,11 @@ func emailLink(t *testing.T, message plugins.EmailMessage) string {
 func emailToken(t *testing.T, message plugins.EmailMessage) string {
 	t.Helper()
 	link := emailLink(t, message)
-	_, token, found := strings.Cut(link, "?token=")
-	if !found || token == "" {
+	parsed, err := url.Parse(link)
+	if err != nil || parsed.Query().Get("token") == "" {
 		t.Fatalf("expected a token in link %q", link)
 	}
-	return token
+	return parsed.Query().Get("token")
 }
 
 func useConfiguredEmail(t *testing.T) {

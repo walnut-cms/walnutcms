@@ -48,11 +48,13 @@ Rules:
 - Do not use GORM `AutoMigrate` as the production migration strategy
 - If a DB rule exists, it should be represented in the model/schema definition, not only in generated SQL
 - Legacy models that are no longer part of the real schema must not be included in the Atlas schema loader
-- Until the first stable deployment is declared, the migration directory is one
-  resettable Atlas-generated baseline. Schema changes may replace that baseline,
-  and developers must recreate local databases and development backups.
-- After the first stable deployment, stop replacing the baseline and append
-  Atlas-generated migrations for every compatible schema change.
+- The schema has been public since `v1.0.0-beta.1`. Every schema change, however
+  small, appends a new Atlas-generated migration with `make schema-diff`
+- Never edit, rename, renumber, delete, or regenerate a migration that is on
+  `main`, including the two baseline migrations. Fix a mistake with another migration
+- Older releases must keep working after a migration, because rollback never
+  reverses one. When the safety check flags a migration, add its review to
+  `migrations/compatibility.go`
 
 Commands:
 - `make schema-inspect` - inspect the SQL Atlas derives from the Go models
@@ -61,7 +63,7 @@ Commands:
 
 Expectation:
 - When changing schema, update the GORM models first, generate migrations from the tool, and verify the generated SQL rather than hand-authoring migration files.
-- Never automatically drop a developer's database when the development baseline changes.
+- Never automatically drop a developer's database, and never ask developers to recreate it for a schema change. `make migrate` must be enough.
 
 ## Core Priorities
 

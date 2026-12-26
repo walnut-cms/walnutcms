@@ -69,7 +69,7 @@ func (p *EmailPlugin) Descriptor() Descriptor {
 	return Descriptor{
 		ID:           EmailPluginID,
 		Name:         "Email",
-		Description:  "Password reset, verification, and approval emails through Amazon SES or Resend.",
+		Description:  "Account emails, such as invitations and password resets, through Amazon SES or Resend.",
 		Kind:         "builtin",
 		Source:       "core",
 		Version:      "1.1.0",

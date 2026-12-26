@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
-import { api } from '@/lib/api';
+import { type ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/utils';
 
 const MIN_PASSWORD_LENGTH = 15;
@@ -26,6 +26,25 @@ export function ResetPassword() {
   const [reset, setReset] = useState(false);
   const [error, setError] = useState('');
   const token = searchParams.get('token') ?? '';
+  // Kept in state because the query string is cleared once the link is used.
+  const [invited] = useState(() => searchParams.has('invite'));
+  const copy = invited
+    ? {
+        title: t('acceptInvitation.title'),
+        description: t('acceptInvitation.description'),
+        submit: t('acceptInvitation.submit'),
+        submitting: t('acceptInvitation.submitting'),
+        done: t('acceptInvitation.done'),
+        doneHint: t('acceptInvitation.doneHint'),
+      }
+    : {
+        title: t('resetPassword.title'),
+        description: t('resetPassword.description'),
+        submit: t('account:password.update'),
+        submitting: t('account:password.updating'),
+        done: t('resetPassword.updated'),
+        doneHint: t('resetPassword.updatedHint'),
+      };
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +65,11 @@ export function ResetPassword() {
       setConfirmPassword('');
       setSearchParams({}, { replace: true });
     } catch (failure) {
-      setError(errorMessage(failure, t('resetPassword.failed')));
+      setError(
+        invited && (failure as Partial<ApiError>).code === 'invalid_token'
+          ? t('acceptInvitation.invalid')
+          : errorMessage(failure, t('resetPassword.failed')),
+      );
     } finally {
       setBusy(false);
     }
@@ -57,14 +80,10 @@ export function ResetPassword() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle>
-            <h1>
-              {reset ? t('resetPassword.updated') : t('resetPassword.title')}
-            </h1>
+            <h1>{reset ? copy.done : copy.title}</h1>
           </CardTitle>
           <CardDescription>
-            {reset
-              ? t('resetPassword.updatedHint')
-              : t('resetPassword.description')}
+            {reset ? copy.doneHint : copy.description}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -113,9 +132,7 @@ export function ResetPassword() {
                 />
               </div>
               <Button type="submit" className="w-full" disabled={busy}>
-                {busy
-                  ? t('account:password.updating')
-                  : t('account:password.update')}
+                {busy ? copy.submitting : copy.submit}
               </Button>
             </form>
           )}

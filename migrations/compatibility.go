@@ -28,7 +28,9 @@ type Review struct {
 // Reviews is keyed by the migration ID (its 14-digit timestamp prefix). Add an
 // entry in the same change that adds the migration. Published entries, like
 // published migrations, are immutable.
-var Reviews = map[int64]Review{}
+var Reviews = map[int64]Review{
+	20261226174219: {Compatibility: OlderReleasesCompatible, Reason: "the email kind check is replaced by one that allows two more kinds, so every kind older releases write stays valid"},
+}
 
 // BreaksOlderReleasesAt reports whether the migration raises the rollback floor.
 func BreaksOlderReleasesAt(id int64) bool {

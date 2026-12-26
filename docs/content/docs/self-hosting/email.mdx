@@ -1,6 +1,6 @@
 ---
 title: Email
-description: Send password reset, verification, and approval emails through Amazon SES or Resend.
+description: Send invitations, password resets, and other account emails through Amazon SES or Resend.
 icon: Mail
 ---
 
@@ -9,11 +9,14 @@ import { Callout } from 'fumadocs-ui/components/callout';
 The built-in email plugin sends WalnutCMS's own emails through
 [Amazon SES](#prepare-amazon-ses) or [Resend](#prepare-resend):
 
+- Invitations for users an admin creates, with a link to set their password
+- Notices to users who are added to another site
 - Password reset emails
 - Email verification for user registration
 - Account approval notifications
 
-Email is optional. Without it, password reset is unavailable and **Require email
+Email is optional. Without it, admins give new users a temporary password
+themselves, password reset is unavailable, and **Require email
 verification** stays off, so new accounts only wait for admin approval.
 
 ## Configure

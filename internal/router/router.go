@@ -333,6 +333,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 					r.With(middleware.RequireSuperAdmin, middleware.RequireRecentReauthentication).Delete("/two-factor", adminAPI.AdminResetTwoFactor)
 					r.With(middleware.RequireRecentReauthentication).Delete("/", adminAPI.DeleteUser)
 					r.With(middleware.RequireRecentReauthentication).Post("/approve", adminAPI.ApproveUser)
+					r.With(middleware.RequireRecentReauthentication).Post("/invitation", adminAPI.SendUserInvitation)
 					r.Get("/sites", adminAPI.GetUserSiteRoles)
 					r.With(middleware.RequirePermission(middleware.PermAssignRoles), middleware.RequireRecentReauthentication).Post("/sites", adminAPI.SetUserSiteRole)
 					r.With(middleware.RequirePermission(middleware.PermAssignRoles), middleware.RequireRecentReauthentication).Delete("/sites/{siteId}", adminAPI.RemoveUserSiteRole)

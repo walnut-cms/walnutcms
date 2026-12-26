@@ -60,19 +60,20 @@ Use it for REST/admin/plugin client generation. GraphQL operations are defined i
 
 ## Schema changes
 
-Until the first stable deployment, this repository carries one resettable Atlas-generated
-baseline under [`migrations/`](./migrations), generated from the GORM models in
-[`internal/models/`](./internal/models). The baseline is a fixed pair:
-`initial_schema` creates the application schema and `release_compatibility` creates the
-migration ledger tables. The migration runner depends on that split, so fold schema
-changes into the pair and regenerate both files instead of appending a third migration.
-The [schema workflow](./docs/content/docs/contributing/schema-workflow.mdx#the-baseline-migrations)
-lists the steps. See also the [repository rules](./AGENTS.md#schema-workflow).
+The schema is defined by the GORM models in [`internal/models/`](./internal/models),
+and [`migrations/`](./migrations) holds the SQL Atlas generates from them. After
+changing a model, append a migration:
 
-After pulling a baseline change, recreate local databases and development backups.
-Do not rely on in-place upgrades of older development schemas. The project does not
-auto-drop developer databases. After the first stable deployment, schema changes
-will use append-only migrations.
+```bash
+make schema-diff name=describe_change
+make migrate
+```
+
+Released databases already contain the existing migrations, so never edit, delete, or
+regenerate one that is on `main`. After pulling new migrations, run `make migrate`;
+your local data stays. See the
+[schema workflow](./docs/content/docs/contributing/schema-workflow.mdx) and the
+[repository rules](./AGENTS.md#schema-workflow).
 
 ## License
 

@@ -75,7 +75,7 @@ function createPluginState(): PluginState {
         id: 'email.aws_ses',
         name: 'Email',
         description:
-          'Password reset, verification, and approval emails through Amazon SES or Resend.',
+          'Account emails, such as invitations and password resets, through Amazon SES or Resend.',
         kind: 'builtin' as const,
         source: 'core',
         version: '1.0.0',

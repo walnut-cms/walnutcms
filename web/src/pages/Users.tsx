@@ -1,4 +1,5 @@
 import {
+  EnvelopeSimple,
   Eye,
   MagnifyingGlass,
   Plus,
@@ -81,12 +82,14 @@ interface UserListResponse {
   page: number;
   per_page: number;
   total_pages: number;
+  /** Whether new users can be emailed a link to set their password. */
+  invitations_available?: boolean;
 }
 
 interface CreateUserRequest {
   name: string;
   email: string;
-  password: string;
+  password?: string;
   role: string;
   site_id: string;
 }
@@ -101,7 +104,7 @@ export function Users() {
   const [showUserDialog, setShowUserDialog] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [siteAssignmentId, setSiteAssignmentId] = useState('');
-  const [createForm, setCreateForm] = useState<CreateUserRequest>({
+  const [createForm, setCreateForm] = useState({
     name: '',
     email: '',
     password: '',
@@ -213,10 +216,14 @@ export function Users() {
 
   const createUserMutation = useMutation({
     mutationFn: (payload: CreateUserRequest) =>
-      api.post<User>('/admin/users', payload),
-    onSuccess: () => {
+      api.post<User & { invitation_sent?: boolean }>('/admin/users', payload),
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.users });
-      toast.success(t('toasts.created'));
+      toast.success(
+        created.invitation_sent
+          ? t('toasts.createdInvited')
+          : t('toasts.created'),
+      );
       setCreateForm({
         name: '',
         email: '',
@@ -225,6 +232,17 @@ export function Users() {
         site_id: '',
       });
       setShowCreateDialog(false);
+    },
+    onError: (error: Error) => {
+      toast.error(errorMessage(error));
+    },
+  });
+
+  const sendInvitationMutation = useMutation({
+    mutationFn: (user: User) =>
+      api.post(`/admin/users/${user.id}/invitation`, {}),
+    onSuccess: (_, user) => {
+      toast.success(t('toasts.invitationSent', { email: user.email }));
     },
     onError: (error: Error) => {
       toast.error(errorMessage(error));
@@ -296,7 +314,7 @@ export function Users() {
     createUserMutation.mutate({
       name: createForm.name.trim(),
       email: createForm.email.trim(),
-      password: createForm.password,
+      password: createForm.password || undefined,
       role: createForm.role,
       site_id: createForm.site_id,
     });
@@ -304,6 +322,7 @@ export function Users() {
 
   const users = data?.data || [];
   const totalPages = data?.total_pages || 1;
+  const invitationsAvailable = data?.invitations_available ?? false;
   const assignedSiteIds = new Set(
     userSiteRoles.map((siteRole) => siteRole.site_id),
   );
@@ -475,6 +494,20 @@ export function Users() {
                             {t('actions.approve')}
                           </DropdownMenuItem>
                         )}
+                        {invitationsAvailable &&
+                          user.must_change_password &&
+                          user.is_active &&
+                          user.is_approved && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                sendInvitationMutation.mutate(user)
+                              }
+                              disabled={sendInvitationMutation.isPending}
+                            >
+                              <EnvelopeSimple className="h-4 w-4" />
+                              {t('actions.sendInvitation')}
+                            </DropdownMenuItem>
+                          )}
                         <DropdownMenuItem
                           onClick={() => handleToggleActive(user)}
                         >
@@ -689,7 +722,11 @@ export function Users() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('new')}</DialogTitle>
-            <DialogDescription>{t('create.description')}</DialogDescription>
+            <DialogDescription>
+              {invitationsAvailable
+                ? t('create.invitationDescription')
+                : t('create.description')}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
@@ -717,7 +754,9 @@ export function Users() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="create-user-password">
-                {t('create.password')}
+                {invitationsAvailable
+                  ? t('create.passwordOptional')
+                  : t('create.password')}
               </Label>
               <PasswordInput
                 id="create-user-password"
@@ -732,7 +771,18 @@ export function Users() {
                 placeholder={t('create.passwordPlaceholder', {
                   count: PASSWORD_MIN_LENGTH,
                 })}
+                aria-describedby={
+                  invitationsAvailable ? 'create-user-password-hint' : undefined
+                }
               />
+              {invitationsAvailable && (
+                <p
+                  id="create-user-password-hint"
+                  className="text-sm text-muted-foreground"
+                >
+                  {t('create.passwordOptionalHint')}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="create-user-role">{t('columns.role')}</Label>

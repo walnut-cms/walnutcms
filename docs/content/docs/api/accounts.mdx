@@ -75,7 +75,9 @@ This endpoint returns a generic success message regardless of whether the email 
 
 ## Reset password
 
-Reset password using a valid reset token received via email.
+Set a new password with the token from a password reset or [invitation](/docs/api/users#send-invitation) email.
+The token works once. Using it, or changing the password another way, ends every
+other outstanding link for the account.
 
 ```
 POST /api/auth/reset-password
@@ -116,9 +118,9 @@ delivered.
 
 ## Transactional email delivery
 
-Password reset, verification, and account approval emails are written to an
-outbox in the same database transaction as the token or approval they announce,
-then delivered by API processes, where the email plugin runs. Failed sends are
+Password reset, verification, account approval, invitation, and site access
+emails are written to an outbox in the same database transaction as the change
+they announce, then delivered by API processes, where the email plugin runs. Failed sends are
 retried with exponential backoff, starting at 30 seconds and capped at 30
 minutes, for up to eight attempts or until the message's link expires. Message
 bodies are encrypted at rest and cleared once a message is sent or abandoned;

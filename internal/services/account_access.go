@@ -98,15 +98,15 @@ func (p AccountAccessPolicy) Check(user *models.User) AccountAccessDenial {
 }
 
 // IsUsableSuperAdmin reports whether user is a super admin who can sign in
-// under the policy.
+// under the policy. One who was invited but has not set a password cannot.
 func (p AccountAccessPolicy) IsUsableSuperAdmin(user *models.User) bool {
-	return user.Role == string(models.RoleSuperAdmin) && p.Check(user) == AccountAccessAllowed
+	return user.Role == string(models.RoleSuperAdmin) && user.PasswordHash != nil && p.Check(user) == AccountAccessAllowed
 }
 
 // countUsableSuperAdmins counts super admins other than excludeUserID who can
-// sign in under the policy. It mirrors Check in SQL.
+// sign in under the policy. It mirrors IsUsableSuperAdmin in SQL.
 func (p AccountAccessPolicy) countUsableSuperAdmins(db *gorm.DB, excludeUserID string) (int64, error) {
-	query := db.Model(&models.User{}).Where("role = ? AND is_active = ?", models.RoleSuperAdmin, true)
+	query := db.Model(&models.User{}).Where("role = ? AND is_active = ? AND password_hash IS NOT NULL", models.RoleSuperAdmin, true)
 	if p.RequireEmailVerification {
 		query = query.Where("is_verified = ?", true)
 	}

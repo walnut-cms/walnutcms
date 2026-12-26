@@ -165,6 +165,9 @@ func applyPasswordChangeTx(tx *gorm.DB, user *models.User, session *models.UserS
 	if err := tx.Model(user).Updates(map[string]interface{}{"password_hash": hash, "must_change_password": false}).Error; err != nil {
 		return err
 	}
+	if err := consumePasswordResetTokens(tx, user.ID, now); err != nil {
+		return err
+	}
 	if err := tx.Delete(&models.UserLoginChallenge{}, "user_id = ?", user.ID).Error; err != nil {
 		return err
 	}

@@ -9,7 +9,7 @@ How the database decides which releases can run is described in
 This page is for people writing migrations. Generate them as described in
 [Schema workflow](/docs/contributing/schema-workflow).
 
-Keep GORM models and the Atlas schema loader as the source of truth. Generate SQL with Atlas. Once stable history is published, never edit, renumber, reuse, or insert behind published migration IDs. Development baseline replacement never automatically resets an installation.
+Keep GORM models and the Atlas schema loader as the source of truth. Generate SQL with Atlas. Every schema change appends a new migration. Never edit, renumber, reuse, or insert behind the ID of a migration that is on `main`.
 
 Use **expand, synchronize/backfill, switch, contract**. Old inserts must remain valid; old updates must preserve newer values. Renames/type changes need retained representations and synchronization covering old writers too. Constraints, defaults, JSON formats, deletion behavior, and background processing are part of compatibility. Preserve originals when conversion is lossy. Purging retained user data is a separate explicit action.
 
