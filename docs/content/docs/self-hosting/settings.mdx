@@ -33,7 +33,7 @@ Each change applies to every API process within a few seconds.
 | Setting | Type | Default | Description |
 |---|---|---|---|
 | `registration_enabled` | boolean | `true` | Allow new user registration. |
-| `require_email_verification` | boolean | `true` | Require users to verify their email before accessing the dashboard. Enabling it is rejected unless the global email plugin is enabled and configured. |
+| `require_email_verification` | boolean | `false` | Require users to verify their email before accessing the dashboard. Enabling it is rejected unless the global email plugin is enabled and configured. |
 | `require_admin_approval` | boolean | `true` | Require admin approval for new accounts. Turning this or `require_email_verification` on is rejected when no super admin could then sign in. |
 | `default_user_role` | string | `author` | Role assigned to newly registered users. One of: `viewer`, `author`, `editor`. |
 | `restrict_users_to_single_site` | boolean | `false` | Limit users without a global `admin` or `super_admin` role to one site. Assignments past the limit return `409 single_site_limit`; memberships that existed when the setting was turned on are kept. See [Sites](/docs/guides/sites#one-site-per-person). |

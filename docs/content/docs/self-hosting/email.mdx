@@ -1,36 +1,49 @@
 ---
 title: Email
-description: Send password reset, verification, and approval emails through Amazon SES.
+description: Send password reset, verification, and approval emails through Amazon SES or Resend.
 icon: Mail
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The built-in Amazon SES plugin sends WalnutCMS's own emails:
+The built-in email plugin sends WalnutCMS's own emails through
+[Amazon SES](#prepare-amazon-ses) or [Resend](#prepare-resend):
 
 - Password reset emails
 - Email verification for user registration
 - Account approval notifications
 
-Without it, password reset and email verification are unavailable, and turning
-on **Require email verification** is refused.
+Email is optional. Without it, password reset is unavailable and **Require email
+verification** stays off, so new accounts only wait for admin approval.
 
 ## Configure
 
-Open **Plugins**, expand the **Email** plugin, and fill in the fields below. Only super
-admins can do this. The plugin uses the Amazon SES v2 API with a static AWS
-access key, and is configured once for the whole instance.
+Open **Plugins**, expand the **Email** plugin, choose a **Provider**, and fill in
+its fields. Required fields are marked with `*`. Only super admins can do this,
+and the plugin is configured once for the whole instance.
 
-| Field | Required | Description |
-|---|---|---|
-| `region` | Yes | AWS Region containing the verified SES identity |
-| `from_email` | Yes | Verified sender address, or an address under a verified domain |
-| `from_name` | Yes | Display name used in the From header |
-| `reply_to_email` | No | Address that receives replies |
-| `access_key_id` | Yes | AWS access key ID; encrypted before storage |
-| `secret_access_key` | Yes | AWS secret access key; encrypted before storage |
+| Field | Provider | Required | Description |
+|---|---|---|---|
+| `provider` | Both | No | `aws_ses` (default) or `resend` |
+| `from_email` | Both | Yes | Verified sender address, or an address under a verified domain |
+| `from_name` | Both | Yes | Display name used in the From header |
+| `reply_to_email` | Both | No | Address that receives replies |
+| `region` | Amazon SES | Yes | AWS Region containing the verified SES identity |
+| `access_key_id` | Amazon SES | Yes | AWS access key ID; encrypted before storage |
+| `secret_access_key` | Amazon SES | Yes | AWS secret access key; encrypted before storage |
+| `resend_api_key` | Resend | Yes | Resend API key; encrypted before storage |
 
-The API returns only `access_key_id_configured` and `secret_access_key_configured`; stored credential values are never returned. Submitting either credential as an empty string preserves the stored value.
+Save the settings, then turn on **Enabled**. The plugin cannot be turned on until
+every required field is saved, and while it is on, incomplete settings are
+refused.
+
+To switch providers, choose the other one and save its fields. The settings of
+the provider you leave stay stored, so you can switch back without entering them
+again. Queued emails go out through the new provider.
+
+Stored credentials are never returned. The API reports only whether each one is
+set, for example `resend_api_key_configured`, and an empty value keeps the
+stored credential.
 
 To configure it through the API instead:
 
@@ -39,14 +52,23 @@ PUT /api/admin/plugins/email.aws_ses/config
 Content-Type: application/json
 
 {
-  "region": "us-east-1",
+  "provider": "resend",
   "from_email": "noreply@example.com",
   "from_name": "WalnutCMS",
   "reply_to_email": "support@example.com",
-  "access_key_id": "AKIA...",
-  "secret_access_key": "..."
+  "resend_api_key": "re_..."
 }
 ```
+
+The plugin ID is `email.aws_ses` for both providers. See
+[Update plugin configuration](/docs/api/plugins#update-plugin-configuration) for
+the Amazon SES fields.
+
+## Require verified addresses
+
+Once the plugin is running, turn on **Require email verification** in
+**Settings → Access** to make new accounts confirm their address. Turn it off
+again before you turn off the email plugin.
 
 ## Prepare Amazon SES
 
@@ -60,18 +82,22 @@ Content-Type: application/json
 
 WalnutCMS sends through the SES shared IP pool. Dedicated IPs are not recommended for this low-volume transactional workload. The CMS does not ingest or persist SES delivery, bounce, or complaint events.
 
-<Callout type="info">
-Enable the email plugin, then turn on **Require email verification** in **Settings → Access** to require it for new accounts.
-</Callout>
-
 <Callout type="warn">
 The plugin must be configured in the same AWS Region as the verified sending identity. Moving an SES account out of the sandbox is also Region-specific.
 </Callout>
 
+## Prepare Resend
+
+1. Add your sending domain in the Resend dashboard and publish the DNS records it shows.
+2. Wait until the domain is verified. `from_email` must use that domain.
+3. Create an API key with **Sending access**. WalnutCMS does not need full access.
+
+WalnutCMS does not ingest or persist Resend delivery, bounce, or complaint events.
+
 ## Delivery and retries
 
 Emails are queued in the database together with the change they announce, so a
-temporary SES failure delays a message instead of losing it. Failed sends are
+temporary provider failure delays a message instead of losing it. Failed sends are
 retried with growing delays, from 30 seconds up to 30 minutes, for up to eight
 attempts or until the link in the message expires. Message bodies are encrypted
 while queued and erased once sent. The log of sent and failed messages is kept

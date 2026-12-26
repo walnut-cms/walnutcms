@@ -842,7 +842,7 @@ paths:
     put:
       operationId: adminUpdatePluginState
       summary: Update plugin state
-      description: Update plugin state.
+      description: Turn a plugin on or off. Turning on a built-in plugin with incomplete settings returns 400 validation_error and lists the missing settings in details.missing. Turning off the email plugin while email verification is required returns 422.
       tags:
         - Plugins Admin
       parameters:
@@ -864,6 +864,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
@@ -9002,8 +9004,15 @@ components:
     UpdateEmailPluginConfigRequest:
       type: object
       properties:
+        provider:
+          type: string
+          enum:
+            - aws_ses
+            - resend
+          description: The service that sends the emails. Omit it to keep the current one, which is aws_ses at first. Only the settings of this provider are updated; the other provider's settings stay stored.
         region:
           type: string
+          description: AWS Region. Used by aws_ses.
         from_email:
           type: string
         from_name:
@@ -9014,6 +9023,9 @@ components:
           type: string
           writeOnly: true
         secret_access_key:
+          type: string
+          writeOnly: true
+        resend_api_key:
           type: string
           writeOnly: true
       x-go-type: admin.UpdateEmailPluginConfigRequest
@@ -9039,7 +9051,8 @@ components:
         - $ref: "#/components/schemas/UpdateEmailPluginConfigRequest"
         - $ref: "#/components/schemas/UpdateOpenAIPluginConfigRequest"
       description: Use email configuration for email.aws_ses and AI configuration for ai.openai. Credential fields
-        are write-only; omitted or empty credentials retain the configured secret.
+        are write-only; omitted or empty credentials retain the configured secret. While the plugin is enabled, incomplete
+        settings are refused with 400 validation_error and listed in details.missing.
     APIBehavior:
       type: object
       properties:

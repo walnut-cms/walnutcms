@@ -98,9 +98,6 @@ func main() {
 	middleware.InitJWT(cfg.JWTSecret)
 	services.InitConfig(cfg)
 	initializeAuditSpool()
-	if err := services.GetSettings().LoadAll(); err != nil {
-		logging.Fatal("Failed to load settings", "error", err)
-	}
 	var cacheMiddleware *middleware.CacheMiddleware
 	if cfg.RunsAPI() {
 		cacheMiddleware = middleware.NewCacheMiddlewareWithLocalCache(cfg.LocalResponseCacheEnabled)
@@ -119,6 +116,10 @@ func main() {
 	pluginManager := currentPluginManager()
 	if err := errors.Join(initializationErr, closeStartupLock()); err != nil {
 		logging.Fatal("Failed shared startup initialization", "error", err)
+	}
+	// Initialization can store settings, so load them after it.
+	if err := services.GetSettings().LoadAll(); err != nil {
+		logging.Fatal("Failed to load settings", "error", err)
 	}
 	services.GetBackupCoordinator().SetSharedInitializer(sharedInitializer)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -11,7 +11,8 @@ import {
 } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePluginDetail } from '@/hooks/usePlugins';
+import { EMAIL_PLUGIN_ID, usePluginDetail } from '@/hooks/usePlugins';
+import type { PluginDetail } from '@/lib/api';
 import { USER_ROLES } from '@/lib/constants';
 import {
   describedBy,
@@ -20,22 +21,34 @@ import {
   SettingsSaveFooter,
   SwitchRow,
 } from './SettingsCard';
-import { useSettingsForm } from './settingsForm';
+import { useHasDrafts, useSettingsForm } from './settingsForm';
 
-const EMAIL_PLUGIN_ID = 'email.aws_ses';
+const VERIFICATION_KEY = 'require_email_verification';
 
 const REGISTRATION_KEYS = [
   'registration_enabled',
-  'require_email_verification',
+  VERIFICATION_KEY,
   'require_admin_approval',
   'default_user_role',
 ] as const;
 const REGISTRATION_DEFAULTS = {
   registration_enabled: true,
-  require_email_verification: true,
+  require_email_verification: false,
   require_admin_approval: true,
   default_user_role: 'author',
 };
+
+function emailDeliveryStatus(plugin: PluginDetail) {
+  if (!plugin.enabled) {
+    return { label: 'emailDisabled', tone: 'neutral' } as const;
+  }
+  if (!plugin.config_status.is_configured) {
+    return { label: 'emailNotConfigured', tone: 'danger' } as const;
+  }
+  return plugin.runtime_state === 'running'
+    ? ({ label: 'emailReady', tone: 'success' } as const)
+    : ({ label: 'emailNeedsAttention', tone: 'danger' } as const);
+}
 
 const SITE_ACCESS_KEYS = ['restrict_users_to_single_site'] as const;
 const SITE_ACCESS_DEFAULTS = { restrict_users_to_single_site: false };
@@ -55,14 +68,15 @@ export function AccessSettingsSection() {
   );
   const siteAccess = useSettingsForm(SITE_ACCESS_KEYS, SITE_ACCESS_DEFAULTS);
   const { data: emailPlugin } = usePluginDetail(EMAIL_PLUGIN_ID);
-  const emailReady = Boolean(
-    emailPlugin?.enabled && emailPlugin.config_status.is_configured,
-  );
-  const verificationNeedsEmail =
-    registration.values.require_email_verification &&
-    isSuperAdmin &&
-    emailPlugin !== undefined &&
-    !emailReady;
+  const emailStatus = emailPlugin && emailDeliveryStatus(emailPlugin);
+  // Only super admins can read the plugin; the server checks for everyone.
+  const emailUnavailable =
+    emailStatus !== undefined && emailStatus.label !== 'emailReady';
+  const requireVerification = registration.values.require_email_verification;
+  const verificationEdited = useHasDrafts([VERIFICATION_KEY]);
+  // Undoing an unsaved edit stays possible.
+  const verificationLocked =
+    emailUnavailable && !requireVerification && !verificationEdited;
 
   return (
     <>
@@ -89,12 +103,14 @@ export function AccessSettingsSection() {
         <SwitchRow
           id="require_email_verification"
           label={t('access.requireVerification')}
-          description={t('access.requireVerificationHint')}
-          checked={registration.values.require_email_verification}
-          onChange={(value) =>
-            registration.set('require_email_verification', value)
-          }
-          disabled={registration.isLoading}
+          description={t(
+            verificationLocked
+              ? 'access.requireVerificationLockedHint'
+              : 'access.requireVerificationHint',
+          )}
+          checked={requireVerification}
+          onChange={(value) => registration.set(VERIFICATION_KEY, value)}
+          disabled={registration.isLoading || verificationLocked}
         />
         <SwitchRow
           id="require_admin_approval"
@@ -134,7 +150,7 @@ export function AccessSettingsSection() {
             </SelectContent>
           </Select>
         </SettingRow>
-        {verificationNeedsEmail && (
+        {emailUnavailable && requireVerification && (
           <div className="px-5 py-4 sm:px-6">
             <Notice tone="warning">{t('access.verificationNeedsEmail')}</Notice>
           </div>
@@ -145,21 +161,17 @@ export function AccessSettingsSection() {
         title={t('access.emailDelivery')}
         description={t('access.emailDeliveryHint')}
         action={
-          isSuperAdmin && emailPlugin ? (
-            <StatusBadge tone={emailReady ? 'success' : 'neutral'}>
-              {emailReady
-                ? t('access.emailReady')
-                : emailPlugin.enabled
-                  ? t('access.emailNotConfigured')
-                  : t('access.emailDisabled')}
+          emailStatus && (
+            <StatusBadge tone={emailStatus.tone}>
+              {t(`access.${emailStatus.label}`)}
             </StatusBadge>
-          ) : undefined
+          )
         }
       >
         {isSuperAdmin ? (
           <SettingRow
-            label={t('access.sesPlugin')}
-            description={t('access.sesPluginHint')}
+            label={t('access.emailPlugin')}
+            description={t('access.emailPluginHint')}
           >
             <Button variant="outline" size="sm" asChild>
               <Link to="/plugins">{t('access.openPlugins')}</Link>

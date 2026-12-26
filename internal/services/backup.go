@@ -307,6 +307,13 @@ func (c *BackupCoordinator) UpdateConfig(ctx context.Context, input BackupConfig
 		nextScheduledAt = &next
 	}
 
+	// Turning off comes first: an enabled plugin rejects incomplete settings.
+	if normalized.Enabled != nil && !*normalized.Enabled {
+		if _, err := manager.SetEnabled(ctx, plugins.BackupPluginID, false); err != nil {
+			return nil, err
+		}
+	}
+
 	if _, err := manager.UpdateGlobalConfig(ctx, plugins.BackupPluginID, map[string]interface{}{
 		"provider":          normalized.Provider,
 		"bucket":            normalized.Bucket,
@@ -325,8 +332,8 @@ func (c *BackupCoordinator) UpdateConfig(ctx context.Context, input BackupConfig
 		return nil, err
 	}
 
-	if normalized.Enabled != nil {
-		if _, err := manager.SetEnabled(ctx, plugins.BackupPluginID, *normalized.Enabled); err != nil {
+	if normalized.Enabled != nil && *normalized.Enabled {
+		if _, err := manager.SetEnabled(ctx, plugins.BackupPluginID, true); err != nil {
 			return nil, err
 		}
 	}

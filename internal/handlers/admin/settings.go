@@ -183,6 +183,7 @@ var settingDefaults = map[string]interface{}{
 	"api_usage_retention_days":    services.DefaultAPIUsageRetentionDays,
 	"audit_log_retention_days":    365,
 	"email_outbox_retention_days": services.DefaultEmailOutboxRetentionDays,
+	"require_email_verification":  services.DefaultRequireEmailVerification,
 	"session_lifetime_days":       services.DefaultSessionLifetimeDays,
 	"two_factor_requirement":      string(services.TwoFactorRequirementOff),
 }

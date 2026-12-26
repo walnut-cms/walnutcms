@@ -1,11 +1,16 @@
 package services
 
 import (
+	"errors"
 	"fmt"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/walnut-cms/walnutcms/internal/coordination"
 	"github.com/walnut-cms/walnutcms/internal/database"
-	"gorm.io/gorm"
+	"github.com/walnut-cms/walnutcms/internal/models"
+	"github.com/walnut-cms/walnutcms/internal/plugins"
 )
 
 // SharedInitializer reconciles database state that is derived from the running
@@ -62,6 +67,11 @@ func (i SharedInitializer) runWithLockHeldBeforeRecoveryClear(db *gorm.DB, befor
 	if err := i.SyncPlugins(); err != nil {
 		return fmt.Errorf("synchronize plugin registry: %w", err)
 	}
+	if !ahead {
+		if err := saveEmailVerificationDefault(db); err != nil {
+			return fmt.Errorf("save email verification default: %w", err)
+		}
+	}
 	// Finishes a restore, including one whose process died after the database
 	// was replaced.
 	if err := applyRestoreCarryover(db); err != nil {
@@ -76,4 +86,32 @@ func (i SharedInitializer) runWithLockHeldBeforeRecoveryClear(db *gorm.DB, befor
 		return fmt.Errorf("clear maintenance recovery: %w", err)
 	}
 	return nil
+}
+
+// saveEmailVerificationDefault stores require_email_verification when no value
+// was ever saved. Earlier releases required verification by default, so an
+// installation whose email plugin has worked keeps requiring it. Storing the
+// value also keeps email being set up later from changing it.
+func saveEmailVerificationDefault(db *gorm.DB) error {
+	var stored int64
+	if err := db.Model(&models.Setting{}).Where("key = ?", settingRequireEmailVerification).Count(&stored).Error; err != nil {
+		return err
+	}
+	if stored > 0 {
+		return nil
+	}
+	required := DefaultRequireEmailVerification
+	if manager := plugins.Get(); manager != nil {
+		hasRun, err := manager.EmailHasRun()
+		if err != nil && !errors.Is(err, plugins.ErrNotFound) {
+			return err
+		}
+		if hasRun {
+			required = true
+		}
+	}
+	return db.Clauses(clause.OnConflict{DoNothing: true}).Create(&models.Setting{
+		Key:   settingRequireEmailVerification,
+		Value: models.JSONValue{Data: required},
+	}).Error
 }

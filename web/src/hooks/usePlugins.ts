@@ -13,6 +13,9 @@ import { queryKeys } from '@/lib/queryKeys';
 /** The AI plugin's health rides on the sites bootstrap payload. */
 const AI_PLUGIN_ID = 'ai.openai';
 
+/** One plugin for every email provider; the ID predates the second one. */
+export const EMAIL_PLUGIN_ID = 'email.aws_ses';
+
 export const isActiveJob = (job: PluginJob) =>
   job.status === 'pending' || job.status === 'running';
 

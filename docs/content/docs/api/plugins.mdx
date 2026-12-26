@@ -54,10 +54,25 @@ PUT /api/admin/plugins/{id}
 Enabling or disabling a plugin records *desired state*. A `200` response means
 the desired state was persisted; it does not mean the runtime started. The
 response body is the converged plugin detail, so inspect `runtime_state`,
-`health_status`, and `last_error` for the observed state. Enabling a plugin
-whose configuration is missing or invalid succeeds with
-`runtime_state: "failed"` and a `last_error` explaining the cause — a broken
-plugin is an isolated incident and never blocks the rest of the CMS.
+`health_status`, and `last_error` for the observed state. A plugin that fails to
+start reports `runtime_state: "failed"` and a `last_error` explaining the cause.
+A broken plugin is an isolated incident and never blocks the rest of the CMS.
+
+A built-in plugin cannot be enabled until its required settings are saved.
+Trying to returns `400 validation_error` with the missing fields:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "An enabled plugin needs these settings: resend_api_key",
+    "details": { "missing": ["resend_api_key"] }
+  }
+}
+```
+
+Disabling the email plugin returns `422 validation_error` while
+`require_email_verification` is on.
 
 Built-in plugin state is reconciled by every API replica. Sidecar plugins also
 need [approval](#approve-sidecar-permissions): enabling a sidecar that is not
@@ -70,7 +85,9 @@ A failed built-in runtime is retried with exponential backoff (starting at five
 seconds, capped at five minutes) instead of on every reconcile tick. Any
 desired-state change — toggling the plugin, saving its configuration, or
 uploading a newer sidecar package — resets the backoff and retries
-immediately. Retry state survives CMS restarts. Plugin responses expose
+immediately. Retry state survives CMS restarts. A built-in plugin that is enabled
+without its required settings is reported as failed but not retried until its
+settings are saved. Plugin responses expose
 `restart_count`, `consecutive_failures`, `next_retry_at`, and `last_started_at`
 so operators can distinguish an active crash loop from an old failure. Service
 sidecars follow the same backoff when they exit, and one minute of stable
@@ -261,12 +278,18 @@ it has not exited. A stopped service plugin is started again fresh.
 PUT /api/admin/plugins/{id}/config
 ```
 
+Send every field each time. A field that is left out is cleared or reset to its
+default, except credentials and `provider`, which keep their stored value. While
+the plugin is enabled, leaving a required field empty returns
+`400 validation_error` with the fields in `details.missing`, and nothing is saved.
+
 Configuration fields depend on the plugin type. For the email plugin:
 
 **Body**
 
 ```json
 {
+  "provider": "aws_ses",
   "region": "us-east-1",
   "from_email": "noreply@example.com",
   "from_name": "My WalnutCMS",
@@ -276,10 +299,15 @@ Configuration fields depend on the plugin type. For the email plugin:
 }
 ```
 
+`provider` is `aws_ses` or `resend`; leave it out to keep the current one. For
+`resend`, send `resend_api_key` instead of `region` and the AWS keys. Only the
+chosen provider's fields are updated.
+
 <Callout type="warn">
-AWS credentials are encrypted before storage and are never returned by the API. Leave
-`access_key_id` or `secret_access_key` blank to retain that stored credential; plugin
-details expose only `access_key_id_configured` and `secret_access_key_configured`.
+Credentials are encrypted before storage and are never returned by the API. Leave
+`access_key_id`, `secret_access_key`, or `resend_api_key` blank to retain that stored
+credential; plugin details expose only `access_key_id_configured`,
+`secret_access_key_configured`, and `resend_api_key_configured`.
 </Callout>
 
 **Permissions:** `super_admin`, recent reauthentication
@@ -309,7 +337,8 @@ Leave `api_key` blank to keep the stored key. Plugin details return `api_key_con
 
 ### email.aws_ses
 
-Amazon SES for password reset, email verification, and account approval emails.
+Password reset, email verification, and account approval emails through Amazon SES
+or Resend. The ID is the same for both providers.
 See [Email](/docs/self-hosting/email) for setup and configuration fields.
 
 ### backup.object_storage

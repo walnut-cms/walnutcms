@@ -44,12 +44,14 @@ function sidecarError(status: number, code: string, message: string) {
 }
 
 type EmailConfig = {
+  provider: string;
   region: string;
   from_email: string;
   from_name: string;
   reply_to_email: string;
   access_key_id_configured: boolean;
   secret_access_key_configured: boolean;
+  resend_api_key_configured: boolean;
 };
 
 type PluginState = {
@@ -73,7 +75,7 @@ function createPluginState(): PluginState {
         id: 'email.aws_ses',
         name: 'Email',
         description:
-          'Global transactional email delivery powered by Amazon SES.',
+          'Password reset, verification, and approval emails through Amazon SES or Resend.',
         kind: 'builtin' as const,
         source: 'core',
         version: '1.0.0',
@@ -134,12 +136,14 @@ function createPluginState(): PluginState {
       },
     ],
     emailConfig: {
+      provider: 'aws_ses',
       region: 'us-east-1',
       from_email: 'noreply@example.com',
       from_name: 'WalnutCMS',
       reply_to_email: 'support@example.com',
       access_key_id_configured: true,
       secret_access_key_configured: true,
+      resend_api_key_configured: false,
     },
     openAIConfig: {
       model: 'gpt-5.5',
@@ -541,6 +545,18 @@ export const pluginHandlers = [
         "Approve the plugin's permissions before enabling it",
       );
     }
+    if (body.enabled && !plugin.config_status.is_configured) {
+      return HttpResponse.json(
+        {
+          error: {
+            code: 'validation_error',
+            message: 'An enabled plugin needs these settings',
+            details: { missing: plugin.config_status.missing },
+          },
+        },
+        { status: 400 },
+      );
+    }
     // An enabled job sidecar rests as stopped until a job starts its run.
     const enabledState =
       plugin.kind === 'sidecar'
@@ -624,15 +640,18 @@ export const pluginHandlers = [
     }
 
     const body = (await request.json()) as {
+      provider?: string;
       region?: string;
       from_email?: string;
       from_name?: string;
       reply_to_email?: string;
       access_key_id?: string;
       secret_access_key?: string;
+      resend_api_key?: string;
     };
 
     pluginState.emailConfig = {
+      provider: body.provider ?? pluginState.emailConfig.provider,
       region: body.region ?? pluginState.emailConfig.region,
       from_email: body.from_email ?? pluginState.emailConfig.from_email,
       from_name: body.from_name ?? pluginState.emailConfig.from_name,
@@ -644,20 +663,29 @@ export const pluginHandlers = [
       secret_access_key_configured:
         (body.secret_access_key?.trim()?.length ?? 0) > 0 ||
         pluginState.emailConfig.secret_access_key_configured,
+      resend_api_key_configured:
+        (body.resend_api_key?.trim()?.length ?? 0) > 0 ||
+        pluginState.emailConfig.resend_api_key_configured,
     };
 
+    const { provider, ...config } = pluginState.emailConfig;
+    const required: (keyof typeof config)[] = [
+      'from_email',
+      'from_name',
+      ...(provider === 'resend'
+        ? (['resend_api_key_configured'] as const)
+        : ([
+            'region',
+            'access_key_id_configured',
+            'secret_access_key_configured',
+          ] as const)),
+    ];
+    const missing = required
+      .filter((field) => !config[field])
+      .map((field) => field.replace('_configured', ''));
     pluginState.plugins[0] = {
       ...pluginState.plugins[0],
-      config_status: {
-        is_configured: Boolean(
-          pluginState.emailConfig.region &&
-            pluginState.emailConfig.from_email &&
-            pluginState.emailConfig.from_name &&
-            pluginState.emailConfig.access_key_id_configured &&
-            pluginState.emailConfig.secret_access_key_configured,
-        ),
-        missing: [],
-      },
+      config_status: { is_configured: missing.length === 0, missing },
     };
 
     return HttpResponse.json(getPluginDetail('email.aws_ses'));

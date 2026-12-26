@@ -19,12 +19,13 @@ working.
 
 ## Built-in plugins
 
-Built-in plugins ship inside WalnutCMS. Turn them on and configure them from the
-**Plugins** page.
+Built-in plugins ship inside WalnutCMS. Configure them on the **Plugins** page,
+then turn them on. A plugin cannot be turned on until its required settings are
+saved.
 
 | Plugin | What it does | Setup |
 |---|---|---|
-| **Email** (`email.aws_ses`) | Password reset, email verification, and account approval emails through Amazon SES | [Email](/docs/self-hosting/email) |
+| **Email** (`email.aws_ses`) | Password reset, email verification, and account approval emails through Amazon SES or Resend | [Email](/docs/self-hosting/email) |
 | **OpenAI** (`ai.openai`) | AI writing help in the editor | [AI writing](/docs/guides/ai-writing) |
 | **Backups** (`backup.object_storage`) | Scheduled and manual backups, and restores | [Backups](/docs/self-hosting/backups) |
 
@@ -63,6 +64,7 @@ is online, and anything the current setup cannot enforce. See
 
 A failed plugin is retried automatically, after 5 seconds at first and then
 less often, up to every 5 minutes. Saving its configuration, turning it on, or
-installing a new version retries it straight away.
+installing a new version retries it straight away. A built-in plugin that is on
+without its required settings is not retried: it starts as soon as you save them.
 
 For the endpoints, see the [Plugins API](/docs/api/plugins).

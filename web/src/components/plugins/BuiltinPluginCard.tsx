@@ -1,4 +1,5 @@
 import { CaretDown, WarningCircle } from '@phosphor-icons/react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -6,7 +7,6 @@ import { Notice } from '@/components/ui/notice';
 import { Separator } from '@/components/ui/separator';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
-import { i18n } from '@/i18n';
 import type { PluginDetail, PluginSummary } from '@/lib/api';
 import { sentenceCase } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -14,40 +14,22 @@ import { BackupPluginSummary } from './BackupPluginSummary';
 import { EmailPluginConfig } from './EmailPluginConfig';
 import { OpenAIPluginConfig } from './OpenAIPluginConfig';
 import { getStatusTone, PluginFailureNotice, PluginIcon } from './PluginStatus';
-
-/**
- * The form labels of each built-in plugin's config fields, by plugin ID, so
- * the missing-configuration notice names fields the way the form does.
- */
-const CONFIG_FIELD_LABELS: Record<string, Record<string, () => string>> = {
-  'email.aws_ses': {
-    region: () => i18n.t('plugins:email.region'),
-    from_email: () => i18n.t('plugins:email.fromEmail'),
-    from_name: () => i18n.t('plugins:email.fromName'),
-    access_key_id: () => i18n.t('plugins:email.accessKeyId'),
-    secret_access_key: () => i18n.t('plugins:email.secretAccessKey'),
-  },
-  'ai.openai': {
-    api_key: () => i18n.t('plugins:openai.apiKey'),
-    model: () => i18n.t('plugins:openai.model'),
-  },
-};
-
-function configFieldLabel(pluginId: string, field: string) {
-  const labels = CONFIG_FIELD_LABELS[pluginId];
-  return labels && Object.hasOwn(labels, field)
-    ? labels[field]()
-    : sentenceCase(field.replaceAll('_', ' '));
-}
+import {
+  configFieldList,
+  type EmailProvider,
+  missingEmailFields,
+} from './pluginConfigFields';
 
 function PluginConfiguration({
   plugin,
   detail,
   loading,
+  onEmailProviderChange,
 }: {
   plugin: PluginSummary;
   detail: PluginDetail | null;
   loading: boolean;
+  onEmailProviderChange: (provider: EmailProvider) => void;
 }) {
   // Config forms seed their drafts from the loaded detail, so they remount
   // once it arrives.
@@ -59,6 +41,7 @@ function PluginConfiguration({
           key={draftKey}
           detail={detail ?? undefined}
           loading={loading}
+          onProviderChange={onEmailProviderChange}
         />
       );
     case 'ai.openai':
@@ -97,6 +80,14 @@ export function BuiltinPluginCard({
   const { t } = useTranslation('plugins');
   const tone = getStatusTone(plugin);
   const capabilities = detail?.capabilities ?? plugin.capabilities;
+  const [emailProvider, setEmailProvider] = useState<EmailProvider>();
+  const { is_configured: configured, missing: savedMissing } = (
+    detail ?? plugin
+  ).config_status;
+  const missing =
+    emailProvider && !configured
+      ? missingEmailFields(emailProvider, detail?.global_config)
+      : savedMissing;
 
   return (
     <Card
@@ -113,7 +104,11 @@ export function BuiltinPluginCard({
       >
         <button
           type="button"
-          onClick={onToggleExpanded}
+          onClick={() => {
+            // The form starts from the saved provider each time it opens.
+            setEmailProvider(undefined);
+            onToggleExpanded();
+          }}
           className="w-full flex items-center gap-4 px-5 py-4 text-left"
         >
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
@@ -146,11 +141,11 @@ export function BuiltinPluginCard({
                   id={`toggle-${plugin.id}`}
                   checked={plugin.enabled}
                   onCheckedChange={onToggleEnabled}
-                  disabled={toggling}
+                  disabled={toggling || (!plugin.enabled && !configured)}
                 />
                 <Label
                   htmlFor={`toggle-${plugin.id}`}
-                  className="cursor-pointer"
+                  className="cursor-pointer peer-disabled:cursor-not-allowed"
                 >
                   {t('card.enabled')}
                 </Label>
@@ -199,17 +194,20 @@ export function BuiltinPluginCard({
               </div>
             </div>
 
-            {detail && <PluginFailureNotice plugin={detail} />}
+            {/* The runtime error of an unconfigured plugin only repeats
+                which fields are missing. */}
+            {detail && configured && <PluginFailureNotice plugin={detail} />}
 
-            {!!detail?.config_status.missing.length && (
+            {missing.length > 0 && (
               <Notice tone="warning">
                 <WarningCircle />
                 <p>
-                  {t('card.missingConfig', {
-                    fields: detail.config_status.missing
-                      .map((field) => configFieldLabel(plugin.id, field))
-                      .join(', '),
-                  })}
+                  {t(
+                    plugin.enabled
+                      ? 'card.missingConfigEnabled'
+                      : 'card.missingConfig',
+                    { fields: configFieldList(plugin.id, missing) },
+                  )}
                 </p>
               </Notice>
             )}
@@ -218,6 +216,7 @@ export function BuiltinPluginCard({
               plugin={plugin}
               detail={detail}
               loading={detailLoading}
+              onEmailProviderChange={setEmailProvider}
             />
           </div>
         )}

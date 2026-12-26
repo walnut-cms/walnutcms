@@ -19,4 +19,13 @@ function Label({
   );
 }
 
-export { Label };
+/** Sits beside a label; the input itself tells screen readers it is required. */
+function RequiredMark() {
+  return (
+    <span className="text-sm leading-5 text-destructive" aria-hidden="true">
+      *
+    </span>
+  );
+}
+
+export { Label, RequiredMark };
