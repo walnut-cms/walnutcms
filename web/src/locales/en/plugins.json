@@ -39,6 +39,7 @@
     "saved": "Configuration saved",
     "loading": "Loading configuration...",
     "missing": "Complete these fields first: {{fields}}.",
+    "optional": "{{label}} (optional)",
     "save": "Save configuration"
   },
   "email": {

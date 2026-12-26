@@ -96,6 +96,7 @@ export function OpenAIPluginConfig({
         />
         <PluginConfigField
           id="openai-api-key"
+          required={!draft.api_key_configured}
           label={t('openai.apiKey')}
           type="password"
           value={draft.api_key}

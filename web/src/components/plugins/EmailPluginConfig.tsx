@@ -95,7 +95,7 @@ export function EmailPluginConfig({
     placeholder: string,
   ): Pick<
     ComponentProps<typeof PluginConfigField>,
-    'type' | 'value' | 'onChange' | 'placeholder' | 'hint'
+    'type' | 'value' | 'onChange' | 'placeholder' | 'hint' | 'required'
   > => {
     const configured = Boolean(detail?.global_config?.[`${field}_configured`]);
     return {
@@ -104,6 +104,7 @@ export function EmailPluginConfig({
       onChange: (event) => patch({ [field]: event.target.value }),
       placeholder: configured ? t('config.keepStoredCredential') : placeholder,
       hint: configured && t('config.credentialConfigured'),
+      required: !configured,
     };
   };
 
@@ -147,6 +148,7 @@ export function EmailPluginConfig({
           <>
             <PluginConfigField
               id="aws-region"
+              required
               label={t('email.region')}
               value={draft.region}
               onChange={(event) => patch({ region: event.target.value })}
@@ -166,6 +168,7 @@ export function EmailPluginConfig({
         )}
         <PluginConfigField
           id="from-email"
+          required
           label={t('email.fromEmail')}
           value={draft.from_email}
           onChange={(event) => patch({ from_email: event.target.value })}
@@ -173,6 +176,7 @@ export function EmailPluginConfig({
         />
         <PluginConfigField
           id="from-name"
+          required
           label={t('email.fromName')}
           value={draft.from_name}
           onChange={(event) => patch({ from_name: event.target.value })}
@@ -180,6 +184,7 @@ export function EmailPluginConfig({
         />
         <PluginConfigField
           id="reply-to-email"
+          optional
           label={t('email.replyTo')}
           value={draft.reply_to_email}
           onChange={(event) => patch({ reply_to_email: event.target.value })}

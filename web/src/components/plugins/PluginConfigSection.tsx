@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredMark } from '@/components/ui/label';
 
 export function PluginConfigSection({
   icon,
@@ -48,16 +48,25 @@ export function PluginConfigField({
   id,
   label,
   hint,
+  required,
+  optional,
   ...inputProps
 }: ComponentProps<typeof Input> & {
   id: string;
   label: string;
   hint?: string | false;
+  optional?: boolean;
 }) {
+  const { t } = useTranslation('plugins');
   return (
     <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} {...inputProps} />
+      <div className="flex items-center gap-1">
+        <Label htmlFor={id}>
+          {optional ? t('config.optional', { label }) : label}
+        </Label>
+        {required && <RequiredMark />}
+      </div>
+      <Input id={id} required={required} {...inputProps} />
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );

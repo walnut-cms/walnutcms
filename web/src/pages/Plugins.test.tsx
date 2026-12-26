@@ -63,6 +63,9 @@ describe('Plugins page', () => {
 
     const accessKeyID = screen.getByLabelText('AWS access key ID');
     const secretAccessKey = screen.getByLabelText('AWS secret access key');
+    // Stored credentials may be left blank.
+    expect(accessKeyID).not.toBeRequired();
+    expect(secretAccessKey).not.toBeRequired();
     expect(accessKeyID).toHaveValue('');
     expect(secretAccessKey).toHaveValue('');
     expect(accessKeyID).toHaveAttribute(
@@ -204,6 +207,13 @@ describe('Plugins page', () => {
         'Complete and save these fields to turn this plugin on: Resend API key, From email, From name.',
       ),
     ).toBeInTheDocument();
+
+    for (const label of ['Resend API key', 'From email', 'From name']) {
+      expect(screen.getByLabelText(label)).toBeRequired();
+    }
+    expect(
+      screen.getByLabelText('Reply-to email (optional)'),
+    ).not.toBeRequired();
 
     // Reopening the card discards the unsaved choice.
     const card = screen.getByRole('button', { name: /Email/ });
