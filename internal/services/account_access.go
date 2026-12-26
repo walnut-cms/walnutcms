@@ -19,6 +19,10 @@ const (
 	settingRequireAdminApproval     = "require_admin_approval"
 )
 
+// DefaultRequireEmailVerification is off because a new installation has no
+// email plugin to send the verification message.
+const DefaultRequireEmailVerification = false
+
 // AccountAccessPolicy holds the instance settings that, with is_active,
 // decide whether an account may sign in and use its sessions. Sign-in, the
 // session middleware and the last super admin guard all apply it, so an
@@ -55,7 +59,7 @@ func (s *SettingsService) AccountAccessPolicy() AccountAccessPolicy {
 // cache, so checks inside a transaction see committed values and reuse its
 // connection.
 func ReadAccountAccessPolicy(db *gorm.DB) (AccountAccessPolicy, error) {
-	verification, err := readBoolSetting(db, settingRequireEmailVerification, true)
+	verification, err := readBoolSetting(db, settingRequireEmailVerification, DefaultRequireEmailVerification)
 	if err != nil {
 		return AccountAccessPolicy{}, err
 	}

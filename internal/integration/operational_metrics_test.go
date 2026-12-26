@@ -21,6 +21,10 @@ func TestOperationalMetricsReadDurableState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A plugin left by a newer release never runs here, so it is not a failure.
+	if err := env.DB.Create(&models.Plugin{ID: "search.newer_release", Kind: string(models.PluginKindBuiltin), Enabled: true, HealthStatus: string(models.PluginHealthFailed)}).Error; err != nil {
+		t.Fatal(err)
+	}
 	active := models.WebhookEndpoint{SiteID: fixtures.Site.ID, Name: "active", URL: "https://example.com/hooks", Status: models.WebhookStatusActive}
 	paused := models.WebhookEndpoint{SiteID: fixtures.Site.ID, Name: "paused", URL: "https://example.com/hooks", Status: models.WebhookStatusPaused}
 	for _, endpoint := range []*models.WebhookEndpoint{&active, &paused} {

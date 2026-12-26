@@ -236,7 +236,7 @@ func (s *SettingsService) IsRegistrationEnabled() bool {
 }
 
 func (s *SettingsService) RequireEmailVerification() bool {
-	return s.GetBool(settingRequireEmailVerification, true)
+	return s.GetBool(settingRequireEmailVerification, DefaultRequireEmailVerification)
 }
 
 func (s *SettingsService) RequireAdminApproval() bool {

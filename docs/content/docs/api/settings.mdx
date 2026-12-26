@@ -73,14 +73,14 @@ GET /api/settings/public
 ```json
 {
   "registration_enabled": true,
-  "require_email_verification": true,
+  "require_email_verification": false,
   "require_admin_approval": true,
   "site_name": "WalnutCMS"
 }
 ```
 
 <Callout type="info">
-The public endpoint only returns the four settings listed above, as a plain JSON object without the `data` envelope. `registration_enabled` and `site_name` fall back to their defaults when unset; the two other keys appear only after they have been saved. All other settings require authentication.
+The public endpoint only returns the four settings listed above, as a plain JSON object without the `data` envelope. `registration_enabled` and `site_name` fall back to their defaults when unset, `require_email_verification` is stored when the CMS first starts, and `require_admin_approval` appears only after it has been saved. All other settings require authentication.
 </Callout>
 
 ---
@@ -90,7 +90,7 @@ The public endpoint only returns the four settings listed above, as a plain JSON
 | Key                          | Type   | Default       | Description                                              |
 | ---------------------------- | ------ | ------------- | -------------------------------------------------------- |
 | `registration_enabled`       | bool   | `true`        | Allow new user registration                              |
-| `require_email_verification` | bool   | `true`        | Require email verification before login (needs email plugin) |
+| `require_email_verification` | bool   | `false`       | Require email verification before login (needs email plugin) |
 | `require_admin_approval`     | bool   | `true`        | Require admin approval before login                      |
 | `site_name`                  | string | `"WalnutCMS"` | Instance name shown in the UI and authenticator apps, 1–80 characters |
 | `default_user_role`          | string | `"author"`    | Role assigned to new registrations                       |
@@ -121,7 +121,7 @@ Verify and approve a super admin account first. Installs with no usable super
 admin yet, such as before first-owner setup, are not blocked.
 
 <Callout type="info">
-When `require_email_verification` is enabled, ensure the email plugin is configured and active. See [Plugins](/docs/api/plugins) for setup instructions.
+Turning on `require_email_verification` also returns `422 validation_error` until the [email plugin](/docs/self-hosting/email) is configured and running.
 </Callout>
 
 ## API behavior

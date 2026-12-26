@@ -19,7 +19,7 @@ describe('Plugins page', () => {
             id: 'email.aws_ses',
             name: 'Email',
             description:
-              'Global transactional email delivery powered by Amazon SES.',
+              'Password reset, verification, and approval emails through Amazon SES or Resend.',
             kind: 'builtin',
             source: 'core',
             version: '1.0.0',
@@ -30,6 +30,7 @@ describe('Plugins page', () => {
             capabilities: ['email.send'],
             config_status: { is_configured: true, missing: [] },
             global_config: {
+              provider: submitted.provider,
               region: submitted.region,
               from_email: submitted.from_email,
               from_name: submitted.from_name,
@@ -81,6 +82,7 @@ describe('Plugins page', () => {
 
     await waitFor(() =>
       expect(submitted).toEqual({
+        provider: 'aws_ses',
         region: 'us-east-1',
         from_email: 'deliveries@example.com',
         from_name: 'WalnutCMS',
@@ -109,9 +111,162 @@ describe('Plugins page', () => {
     );
   });
 
+  it('sends through Resend and shows only its settings', async () => {
+    const submitted: Record<string, unknown>[] = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PUT') {
+        submitted.push(await request.clone().json());
+      }
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    const provider = await screen.findByRole('combobox', { name: 'Provider' });
+    expect(provider).toHaveTextContent('Amazon SES');
+    await user.click(provider);
+    await user.click(await screen.findByRole('option', { name: 'Resend' }));
+
+    expect(screen.queryByLabelText('AWS region')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('AWS secret access key'),
+    ).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Resend API key'), 're_new');
+    await user.click(
+      screen.getByRole('button', { name: 'Save configuration' }),
+    );
+
+    await waitFor(() =>
+      expect(submitted).toEqual([
+        {
+          provider: 'resend',
+          from_email: 'noreply@example.com',
+          from_name: 'WalnutCMS',
+          reply_to_email: 'support@example.com',
+          resend_api_key: 're_new',
+        },
+      ]),
+    );
+    const apiKey = await screen.findByLabelText('Resend API key');
+    await waitFor(() =>
+      expect(apiKey).toHaveAttribute(
+        'placeholder',
+        'Leave blank to keep stored credential',
+      ),
+    );
+    expect(apiKey).toHaveValue('');
+    server.events.removeAllListeners();
+  });
+
+  const emailPlugin = {
+    id: 'email.aws_ses',
+    name: 'Email',
+    description: 'Emails',
+    kind: 'builtin' as const,
+    source: 'core',
+    version: '1.1.0',
+    managed: false,
+    enabled: false,
+    runtime_state: 'disabled',
+    health_status: 'inactive',
+    consecutive_failures: 0,
+    capabilities: ['email.send'],
+    config_status: {
+      is_configured: false,
+      missing: ['region', 'secret_access_key'],
+    },
+  };
+
+  function mockEmailPlugin(plugin: Record<string, unknown>) {
+    server.use(
+      http.get('/api/admin/plugins', () => HttpResponse.json([plugin])),
+      http.get('/api/admin/plugins/email.aws_ses', () =>
+        HttpResponse.json({ ...plugin, global_config: {} }),
+      ),
+    );
+  }
+
+  it('keeps an unconfigured plugin off and names the missing fields', async () => {
+    mockEmailPlugin(emailPlugin);
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    expect(await screen.findByRole('switch')).toBeDisabled();
+    expect(
+      await screen.findByText(
+        'Complete and save these fields to turn this plugin on: AWS region, AWS secret access key.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Provider' }));
+    await user.click(await screen.findByRole('option', { name: 'Resend' }));
+    expect(
+      screen.getByText(
+        'Complete and save these fields to turn this plugin on: Resend API key, From email, From name.',
+      ),
+    ).toBeInTheDocument();
+
+    // Reopening the card discards the unsaved choice.
+    const card = screen.getByRole('button', { name: /Email/ });
+    await user.click(card);
+    await user.click(card);
+    expect(
+      await screen.findByRole('combobox', { name: 'Provider' }),
+    ).toHaveTextContent('Amazon SES');
+    expect(screen.getByText(/turn this plugin on: AWS region/)).toBeVisible();
+  });
+
+  it('lets an unconfigured plugin that is already on be turned off', async () => {
+    const lastError = 'plugin not configured: region, secret_access_key';
+    mockEmailPlugin({
+      ...emailPlugin,
+      enabled: true,
+      runtime_state: 'failed',
+      health_status: 'failed',
+      last_error: lastError,
+    });
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    expect(await screen.findByRole('switch')).toBeEnabled();
+    expect(
+      await screen.findByText(
+        'This plugin is on but cannot run. Complete these fields or turn it off: AWS region, AWS secret access key.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(lastError)).not.toBeInTheDocument();
+  });
+
+  it('names the fields the server found missing when it refuses a save', async () => {
+    server.use(
+      http.put('/api/admin/plugins/email.aws_ses/config', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'validation_error',
+              message: 'An enabled plugin needs these settings: region',
+              details: { missing: ['region'] },
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    await user.clear(await screen.findByLabelText('AWS region'));
+    await user.click(
+      screen.getByRole('button', { name: 'Save configuration' }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Complete these fields first: AWS region.',
+      ),
+    );
+  });
+
   it('warns instead of reporting success when an enabled plugin fails to start', async () => {
-    // Enabling an unconfigured builtin records desired state and returns the
-    // failed runtime detail; the page must surface the failure, not success.
+    // Enabling records the desired state and returns the failed runtime
+    // detail; the page must surface the failure, not success.
     const openAISummary = {
       id: 'ai.openai',
       name: 'OpenAI',
@@ -125,7 +280,7 @@ describe('Plugins page', () => {
       runtime_state: 'disabled',
       health_status: 'inactive',
       capabilities: ['ai.generate', 'ai.structured_metadata'],
-      config_status: { is_configured: false, missing: ['api_key'] },
+      config_status: { is_configured: true, missing: [] },
     };
     server.use(
       http.get('/api/admin/plugins', () => HttpResponse.json([openAISummary])),
@@ -135,8 +290,7 @@ describe('Plugins page', () => {
           enabled: true,
           runtime_state: 'failed',
           health_status: 'failed',
-          last_error:
-            'plugin ai.openai runtime error: plugin not configured: api_key',
+          last_error: 'plugin ai.openai runtime error: invalid base URL',
           global_config: {},
         }),
       ),
@@ -152,7 +306,7 @@ describe('Plugins page', () => {
       expect(toast.warning).toHaveBeenCalledWith(
         'OpenAI is enabled but failed to start',
         expect.objectContaining({
-          description: expect.stringContaining('api_key'),
+          description: expect.stringContaining('invalid base URL'),
         }),
       ),
     );

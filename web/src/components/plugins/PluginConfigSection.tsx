@@ -55,7 +55,7 @@ export function PluginConfigField({
   hint?: string | false;
 }) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} {...inputProps} />
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

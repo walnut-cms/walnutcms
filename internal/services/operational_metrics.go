@@ -51,6 +51,7 @@ func OperationalProbes(db *gorm.DB) []observability.Probe {
 func pluginMetrics(db *gorm.DB) (map[string]float64, error) {
 	var state struct{ Failed, Restarts int64 }
 	err := db.Model(&models.Plugin{}).
+		Where("kind <> ? OR id IN ?", models.PluginKindBuiltin, plugins.BuiltinIDs()).
 		Select("COUNT(*) FILTER (WHERE enabled AND health_status = ?) AS failed, COALESCE(SUM(restart_count), 0) AS restarts", models.PluginHealthFailed).
 		Scan(&state).Error
 	return map[string]float64{"plugins_failed": float64(state.Failed), "plugin_restarts": float64(state.Restarts)}, err

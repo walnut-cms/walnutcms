@@ -47,7 +47,7 @@ func completeSESConfig() GlobalConfig {
 }
 
 func TestSESConfigStatusReportsAllMissingFields(t *testing.T) {
-	status := NewSESPlugin().ConfigStatus(GlobalConfig{
+	status := NewEmailPlugin().ConfigStatus(GlobalConfig{
 		Public:  map[string]interface{}{},
 		Secrets: map[string]string{},
 	})
@@ -68,28 +68,32 @@ func TestSESConfigStatusReportsAllMissingFields(t *testing.T) {
 }
 
 func TestSESStartBuildsClientWithoutSending(t *testing.T) {
-	plugin := NewSESPlugin()
+	plugin := NewEmailPlugin()
 	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
 		t.Fatalf("start SES plugin: %v", err)
 	}
-	if config := plugin.active.Load(); config == nil || config.client == nil {
-		t.Fatal("expected SES client to be initialized")
+	config := plugin.active.Load()
+	if config == nil {
+		t.Fatal("expected the email plugin to be started")
+	}
+	if sender, ok := config.sender.(*sesSender); !ok || sender.client == nil {
+		t.Fatalf("expected settings without a provider to use Amazon SES, got %T", config.sender)
 	}
 }
 
-func useSESClient(t *testing.T, plugin *SESPlugin, client sesEmailClient) {
+func useSESClient(t *testing.T, plugin *EmailPlugin, client sesEmailClient) {
 	t.Helper()
 	config := plugin.active.Load()
 	if config == nil {
 		t.Fatal("SES plugin is not started")
 	}
 	next := *config
-	next.client = client
+	next.sender = &sesSender{client: client}
 	plugin.active.Store(&next)
 }
 
 func TestSESSendBuildsExpectedMessage(t *testing.T) {
-	plugin := NewSESPlugin()
+	plugin := NewEmailPlugin()
 	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
 		t.Fatalf("start SES plugin: %v", err)
 	}
@@ -137,7 +141,7 @@ func TestSESSendBuildsExpectedMessage(t *testing.T) {
 }
 
 func TestSESSendRejectsInvalidRecipientBeforeCallingAWS(t *testing.T) {
-	plugin := NewSESPlugin()
+	plugin := NewEmailPlugin()
 	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
 		t.Fatalf("start SES plugin: %v", err)
 	}
@@ -154,7 +158,7 @@ func TestSESSendRejectsInvalidRecipientBeforeCallingAWS(t *testing.T) {
 }
 
 func TestSESSendWrapsProviderErrors(t *testing.T) {
-	plugin := NewSESPlugin()
+	plugin := NewEmailPlugin()
 	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
 		t.Fatalf("start SES plugin: %v", err)
 	}
@@ -175,7 +179,7 @@ func TestSESSendWrapsProviderErrors(t *testing.T) {
 }
 
 func TestSESStopMakesRuntimeUnavailable(t *testing.T) {
-	plugin := NewSESPlugin()
+	plugin := NewEmailPlugin()
 	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
 		t.Fatalf("start SES plugin: %v", err)
 	}
