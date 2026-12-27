@@ -39,7 +39,7 @@ const tiles: readonly Tile[] = [
   { lines: ['Reverse', 'Proxy'], icon: Network, step: 1, lane: 1 },
   { lines: ['Egress', 'Proxy'], icon: ShieldCheck, step: 1, lane: 2 },
 
-  { lines: ['Amazon SES'], icon: Mail, step: 2, lane: 0, optional: true },
+  { lines: ['Email', 'Provider'], icon: Mail, step: 2, lane: 0, optional: true },
   { lines: ['API Server'], icon: Server, step: 2, lane: 1, hub: true },
   { lines: ['Plugin', 'Runner'], icon: Container, step: 2, lane: 2 },
 
@@ -64,7 +64,7 @@ const links: readonly Link[] = [
   { stops: [[0, 0, 1, 0], [0, 0, 2, 0], [0, 2, 2, 0], [0, 2, 1, 0]] },
   { stops: [[0, 1, 1, 0], [1, 1, -1, 0]], arrow: 'end' },
   { stops: [[1, 1, 1, 0], [2, 1, -1, 0]], arrow: 'end' },
-  // API Server to the updater, Amazon SES and OpenAI.
+  // API Server to the updater, the email provider and OpenAI.
   { stops: [[2, 1, 0, -1], [2, 0, 0, 1]], arrow: 'end', optional: true },
   { stops: [[2, 1, 0, -2], [1, 1, 0, -2], [1, 0, 0, 1]], arrow: 'end', optional: true },
   { stops: [[2, 1, 0, -2], [3, 1, 0, -2], [3, 0, 0, 1]], arrow: 'end', optional: true },
@@ -93,7 +93,7 @@ const DASH = '4 3';
 const tint = (percent: number, base: string) => `color-mix(in srgb, var(--viz-accent) ${percent}%, var(${base}))`;
 
 const description =
-  'The admin dashboard, websites and apps, and AI apps reach the API server through a reverse proxy. The API server and the worker share PostgreSQL and media storage. The plugin runner works with the API server and reaches the internet through an egress proxy. The worker delivers webhooks. Optional parts are the updater, Amazon SES and OpenAI, which the API server uses, and backup storage, which the worker uses.';
+  'The admin dashboard, websites and apps, and AI apps reach the API server through a reverse proxy. The API server and the worker share PostgreSQL and media storage. The plugin runner works with the API server and reaches the internet through an egress proxy. The worker delivers webhooks. Optional parts are the updater, the email provider and OpenAI, which the API server uses, and backup storage, which the worker uses.';
 
 function SystemMap({ layout, className }: { layout: Layout; className: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');

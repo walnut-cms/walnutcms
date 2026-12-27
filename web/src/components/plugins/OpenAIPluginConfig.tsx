@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useSavePluginConfig } from '@/hooks/usePlugins';
 import type { PluginDetail } from '@/lib/api';
-import { errorMessage } from '@/lib/utils';
 import { PluginConfigField, PluginConfigSection } from './PluginConfigSection';
 import { notifyPluginStateSaved } from './PluginStatus';
+import { pluginConfigError } from './pluginConfigFields';
 
 type OpenAIConfigDraft = {
   model: string;
@@ -73,7 +73,8 @@ export function OpenAIPluginConfig({
           setDraft(toDraft(nextDetail));
           notifyPluginStateSaved(nextDetail, t('config.saved'));
         },
-        onError: (error: Error) => toast.error(errorMessage(error)),
+        onError: (error: Error) =>
+          toast.error(pluginConfigError('ai.openai', error)),
       },
     );
 
@@ -95,6 +96,7 @@ export function OpenAIPluginConfig({
         />
         <PluginConfigField
           id="openai-api-key"
+          required={!draft.api_key_configured}
           label={t('openai.apiKey')}
           type="password"
           value={draft.api_key}

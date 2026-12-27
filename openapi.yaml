@@ -842,7 +842,7 @@ paths:
     put:
       operationId: adminUpdatePluginState
       summary: Update plugin state
-      description: Update plugin state.
+      description: Turn a plugin on or off. Turning on a built-in plugin with incomplete settings returns 400 validation_error and lists the missing settings in details.missing. Turning off the email plugin while email verification is required returns 422.
       tags:
         - Plugins Admin
       parameters:
@@ -864,6 +864,8 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "403":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
@@ -2264,7 +2266,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AdminCreateUser201Response"
+                $ref: "#/components/schemas/AdminCreatedUserResponse"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -2401,6 +2403,36 @@ paths:
         default:
           $ref: "#/components/responses/Error"
       x-handler: admin.ApproveUser
+  /api/admin/users/{id}/invitation:
+    post:
+      operationId: adminSendUserInvitation
+      summary: Send user invitation
+      x-permission: users:manage
+      description: "Email a new link to a user who has not set their own password yet. Earlier links stop
+        working. Requires an active email plugin. Required permission: `users:manage`."
+      tags:
+        - Users
+      parameters:
+        - $ref: "#/components/parameters/id"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUpdateMultipleSettingsResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.SendUserInvitation
   /api/admin/users/{id}/sites:
     get:
       operationId: adminGetUserSiteRoles
@@ -9002,8 +9034,15 @@ components:
     UpdateEmailPluginConfigRequest:
       type: object
       properties:
+        provider:
+          type: string
+          enum:
+            - aws_ses
+            - resend
+          description: The service that sends the emails. Omit it to keep the current one, which is aws_ses at first. Only the settings of this provider are updated; the other provider's settings stay stored.
         region:
           type: string
+          description: AWS Region. Used by aws_ses.
         from_email:
           type: string
         from_name:
@@ -9014,6 +9053,9 @@ components:
           type: string
           writeOnly: true
         secret_access_key:
+          type: string
+          writeOnly: true
+        resend_api_key:
           type: string
           writeOnly: true
       x-go-type: admin.UpdateEmailPluginConfigRequest
@@ -9039,7 +9081,8 @@ components:
         - $ref: "#/components/schemas/UpdateEmailPluginConfigRequest"
         - $ref: "#/components/schemas/UpdateOpenAIPluginConfigRequest"
       description: Use email configuration for email.aws_ses and AI configuration for ai.openai. Credential fields
-        are write-only; omitted or empty credentials retain the configured secret.
+        are write-only; omitted or empty credentials retain the configured secret. While the plugin is enabled, incomplete
+        settings are refused with 400 validation_error and listed in details.missing.
     APIBehavior:
       type: object
       properties:
@@ -10874,6 +10917,9 @@ components:
           type: integer
         total_pages:
           type: integer
+        invitations_available:
+          type: boolean
+          description: Whether new users can be emailed a link to set their password.
       x-go-type: admin.UserListResponse
       required:
         - data
@@ -10881,6 +10927,7 @@ components:
         - page
         - per_page
         - total_pages
+        - invitations_available
     UserDetail:
       type: object
       properties:
@@ -10927,6 +10974,56 @@ components:
         - two_factor_enabled
         - created_at
         - updated_at
+    CreatedUser:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+        is_verified:
+          type: boolean
+        is_approved:
+          type: boolean
+        is_active:
+          type: boolean
+        must_change_password:
+          type: boolean
+        two_factor_enabled:
+          type: boolean
+        last_login_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        invitation_sent:
+          type: boolean
+          description: Whether an email with a link to set a password was queued.
+      x-go-type: admin.CreateUserResponse
+      required:
+        - id
+        - email
+        - name
+        - role
+        - is_verified
+        - is_approved
+        - is_active
+        - must_change_password
+        - two_factor_enabled
+        - created_at
+        - updated_at
+        - invitation_sent
     UpdateUserRequest:
       type: object
       properties:
@@ -14193,7 +14290,9 @@ components:
           type: string
           writeOnly: true
           minLength: 15
-          description: At least 15 Unicode code points; the server also checks its password policy.
+          description: Temporary password of at least 15 Unicode code points; the server also checks its
+            password policy. Optional when the email plugin is active, because the invitation lets the user
+            set a password.
         role:
           type: string
         site_id:
@@ -14202,7 +14301,6 @@ components:
       required:
         - email
         - name
-        - password
     SetUserSiteRoleBody:
       type: object
       properties:
@@ -15106,6 +15204,13 @@ components:
       properties:
         data:
           $ref: "#/components/schemas/UserDetail"
+    AdminCreatedUserResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: "#/components/schemas/CreatedUser"
     AdminGetPendingUsersResponse:
       type: object
       required:

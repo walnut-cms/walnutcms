@@ -3,6 +3,7 @@ package plugins
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var (
@@ -28,6 +29,25 @@ var (
 	// the instance; the runner retries as it would after an HTTP 503.
 	ErrMaintenance = errors.New("a restore is in progress")
 )
+
+// ConfigError explains why a plugin cannot run with its settings: Missing
+// lists required fields without a value, Reason describes a value that cannot
+// be used.
+type ConfigError struct {
+	Missing []string
+	Reason  string
+}
+
+func (e *ConfigError) Error() string {
+	if len(e.Missing) > 0 {
+		return fmt.Sprintf("%v: %s", ErrNotConfigured, strings.Join(e.Missing, ", "))
+	}
+	return fmt.Sprintf("%v: %s", ErrNotConfigured, e.Reason)
+}
+
+func (e *ConfigError) Unwrap() error {
+	return ErrNotConfigured
+}
 
 // RuntimeError marks a failure that belongs to a single plugin's runtime —
 // misconfiguration, a crashed start, or a panic inside plugin code — rather

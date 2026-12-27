@@ -14,7 +14,8 @@
     "runtime": "Runtime:",
     "health": "Health:",
     "capabilities": "Capabilities:",
-    "missingConfig": "Complete these fields to finish setup — {{fields}}."
+    "missingConfig": "Complete and save these fields to turn this plugin on: {{fields}}.",
+    "missingConfigEnabled": "This plugin is on but cannot run. Complete these fields or turn it off: {{fields}}."
   },
   "status": {
     "disabled": "Disabled",
@@ -37,17 +38,21 @@
     "credentialConfigured": "Credential already configured",
     "saved": "Configuration saved",
     "loading": "Loading configuration...",
+    "missing": "Complete these fields first: {{fields}}.",
+    "optional": "{{label}} (optional)",
     "save": "Save configuration"
   },
   "email": {
     "title": "Email configuration",
+    "provider": "Provider",
     "region": "AWS region",
     "fromEmail": "From email",
     "fromName": "From name",
     "replyTo": "Reply-to email",
     "accessKeyId": "AWS access key ID",
     "secretAccessKey": "AWS secret access key",
-    "secretPlaceholder": "Enter secret access key"
+    "secretPlaceholder": "Enter secret access key",
+    "resendApiKey": "Resend API key"
   },
   "openai": {
     "title": "OpenAI configuration",

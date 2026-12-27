@@ -1,11 +1,8 @@
 package services
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"html/template"
-	"strings"
 	"sync"
 	"time"
 
@@ -66,118 +63,45 @@ const emailResendCooldown = time.Minute
 
 const (
 	passwordResetTokenTTL     = time.Hour
+	userInvitationTokenTTL    = 7 * 24 * time.Hour
 	emailVerificationTokenTTL = 24 * time.Hour
-	accountApprovedEmailTTL   = 24 * time.Hour
+	accountNoticeEmailTTL     = 24 * time.Hour
 )
 
-// emailCopy is the text of one transactional email in one language. Values
-// are plain text; the template escapes them.
-type emailCopy struct {
-	Subject string
-	Heading string
-	// Greeting is a fmt format with one %s for the recipient's name.
-	Greeting string
-	Intro    string
-	Button   string
-	Footer   string
-	SignOff  string
-	Team     string
+// accountEmail is one message to a user about their account.
+type accountEmail struct {
+	Kind string
+	// Path is the link's path under the configured app URL.
+	Path          string
+	Site          string
+	RequestedAt   time.Time
+	LinkExpiresAt time.Time
 }
 
-// emailStrings is the transactional email string table, keyed by dashboard
-// locale and then email kind. Every locale in DashboardLocales needs every
-// kind; TestEmailStringsCoverDashboardLocales checks this. A recipient whose
-// ui_locale has no entry gets the default locale.
-var emailStrings = map[string]map[string]emailCopy{
-	models.DefaultLocaleCode: {
-		models.EmailKindPasswordReset: {
-			Subject: "Reset Your Password", Heading: "Password Reset Request", Greeting: "Hello %s,",
-			Intro:   "We received a request to reset your password. Click the button below to create a new password:",
-			Button:  "Reset Password",
-			Footer:  "This link will expire in 1 hour. If you didn't request this, you can safely ignore this email.",
-			SignOff: "Best regards,", Team: "The WalnutCMS Team",
-		},
-		models.EmailKindEmailVerification: {
-			Subject: "Verify Your Email Address", Heading: "Verify Your Email Address", Greeting: "Hello %s,",
-			Intro:  "Thank you for registering. Please verify your email address by clicking the button below:",
-			Button: "Verify Email", Footer: "This link will expire in 24 hours.",
-			SignOff: "Best regards,", Team: "The WalnutCMS Team",
-		},
-		models.EmailKindAccountApproved: {
-			Subject: "Your Account Has Been Approved", Heading: "Your Account Has Been Approved", Greeting: "Hello %s,",
-			Intro:  "Great news! Your account has been approved by an administrator. You can now log in and start using the CMS.",
-			Button: "Log In", SignOff: "Best regards,", Team: "The WalnutCMS Team",
-		},
-	},
-}
-
-// emailButtonColors are per kind, not per language.
-var emailButtonColors = map[string]template.CSS{
-	models.EmailKindPasswordReset:     "#007bff",
-	models.EmailKindEmailVerification: "#28a745",
-	models.EmailKindAccountApproved:   "#28a745",
-}
-
-var transactionalEmailTemplate = template.Must(template.New("transactional").Parse(`<!DOCTYPE html>
-<html lang="{{.Lang}}">
-<head><meta charset="UTF-8"></head>
-<body style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-	<h2 style="color: #333;">{{.Copy.Heading}}</h2>
-	<p>{{.Greeting}}</p>
-	<p>{{.Copy.Intro}}</p>
-	<p style="margin: 30px 0;">
-		<a href="{{.URL}}" style="background-color: {{.Color}}; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">{{.Copy.Button}}</a>
-	</p>{{if .Copy.Footer}}
-	<p>{{.Copy.Footer}}</p>{{end}}
-	<p>{{.Copy.SignOff}}<br>{{.Copy.Team}}</p>
-</body>
-</html>`))
-
-// emailCopyFor returns the copy of kind in locale, falling back to the
-// default locale.
-func emailCopyFor(kind, locale string) (string, emailCopy, bool) {
-	if text, ok := emailStrings[locale][kind]; ok {
-		return locale, text, true
-	}
-	text, ok := emailStrings[models.DefaultLocaleCode][kind]
-	return models.DefaultLocaleCode, text, ok
-}
-
-// renderTransactionalEmail renders kind in the recipient's locale and returns
-// its subject and HTML body.
-func renderTransactionalEmail(kind, locale, name, url string) (string, string, error) {
-	lang, text, ok := emailCopyFor(kind, locale)
-	if !ok {
-		return "", "", fmt.Errorf("unknown transactional email kind %q", kind)
-	}
-	var body bytes.Buffer
-	err := transactionalEmailTemplate.Execute(&body, map[string]any{
-		"Lang": lang, "Copy": text, "Greeting": fmt.Sprintf(text.Greeting, name),
-		"URL": url, "Color": emailButtonColors[kind],
-	})
-	if err != nil {
-		return "", "", err
-	}
-	return text.Subject, body.String(), nil
-}
-
-// queueAccountEmail renders a transactional email for user with a link to
-// path under the configured app URL and queues it in tx.
-func queueAccountEmail(tx *gorm.DB, kind string, user *models.User, path string, expiresAt time.Time) error {
+// queueAccountEmail renders email for user and queues it in tx. Delivery stops
+// when its link expires, or after accountNoticeEmailTTL.
+func queueAccountEmail(tx *gorm.DB, user *models.User, email accountEmail) error {
 	cfg := GetConfig()
 	if cfg == nil {
 		return fmt.Errorf("application configuration unavailable")
 	}
-	name := user.Name
-	if name == "" {
-		name = strings.Split(user.Email, "@")[0]
-	}
-	subject, html, err := renderTransactionalEmail(kind, user.UILocale, name, cfg.AppURL+path)
+	instance, err := readSetting(tx, settingSiteName, defaultSiteName)
 	if err != nil {
 		return err
 	}
+	subject, html, err := renderTransactionalEmail(transactionalEmail{
+		Kind: email.Kind, Locale: user.UILocale, Instance: instance, Account: user.Email, Site: email.Site,
+		URL: cfg.AppURL + email.Path, RequestedAt: email.RequestedAt, LinkExpiresAt: email.LinkExpiresAt,
+	})
+	if err != nil {
+		return err
+	}
+	expiresAt := email.LinkExpiresAt
+	if expiresAt.IsZero() {
+		expiresAt = time.Now().Add(accountNoticeEmailTTL)
+	}
 	return QueueEmail(tx, QueuedEmail{
-		Kind: kind, UserID: user.ID, Recipient: user.Email,
+		Kind: email.Kind, UserID: user.ID, Recipient: user.Email,
 		Subject: subject, HTML: html, ExpiresAt: expiresAt,
 	})
 }
@@ -185,14 +109,73 @@ func queueAccountEmail(tx *gorm.DB, kind string, user *models.User, path string,
 // QueueAccountApprovedEmail queues the approval notice in the caller's
 // transaction so it is sent only if the approval commits.
 func QueueAccountApprovedEmail(tx *gorm.DB, user *models.User) error {
-	return queueAccountEmail(tx, models.EmailKindAccountApproved, user, "/login", time.Now().Add(accountApprovedEmailTTL))
+	return queueAccountEmail(tx, user, accountEmail{Kind: models.EmailKindAccountApproved, Path: "/login"})
+}
+
+// QueueSiteAccessGrantedEmail tells user they were added to site. It does
+// nothing for people the message would mislead: super admins, who already
+// reach every site, and accounts that cannot sign in.
+func QueueSiteAccessGrantedEmail(tx *gorm.DB, user *models.User, site *models.Site) error {
+	if user.Role == string(models.RoleSuperAdmin) {
+		return nil
+	}
+	policy, err := ReadAccountAccessPolicy(tx)
+	if err != nil {
+		return err
+	}
+	if policy.Check(user) != AccountAccessAllowed {
+		return nil
+	}
+	return queueAccountEmail(tx, user, accountEmail{Kind: models.EmailKindSiteAccessGranted, Path: "/login", Site: site.Name})
+}
+
+// QueueUserInvitation queues a one-time link that lets user set their first
+// password. It replaces every earlier link. The message names the user's site,
+// or the instance when they have none or several. The caller holds a row lock
+// on the user, or created it, in tx.
+func QueueUserInvitation(tx *gorm.DB, user *models.User) error {
+	var siteNames []string
+	if err := tx.Model(&models.UserSite{}).
+		Joins("JOIN sites ON sites.id = user_sites.site_id").
+		Where("user_sites.user_id = ?", user.ID).
+		Limit(2).Pluck("sites.name", &siteNames).Error; err != nil {
+		return err
+	}
+	site := ""
+	if len(siteNames) == 1 {
+		site = siteNames[0]
+	}
+
+	now := time.Now()
+	if err := consumePasswordResetTokens(tx, user.ID, now); err != nil {
+		return err
+	}
+	if err := withdrawQueuedEmails(tx, user.ID, models.EmailKindUserInvited, now); err != nil {
+		return err
+	}
+	invitation, token, err := createPasswordResetToken(tx, user.ID, now, userInvitationTokenTTL)
+	if err != nil {
+		return err
+	}
+	return queueAccountEmail(tx, user, accountEmail{
+		Kind: models.EmailKindUserInvited, Path: "/reset-password?token=" + token + "&invite=1",
+		Site: site, LinkExpiresAt: invitation.ExpiresAt,
+	})
 }
 
 func CreatePasswordResetToken(userID string) (*models.PasswordResetToken, string, error) {
-	return createPasswordResetToken(database.DB, userID, time.Now())
+	return createPasswordResetToken(database.DB, userID, time.Now(), passwordResetTokenTTL)
 }
 
-func createPasswordResetToken(tx *gorm.DB, userID string, now time.Time) (*models.PasswordResetToken, string, error) {
+// consumePasswordResetTokens ends every outstanding link that can set the
+// account's password, including invitations.
+func consumePasswordResetTokens(tx *gorm.DB, userID string, now time.Time) error {
+	return tx.Model(&models.PasswordResetToken{}).
+		Where("user_id = ? AND used_at IS NULL", userID).
+		Update("used_at", now).Error
+}
+
+func createPasswordResetToken(tx *gorm.DB, userID string, now time.Time, ttl time.Duration) (*models.PasswordResetToken, string, error) {
 	token, err := cmscrypto.RandomToken(32)
 	if err != nil {
 		return nil, "", err
@@ -201,7 +184,7 @@ func createPasswordResetToken(tx *gorm.DB, userID string, now time.Time) (*model
 	resetToken := &models.PasswordResetToken{
 		UserID:    userID,
 		TokenHash: cmscrypto.HashSHA256Hex(token),
-		ExpiresAt: now.Add(passwordResetTokenTTL),
+		ExpiresAt: now.Add(ttl),
 	}
 
 	if err := tx.Create(resetToken).Error; err != nil {
@@ -230,11 +213,14 @@ func RequestPasswordReset(normalizedEmail string) error {
 		if err != nil || recent {
 			return err
 		}
-		resetToken, token, err := createPasswordResetToken(tx, user.ID, now)
+		resetToken, token, err := createPasswordResetToken(tx, user.ID, now, passwordResetTokenTTL)
 		if err != nil {
 			return err
 		}
-		return queueAccountEmail(tx, models.EmailKindPasswordReset, &user, "/reset-password?token="+token, resetToken.ExpiresAt)
+		return queueAccountEmail(tx, &user, accountEmail{
+			Kind: models.EmailKindPasswordReset, Path: "/reset-password?token=" + token,
+			RequestedAt: now, LinkExpiresAt: resetToken.ExpiresAt,
+		})
 	})
 }
 
@@ -330,7 +316,10 @@ func issueEmailVerification(tx *gorm.DB, user *models.User, now time.Time) error
 	if err := withdrawQueuedEmails(tx, user.ID, models.EmailKindEmailVerification, now); err != nil {
 		return err
 	}
-	return queueAccountEmail(tx, models.EmailKindEmailVerification, user, "/verify-email?token="+token, verifyToken.ExpiresAt)
+	return queueAccountEmail(tx, user, accountEmail{
+		Kind: models.EmailKindEmailVerification, Path: "/verify-email?token=" + token,
+		LinkExpiresAt: verifyToken.ExpiresAt,
+	})
 }
 
 func replaceEmailVerificationToken(tx *gorm.DB, userID, token string, now time.Time) (*models.EmailVerificationToken, error) {
@@ -357,15 +346,21 @@ func ResetPasswordWithToken(token, password string) (*models.User, error) {
 	var updated models.User
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		now := time.Now()
+		// Find the owner first, then lock user -> token, matching password
+		// changes and invitations. Recheck validity after acquiring the locks.
+		usable := tx.Where("token_hash = ? AND expires_at > ? AND used_at IS NULL", cmscrypto.HashSHA256Hex(token), now).
+			Session(&gorm.Session{})
 		var resetToken models.PasswordResetToken
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("token_hash = ? AND expires_at > ? AND used_at IS NULL", cmscrypto.HashSHA256Hex(token), now).
-			First(&resetToken).Error; err != nil {
+		if err := usable.First(&resetToken).Error; err != nil {
 			return ErrInvalidPasswordResetToken
 		}
-
-		if err := tx.First(&updated, "id = ?", resetToken.UserID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&updated, "id = ?", resetToken.UserID).Error; err != nil {
 			return fmt.Errorf("user not found")
+		}
+		if err := usable.Clauses(clause.Locking{Strength: "UPDATE"}).
+			First(&models.PasswordResetToken{}).Error; err != nil {
+			return ErrInvalidPasswordResetToken
 		}
 		if err := updated.SetPassword(password); err != nil {
 			return err
@@ -375,9 +370,7 @@ func ResetPasswordWithToken(token, password string) (*models.User, error) {
 			return err
 		}
 
-		if err := tx.Model(&models.PasswordResetToken{}).
-			Where("user_id = ? AND used_at IS NULL", updated.ID).
-			Update("used_at", now).Error; err != nil {
+		if err := consumePasswordResetTokens(tx, updated.ID, now); err != nil {
 			return err
 		}
 		if err := tx.Delete(&models.UserLoginChallenge{}, "user_id = ?", updated.ID).Error; err != nil {

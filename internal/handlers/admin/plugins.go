@@ -25,12 +25,15 @@ type UpdatePluginStateRequest struct {
 }
 
 type UpdateEmailPluginConfigRequest struct {
+	// Provider keeps the stored provider when empty.
+	Provider        string `json:"provider"`
 	Region          string `json:"region"`
 	FromEmail       string `json:"from_email"`
 	FromName        string `json:"from_name"`
 	ReplyToEmail    string `json:"reply_to_email"`
 	AccessKeyID     string `json:"access_key_id"`
 	SecretAccessKey string `json:"secret_access_key"`
+	ResendAPIKey    string `json:"resend_api_key"`
 }
 
 type UpdateOpenAIPluginConfigRequest struct {
@@ -114,6 +117,7 @@ func (h *Handler) UpdatePluginState(w http.ResponseWriter, r *http.Request) {
 			response.NotFound(w, "Plugin")
 		case errors.Is(err, plugins.ErrApprovalRequired):
 			response.Error(w, http.StatusConflict, "approval_required", "Approve the plugin's permissions before enabling it")
+		case writePluginConfigError(w, err):
 		default:
 			response.InternalError(w, "Failed to update plugin")
 		}
@@ -121,6 +125,22 @@ func (h *Handler) UpdatePluginState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, record)
+}
+
+// writePluginConfigError answers settings a plugin cannot run with and reports
+// whether err was one.
+func writePluginConfigError(w http.ResponseWriter, err error) bool {
+	var configErr *plugins.ConfigError
+	if !errors.As(err, &configErr) {
+		return false
+	}
+	if len(configErr.Missing) == 0 {
+		response.ValidationError(w, configErr.Reason, nil)
+		return true
+	}
+	response.ValidationError(w, "An enabled plugin needs these settings: "+strings.Join(configErr.Missing, ", "),
+		map[string]interface{}{"missing": configErr.Missing})
+	return true
 }
 
 func (h *Handler) UpdateEmailPluginConfig(w http.ResponseWriter, r *http.Request) {
@@ -391,19 +411,40 @@ func updateEmailPluginConfig(w http.ResponseWriter, r *http.Request, manager *pl
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	record, err := manager.UpdateGlobalConfig(ctx, pluginID, map[string]interface{}{
-		"region":         req.Region,
+	provider := strings.TrimSpace(req.Provider)
+	if provider == "" {
+		stored, _, err := manager.GetGlobalConfig(pluginID)
+		if err != nil {
+			response.InternalError(w, "Failed to load plugin configuration")
+			return
+		}
+		provider = plugins.EmailProviderOf(stored)
+	}
+	public := map[string]interface{}{
+		"provider":       provider,
 		"from_email":     req.FromEmail,
 		"from_name":      req.FromName,
 		"reply_to_email": req.ReplyToEmail,
-	}, map[string]string{
-		"access_key_id":     req.AccessKeyID,
-		"secret_access_key": req.SecretAccessKey,
-	})
+	}
+	// Only the selected provider's own settings change, so switching back does
+	// not require entering the other provider's settings again.
+	secrets := map[string]string{}
+	switch provider {
+	case plugins.EmailProviderSES:
+		public["region"] = req.Region
+		secrets["access_key_id"] = req.AccessKeyID
+		secrets["secret_access_key"] = req.SecretAccessKey
+	case plugins.EmailProviderResend:
+		secrets["resend_api_key"] = req.ResendAPIKey
+	}
+
+	record, err := manager.UpdateGlobalConfig(ctx, pluginID, public, secrets)
 	if err != nil {
-		if errors.Is(err, plugins.ErrNotFound) {
+		switch {
+		case errors.Is(err, plugins.ErrNotFound):
 			response.NotFound(w, "Plugin")
-		} else {
+		case writePluginConfigError(w, err):
+		default:
 			response.InternalError(w, "Failed to update plugin configuration")
 		}
 		return
@@ -453,9 +494,11 @@ func updateOpenAIPluginConfig(w http.ResponseWriter, r *http.Request, manager *p
 		"api_key": req.APIKey,
 	})
 	if err != nil {
-		if errors.Is(err, plugins.ErrNotFound) {
+		switch {
+		case errors.Is(err, plugins.ErrNotFound):
 			response.NotFound(w, "Plugin")
-		} else {
+		case writePluginConfigError(w, err):
+		default:
 			response.InternalError(w, "Failed to update plugin configuration")
 		}
 		return

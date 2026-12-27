@@ -19,6 +19,10 @@ const (
 	settingRequireAdminApproval     = "require_admin_approval"
 )
 
+// DefaultRequireEmailVerification is off because a new installation has no
+// email plugin to send the verification message.
+const DefaultRequireEmailVerification = false
+
 // AccountAccessPolicy holds the instance settings that, with is_active,
 // decide whether an account may sign in and use its sessions. Sign-in, the
 // session middleware and the last super admin guard all apply it, so an
@@ -55,11 +59,11 @@ func (s *SettingsService) AccountAccessPolicy() AccountAccessPolicy {
 // cache, so checks inside a transaction see committed values and reuse its
 // connection.
 func ReadAccountAccessPolicy(db *gorm.DB) (AccountAccessPolicy, error) {
-	verification, err := readBoolSetting(db, settingRequireEmailVerification, true)
+	verification, err := readSetting(db, settingRequireEmailVerification, DefaultRequireEmailVerification)
 	if err != nil {
 		return AccountAccessPolicy{}, err
 	}
-	approval, err := readBoolSetting(db, settingRequireAdminApproval, true)
+	approval, err := readSetting(db, settingRequireAdminApproval, true)
 	if err != nil {
 		return AccountAccessPolicy{}, err
 	}
@@ -94,15 +98,15 @@ func (p AccountAccessPolicy) Check(user *models.User) AccountAccessDenial {
 }
 
 // IsUsableSuperAdmin reports whether user is a super admin who can sign in
-// under the policy.
+// under the policy. One who was invited but has not set a password cannot.
 func (p AccountAccessPolicy) IsUsableSuperAdmin(user *models.User) bool {
-	return user.Role == string(models.RoleSuperAdmin) && p.Check(user) == AccountAccessAllowed
+	return user.Role == string(models.RoleSuperAdmin) && user.PasswordHash != nil && p.Check(user) == AccountAccessAllowed
 }
 
 // countUsableSuperAdmins counts super admins other than excludeUserID who can
-// sign in under the policy. It mirrors Check in SQL.
+// sign in under the policy. It mirrors IsUsableSuperAdmin in SQL.
 func (p AccountAccessPolicy) countUsableSuperAdmins(db *gorm.DB, excludeUserID string) (int64, error) {
-	query := db.Model(&models.User{}).Where("role = ? AND is_active = ?", models.RoleSuperAdmin, true)
+	query := db.Model(&models.User{}).Where("role = ? AND is_active = ? AND password_hash IS NOT NULL", models.RoleSuperAdmin, true)
 	if p.RequireEmailVerification {
 		query = query.Where("is_verified = ?", true)
 	}

@@ -65,7 +65,7 @@ import {
   EmptyStateDescription,
   EmptyStateTitle,
 } from '@/components/ui/empty-state';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredMark } from '@/components/ui/label';
 import { BackLink } from '@/components/ui/page';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -1096,14 +1096,7 @@ function ContentEditorSession() {
                             <Label className="text-sm font-medium text-foreground">
                               {field.label}
                             </Label>
-                            {field.required && (
-                              <span
-                                className="text-sm text-destructive"
-                                aria-hidden="true"
-                              >
-                                *
-                              </span>
-                            )}
+                            {field.required && <RequiredMark />}
                             {showLanguages && field.shared && (
                               <Badge
                                 variant="outline"

@@ -70,6 +70,7 @@ Newer columns, tables, media, and plugin data remain during rollback, and nothin
 - Content edits carry forward document fields that a newer release wrote and reject attempts to rewrite them. This applies only while the database is ahead of the application; normally, a field removed from a content type is not retained.
 - Content types and workflows remain editable. Only a content type whose stored definition uses settings the older release does not know, or a table that newer releases extended with columns saving would reset, waits for the upgrade.
 - Entries, content types, assets, and variants can be deleted. Asset and variant files are hidden immediately and removed from storage after the next upgrade, because newer releases may reference them from tables the older release cannot see.
+- Built-in plugins the older release does not include are ignored and hidden from the **Plugins** page. Their settings return with the next update.
 - Site deletion waits for the upgrade, because its "site is empty" check cannot see data in newer tables.
 - Startup routines that rewrite default roles, workflows, and site settings do not run. Disabled plugins are evaluated before loading their runtime and do not block core startup merely because their package is unavailable.
 

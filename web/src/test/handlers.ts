@@ -92,7 +92,7 @@ export const defaultHandlers = [
   http.get('/api/settings/public', () =>
     HttpResponse.json({
       registration_enabled: true,
-      require_email_verification: true,
+      require_email_verification: false,
       require_admin_approval: false,
       site_name: 'WalnutCMS',
     }),
@@ -471,7 +471,7 @@ export const defaultHandlers = [
     HttpResponse.json({
       site_name: 'WalnutCMS',
       registration_enabled: true,
-      require_email_verification: true,
+      require_email_verification: false,
       require_admin_approval: false,
       default_user_role: 'author',
       allowed_origins: [],

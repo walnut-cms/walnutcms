@@ -40,10 +40,32 @@ POST /api/admin/users
 }
 ```
 
-`name`, `email`, and `password` are required, and an existing email returns `409 email_exists`. `site_id` is required for every role except `super_admin` and creates the user's membership for that site. Admins need this membership too: only super admins reach every site without one. Users created through this endpoint start verified, approved, active, and with `must_change_password: true`.
+`name` and `email` are required, and an existing email returns `409 email_exists`. `site_id` is required for every role except `super_admin` and creates the user's membership for that site. Admins need this membership too: only super admins reach every site without one. Users created through this endpoint start verified, approved, active, and with `must_change_password: true`.
+
+When the [email plugin](/docs/self-hosting/email) is active, the user gets an invitation with a one-time link to set their password, and `password` is optional. Send one only if they must be able to sign in before the email arrives. Without the plugin, `password` is required and you pass it on yourself. The response has the created user plus `invitation_sent`. `invitations_available` in [List users](#list-users) tells you beforehand whether invitations can be sent.
+
 Assigning the initial role requires `users:assign_roles`; the target role's permissions must be a subset of the caller's own permissions.
 
 **Permissions:** `users:manage` and `users:assign_roles`
+
+## Send invitation
+
+```http
+POST /api/admin/users/{id}/invitation
+```
+
+Emails a new invitation to a user who has not set their own password yet
+(`must_change_password` is `true`), including users created before email was set
+up. The link works once and expires after 7 days. Sending another one, or
+changing the password, ends every earlier link.
+
+Returns `503 plugin_unavailable` without an active email plugin,
+`409 invitation_not_pending` once the user has set their password, and
+`409 account_unavailable` when the account is disabled or not approved.
+
+**Permissions:** `users:manage`
+Inviting an elevated account is restricted to callers who are allowed to assign
+that role.
 
 ## Update user
 
@@ -69,8 +91,8 @@ With **One site per person** on, demoting an `admin` or `super_admin` who belong
 to more than one site to any other role returns `409 single_site_limit`.
 
 An update cannot lock out the last super admin who can sign in. A super admin
-can sign in when they are active and, if the matching settings are on, verified
-and approved. Demoting, deactivating, unverifying or unapproving that account
+can sign in when they are active, have a password and, if the matching settings
+are on, are verified and approved. Demoting, deactivating, unverifying or unapproving that account
 returns `403` until another super admin can sign in.
 
 ## Delete user
@@ -140,6 +162,10 @@ POST /api/admin/users/{id}/sites
 
 **Permissions:** `users:manage` and `users:assign_roles`
 The target role's permissions must be a subset of the caller's own permissions.
+
+Adding a user to a site emails them when the [email plugin](/docs/self-hosting/email)
+is active. Changing the role of an existing membership does not, and neither does
+adding a super admin or an account that cannot sign in.
 
 When the `restrict_users_to_single_site` setting (**One site per person**) is on,
 adding a second site to a user whose global role is not `admin` or `super_admin`

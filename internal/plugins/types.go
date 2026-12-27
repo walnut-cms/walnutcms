@@ -35,7 +35,16 @@ type Runtime interface {
 	Detail(GlobalConfig) map[string]interface{}
 }
 
+// configValidator is implemented by built-ins that reject malformed settings
+// before they are saved.
+type configValidator interface {
+	ValidateConfig(GlobalConfig) error
+}
+
 type EmailMessage struct {
+	// ID identifies the message across delivery attempts, so a provider that
+	// supports it can drop a repeated send.
+	ID      string
 	To      string
 	Subject string
 	HTML    string

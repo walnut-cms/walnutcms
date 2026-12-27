@@ -150,9 +150,8 @@ The `ENV` variable must be set to `production` for the Go server to serve the em
 ## Changing the schema
 
 Database changes start in the Go models. See [Schema workflow](/docs/contributing/schema-workflow).
-Until the first stable release, schema changes can replace the baseline
-migrations; recreate your local database when they do. The application never
-drops it for you.
+Every change adds a new migration, so after pulling one, run `make migrate`. Your
+local data stays.
 
 ## Continuous integration
 

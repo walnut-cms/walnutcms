@@ -6,6 +6,8 @@ const (
 	EmailKindPasswordReset     = "password_reset"
 	EmailKindEmailVerification = "email_verification"
 	EmailKindAccountApproved   = "account_approved"
+	EmailKindUserInvited       = "user_invited"
+	EmailKindSiteAccessGranted = "site_access_granted"
 
 	EmailOutboxStatusPending = "pending"
 	EmailOutboxStatusSending = "sending"
@@ -19,7 +21,7 @@ const (
 type EmailOutboxMessage struct {
 	ID            string     `json:"id" gorm:"type:uuid;default:gen_random_uuid();primaryKey"`
 	UserID        string     `json:"user_id" gorm:"type:uuid;not null;index:idx_email_outbox_user_kind,priority:1"`
-	Kind          string     `json:"kind" gorm:"type:varchar(32);not null;index:idx_email_outbox_user_kind,priority:2;check:chk_email_outbox_kind,kind IN ('password_reset','email_verification','account_approved')"`
+	Kind          string     `json:"kind" gorm:"type:varchar(32);not null;index:idx_email_outbox_user_kind,priority:2;check:chk_email_outbox_kind,kind IN ('password_reset','email_verification','account_approved','user_invited','site_access_granted')"`
 	Recipient     string     `json:"recipient" gorm:"not null"`
 	Subject       string     `json:"subject" gorm:"not null"`
 	Body          string     `json:"-" gorm:"type:text;not null;default:''"`

@@ -236,7 +236,7 @@ func (s *SettingsService) IsRegistrationEnabled() bool {
 }
 
 func (s *SettingsService) RequireEmailVerification() bool {
-	return s.GetBool(settingRequireEmailVerification, true)
+	return s.GetBool(settingRequireEmailVerification, DefaultRequireEmailVerification)
 }
 
 func (s *SettingsService) RequireAdminApproval() bool {
@@ -258,19 +258,19 @@ func (s *SettingsService) AgentAccessEnabled() bool {
 	return s.GetBool(SettingAgentAccessEnabled, false)
 }
 
-// readBoolSetting reads one setting through db instead of the process cache.
-// Checks inside a transaction use it so they see the committed value and
+// readSetting reads one setting through db instead of the process cache.
+// Callers inside a transaction use it so they see the committed value and
 // reuse the transaction's connection rather than waiting for a cache refresh
 // on a second one.
-func readBoolSetting(db *gorm.DB, key string, defaultValue bool) (bool, error) {
+func readSetting[T any](db *gorm.DB, key string, defaultValue T) (T, error) {
 	var settings []models.Setting
 	if err := db.Select("value").Where("key = ?", key).Limit(1).Find(&settings).Error; err != nil {
-		return false, err
+		return defaultValue, err
 	}
 	if len(settings) == 0 {
 		return defaultValue, nil
 	}
-	if value, ok := settings[0].Value.Data.(bool); ok {
+	if value, ok := settings[0].Value.Data.(T); ok {
 		return value, nil
 	}
 	return defaultValue, nil
@@ -288,8 +288,13 @@ func (s *SettingsService) GetDefaultUserRole() string {
 	}
 }
 
+const (
+	settingSiteName = "site_name"
+	defaultSiteName = "WalnutCMS"
+)
+
 func (s *SettingsService) GetSiteName() string {
-	return s.GetString("site_name", "WalnutCMS")
+	return s.GetString(settingSiteName, defaultSiteName)
 }
 
 const defaultMaxUploadSizeMB = 50

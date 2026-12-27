@@ -243,7 +243,7 @@ Plugin system infrastructure:
 
 | Package | Responsibility |
 |---|---|
-| `internal/plugins/` | Plugin registry and lifecycle reconciliation, the built-in Amazon SES email, OpenAI, and object-storage backup plugins, the sidecar installer, permission approval, run dispatch to plugin runners, and the import-job queue |
+| `internal/plugins/` | Plugin registry and lifecycle reconciliation, the built-in email (Amazon SES and Resend), OpenAI, and object-storage backup plugins, the sidecar installer, permission approval, run dispatch to plugin runners, and the import-job queue |
 | `internal/pluginmanifest/` | `plugin.json` parsing and validation, and the permission registry |
 | `internal/pluginpkg/` | Bounded `.cms-plugin.zip` inspection and extraction |
 | `internal/plugintokens/` | Run-scoped plugin token issue and verification |

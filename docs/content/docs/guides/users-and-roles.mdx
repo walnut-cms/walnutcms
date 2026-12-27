@@ -131,11 +131,22 @@ Audit log retention is covered in [Audit log](/docs/guides/audit-log#retention).
 
 ## Inviting people
 
-Create accounts on the **Users** page, or let people register when **Allow
-sign-ups** is on in **Settings → Access**. New accounts get the **Role for new
-accounts** (`author` by default), and may need email verification or admin
-approval first; see [Settings](/docs/self-hosting/settings). Approve pending
-accounts on the **Users** page.
+Create accounts on the **Users** page. What happens next depends on the
+[email plugin](/docs/self-hosting/email):
+
+- **With email:** the person gets an invitation with a link to set their password.
+  The link works once and expires after 7 days. To send a new one, choose **Send
+  invitation** in the user's actions menu. A temporary password is optional.
+- **Without email:** you set a temporary password and pass it on yourself. The
+  person must change it when they first sign in.
+
+With email on, people are also told when you add them to another site.
+
+You can also let people register when **Allow sign-ups** is on in **Settings →
+Access**. These accounts get the **Role for new accounts** (`author` by default),
+and may need email verification or admin approval first; see
+[Settings](/docs/self-hosting/settings). Approve pending accounts on the **Users**
+page.
 
 <Screenshot name="users" alt="The users page listing accounts with their role, status, and creation date." />
 

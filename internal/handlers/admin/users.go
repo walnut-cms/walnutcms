@@ -22,6 +22,8 @@ import (
 var (
 	errProtectedUser    = errors.New("only a super admin can modify this account")
 	errCannotAssignRole = errors.New("cannot assign role")
+	errAlreadyJoined    = errors.New("user has already set a password")
+	errCannotSignIn     = errors.New("user cannot sign in")
 )
 
 // isValidRole reports whether role exists in the DB-backed roles table. Roles are
@@ -75,6 +77,9 @@ type UserListResponse struct {
 	Page       int                  `json:"page"`
 	PerPage    int                  `json:"per_page"`
 	TotalPages int                  `json:"total_pages"`
+	// InvitationsAvailable reports whether new users can be emailed a link to
+	// set their password.
+	InvitationsAvailable bool `json:"invitations_available"`
 }
 
 type UserDetailResponse struct {
@@ -101,11 +106,18 @@ type UpdateUserRequest struct {
 }
 
 type CreateUserRequest struct {
-	Email    string `json:"email"`
-	Name     string `json:"name"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	// Password may be empty when email is configured: the invitation then
+	// lets the person set their first password.
 	Password string `json:"password"`
 	Role     string `json:"role,omitempty"`
 	SiteID   string `json:"site_id,omitempty"`
+}
+
+type CreateUserResponse struct {
+	UserDetailResponse
+	InvitationSent bool `json:"invitation_sent"`
 }
 
 type UserSiteRoleRequest struct {
@@ -158,6 +170,8 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 		Total:   total,
 		Page:    page,
 		PerPage: perPage,
+
+		InvitationsAvailable: emailServiceFactory().IsConfigured(),
 	}
 
 	totalPages := int(total) / perPage
@@ -479,8 +493,13 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Email == "" || req.Name == "" || req.Password == "" {
-		apiresponse.Error(w, http.StatusBadRequest, "validation_error", "Name, email, and password are required")
+	emailConfigured := emailServiceFactory().IsConfigured()
+	if req.Email == "" || req.Name == "" {
+		apiresponse.Error(w, http.StatusBadRequest, "validation_error", "Name and email are required")
+		return
+	}
+	if req.Password == "" && !emailConfigured {
+		apiresponse.Error(w, http.StatusBadRequest, "validation_error", "A password is required when email is not configured")
 		return
 	}
 
@@ -492,9 +511,11 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = normalizedEmail
-	if err := passwords.Validate(req.Password); err != nil {
-		writeWeakPassword(w, err)
-		return
+	if req.Password != "" {
+		if err := passwords.Validate(req.Password); err != nil {
+			writeWeakPassword(w, err)
+			return
+		}
 	}
 
 	role := req.Role
@@ -562,12 +583,14 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		MustChangePassword: true,
 	}
 
-	if err := user.SetPassword(req.Password); err != nil {
-		if writeWeakPassword(w, err) {
+	if req.Password != "" {
+		if err := user.SetPassword(req.Password); err != nil {
+			if writeWeakPassword(w, err) {
+				return
+			}
+			apiresponse.Error(w, http.StatusInternalServerError, "server_error", "Failed to process password")
 			return
 		}
-		apiresponse.Error(w, http.StatusInternalServerError, "server_error", "Failed to process password")
-		return
 	}
 
 	if err := h.db.Transaction(func(tx *gorm.DB) error {
@@ -586,6 +609,9 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		if emailConfigured {
+			return services.QueueUserInvitation(tx, &user)
+		}
 		return nil
 	}); err != nil {
 		apiresponse.Error(w, http.StatusInternalServerError, "server_error", "Failed to create user")
@@ -597,21 +623,70 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		"role":  user.Role,
 	})
 
-	response := UserDetailResponse{
-		ID:                 user.ID,
-		Email:              user.Email,
-		Name:               user.Name,
-		Role:               user.Role,
-		IsVerified:         user.IsVerified,
-		IsApproved:         user.IsApproved,
-		IsActive:           user.IsActive,
-		MustChangePassword: user.MustChangePassword,
-		LastLoginAt:        user.LastLoginAt,
-		CreatedAt:          user.CreatedAt,
-		UpdatedAt:          user.UpdatedAt,
+	response := CreateUserResponse{
+		UserDetailResponse: UserDetailResponse{
+			ID:                 user.ID,
+			Email:              user.Email,
+			Name:               user.Name,
+			Role:               user.Role,
+			IsVerified:         user.IsVerified,
+			IsApproved:         user.IsApproved,
+			IsActive:           user.IsActive,
+			MustChangePassword: user.MustChangePassword,
+			LastLoginAt:        user.LastLoginAt,
+			CreatedAt:          user.CreatedAt,
+			UpdatedAt:          user.UpdatedAt,
+		},
+		InvitationSent: emailConfigured,
 	}
 
 	apiresponse.JSON(w, http.StatusCreated, response)
+}
+
+// SendUserInvitation emails a new link to someone who has not set their own
+// password yet. Earlier links stop working.
+func (h *Handler) SendUserInvitation(w http.ResponseWriter, r *http.Request) {
+	userID := chi.URLParam(r, "id")
+
+	if !emailServiceFactory().IsConfigured() {
+		apiresponse.Error(w, http.StatusServiceUnavailable, "plugin_unavailable", "The global email plugin is unavailable")
+		return
+	}
+
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		var user models.User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, "id = ?", userID).Error; err != nil {
+			return err
+		}
+		if isElevatedRole(user.Role) && !canAssignRole(r, user.Role) {
+			return errProtectedUser
+		}
+		if !user.MustChangePassword {
+			return errAlreadyJoined
+		}
+		policy, err := services.ReadAccountAccessPolicy(tx)
+		if err != nil {
+			return err
+		}
+		if policy.Check(&user) != services.AccountAccessAllowed {
+			return errCannotSignIn
+		}
+		return services.QueueUserInvitation(tx, &user)
+	})
+	switch {
+	case err == nil:
+		apiresponse.JSON(w, http.StatusOK, map[string]string{"message": "Invitation sent"})
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		apiresponse.NotFound(w, "User")
+	case errors.Is(err, errProtectedUser):
+		apiresponse.Forbidden(w, "You don't have permission to invite this user")
+	case errors.Is(err, errAlreadyJoined):
+		apiresponse.Error(w, http.StatusConflict, "invitation_not_pending", "This user has already set their password")
+	case errors.Is(err, errCannotSignIn):
+		apiresponse.Error(w, http.StatusConflict, "account_unavailable", "This user cannot sign in. Enable or approve the account first.")
+	default:
+		apiresponse.Error(w, http.StatusInternalServerError, "server_error", "Failed to send invitation")
+	}
 }
 
 func (h *Handler) ApproveUser(w http.ResponseWriter, r *http.Request) {
@@ -691,6 +766,7 @@ func (h *Handler) SetUserSiteRole(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var userSite models.UserSite
+	emailConfigured := emailServiceFactory().IsConfigured()
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		// The user row lock serializes membership and role writes for this user,
 		// so concurrent assignments cannot both pass the single-site check.
@@ -714,7 +790,13 @@ func (h *Handler) SetUserSiteRole(w http.ResponseWriter, r *http.Request) {
 			SiteID: req.SiteID,
 			Role:   req.Role,
 		}
-		return tx.Create(&userSite).Error
+		if err := tx.Create(&userSite).Error; err != nil {
+			return err
+		}
+		if emailConfigured {
+			return services.QueueSiteAccessGrantedEmail(tx, &targetUser, &site)
+		}
+		return nil
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		apiresponse.NotFound(w, "User")

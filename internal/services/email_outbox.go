@@ -223,7 +223,9 @@ func sendQueuedEmail(ctx context.Context, message *models.EmailOutboxMessage) er
 	}
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailOutboxSendTimeout)
 	defer cancel()
-	return emailTransport(sendCtx, plugins.EmailMessage{To: message.Recipient, Subject: message.Subject, HTML: html})
+	return emailTransport(sendCtx, plugins.EmailMessage{
+		ID: message.ID, To: message.Recipient, Subject: message.Subject, HTML: html,
+	})
 }
 
 // emailRetryDelay doubles from emailOutboxRetryBase after each failed attempt.

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -93,6 +95,19 @@ func guardPluginError(pluginID, operation string, call func() error) (err error)
 	return nil
 }
 
+func newBuiltins() map[string]Runtime {
+	return map[string]Runtime{
+		EmailPluginID:  NewEmailPlugin(),
+		BackupPluginID: NewBackupObjectStoragePlugin(),
+		OpenAIPluginID: NewOpenAIPlugin(),
+	}
+}
+
+// BuiltinIDs lists the built-in plugins this release includes.
+func BuiltinIDs() []string {
+	return slices.Sorted(maps.Keys(newBuiltins()))
+}
+
 func Init(cfg *config.Config) (*Manager, error) {
 	var err error
 
@@ -101,11 +116,7 @@ func Init(cfg *config.Config) (*Manager, error) {
 			cfg:      cfg,
 			local:    make(map[string]localRuntimeState),
 			failures: make(map[string]startFailureState),
-			builtins: map[string]Runtime{
-				EmailPluginID:  NewSESPlugin(),
-				BackupPluginID: NewBackupObjectStoragePlugin(),
-				OpenAIPluginID: NewOpenAIPlugin(),
-			},
+			builtins: newBuiltins(),
 		}
 		if syncErr := manager.syncRegistry(); syncErr != nil {
 			err = syncErr
@@ -211,6 +222,9 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 	var controlPlaneErrors []error
 	for i := range records {
 		record := records[i]
+		if !m.supports(record) {
+			continue
+		}
 		seen[record.ID] = struct{}{}
 		local := m.localState(record.ID)
 		if !record.Enabled {
@@ -258,6 +272,13 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 				continue
 			}
 		}
+		if configErr := m.recordConfigError(record); configErr != nil {
+			// Retrying cannot help. Saving the settings starts the plugin.
+			if err := m.isolateUnconfigured(record, configErr); err != nil {
+				controlPlaneErrors = append(controlPlaneErrors, fmt.Errorf("persist unconfigured plugin %s: %w", record.ID, err))
+			}
+			continue
+		}
 		if !m.shouldRetryStart(record.ID, version) {
 			continue
 		}
@@ -298,6 +319,80 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 		}
 	}
 	return errors.Join(controlPlaneErrors...)
+}
+
+// supports reports whether this release can run the plugin. A newer release
+// may have registered built-ins that an older one does not include, and their
+// rows stay behind after a rollback. The CMS ignores them; the newer release
+// finds them unchanged after the next update.
+func (m *Manager) supports(record models.Plugin) bool {
+	if record.Kind != string(models.PluginKindBuiltin) {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.builtins[record.ID]
+	return ok
+}
+
+// checkConfig returns a ConfigError when a built-in cannot run with config.
+func (m *Manager) checkConfig(id string, config GlobalConfig) error {
+	m.mu.RLock()
+	runtime, ok := m.builtins[id]
+	m.mu.RUnlock()
+	if !ok {
+		return ErrNotFound
+	}
+	status, err := guardPluginCall(id, "config status", func() ConfigStatus {
+		return runtime.ConfigStatus(config)
+	})
+	if err != nil {
+		return err
+	}
+	if !status.IsConfigured {
+		return &ConfigError{Missing: status.Missing}
+	}
+	return m.validateConfig(id, config)
+}
+
+func (m *Manager) validateConfig(id string, config GlobalConfig) error {
+	m.mu.RLock()
+	validator, ok := m.builtins[id].(configValidator)
+	m.mu.RUnlock()
+	if !ok {
+		return nil
+	}
+	result, err := guardPluginCall(id, "validate config", func() error {
+		return validator.ValidateConfig(config)
+	})
+	if err != nil {
+		return err
+	}
+	return result
+}
+
+// recordConfigError returns the ConfigError that keeps an enabled built-in
+// from starting. Other failures are left to the start attempt to report.
+func (m *Manager) recordConfigError(record models.Plugin) *ConfigError {
+	public, secrets, err := m.globalConfigFromRecord(record)
+	if err != nil {
+		return nil
+	}
+	var configErr *ConfigError
+	errors.As(m.checkConfig(record.ID, GlobalConfig{Public: public, Secrets: secrets}), &configErr)
+	return configErr
+}
+
+func (m *Manager) isolateUnconfigured(record models.Plugin, configErr *ConfigError) error {
+	if err := m.clearFailureBackoff(record.ID); err != nil {
+		return err
+	}
+	if record.RuntimeState == string(models.PluginRuntimeStateFailed) &&
+		record.LastError != nil && *record.LastError == configErr.Error() {
+		return nil
+	}
+	slog.Error("Enabled plugin is not configured (isolated)", "plugin_id", record.ID, "error", configErr)
+	return m.markFailed(record.ID, configErr)
 }
 
 // appendIfControlPlane routes reconcile step errors: runtime faults are
@@ -442,6 +537,9 @@ func (m *Manager) List() ([]Snapshot, error) {
 
 	snapshots := make([]Snapshot, 0, len(records))
 	for _, record := range records {
+		if !m.supports(record) {
+			continue
+		}
 		snapshot, err := m.snapshot(record)
 		if err != nil {
 			return nil, err
@@ -505,6 +603,15 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) (*Det
 		}
 		return m.Detail(id)
 	}
+	if enabled {
+		public, secrets, err := m.globalConfigFromRecord(*record)
+		if err != nil {
+			return nil, err
+		}
+		if err := m.checkConfig(id, GlobalConfig{Public: public, Secrets: secrets}); err != nil {
+			return nil, err
+		}
+	}
 
 	now := time.Now()
 	updates := map[string]interface{}{
@@ -563,8 +670,12 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) (*Det
 	return m.Detail(id)
 }
 
+// UpdateGlobalConfig merges public and secrets into the stored settings; a
+// blank secret keeps the stored one. Settings of an enabled built-in must stay
+// complete, so it is never left on in a state it cannot run in.
 func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[string]interface{}, secrets map[string]string) (*Detail, error) {
-	if _, err := m.loadPlugin(id); err != nil {
+	record, err := m.loadPlugin(id)
+	if err != nil {
 		return nil, err
 	}
 
@@ -602,6 +713,16 @@ func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[
 		existingSecrets[key] = value
 	}
 
+	if record.Kind == string(models.PluginKindBuiltin) {
+		check := m.validateConfig
+		if record.Enabled {
+			check = m.checkConfig
+		}
+		if err := check(id, GlobalConfig{Public: configRecord.ConfigJSON, Secrets: existingSecrets}); err != nil {
+			return nil, err
+		}
+	}
+
 	encryptedSecrets, err := cmscrypto.EncryptMap(m.cfg.AppEncryptionKey, existingSecrets)
 	if err != nil {
 		return nil, err
@@ -623,7 +744,7 @@ func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[
 		return nil, err
 	}
 
-	record, err := m.loadPlugin(id)
+	record, err = m.loadPlugin(id)
 	if err != nil {
 		return nil, err
 	}
@@ -648,6 +769,16 @@ func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[
 
 func (m *Manager) IsEmailConfigured() bool {
 	return m.localState(EmailPluginID).Running
+}
+
+// EmailHasRun reports whether the email plugin ever started, even if it has
+// since been turned off or its settings no longer work.
+func (m *Manager) EmailHasRun() (bool, error) {
+	record, err := m.loadPlugin(EmailPluginID)
+	if err != nil {
+		return false, err
+	}
+	return record.LastStartedAt != nil, nil
 }
 
 func (m *Manager) IsAIConfigured() bool {
@@ -767,6 +898,9 @@ func (m *Manager) SendEmail(ctx context.Context, message EmailMessage) error {
 }
 
 func (m *Manager) syncRegistry() error {
+	if err := m.warnUnsupportedBuiltins(); err != nil {
+		return err
+	}
 	for id, builtin := range m.builtins {
 		descriptor, runtimeErr := guardPluginCall(id, "descriptor", builtin.Descriptor)
 		if runtimeErr != nil {
@@ -821,6 +955,19 @@ func (m *Manager) syncRegistry() error {
 	return nil
 }
 
+func (m *Manager) warnUnsupportedBuiltins() error {
+	var records []models.Plugin
+	if err := database.DB.Select("id", "kind").Where("kind = ?", string(models.PluginKindBuiltin)).Find(&records).Error; err != nil {
+		return err
+	}
+	for _, record := range records {
+		if !m.supports(record) {
+			slog.Warn("Ignoring a built-in plugin this release does not include", "plugin_id", record.ID)
+		}
+	}
+	return nil
+}
+
 func (m *Manager) start(ctx context.Context, id string) (err error) {
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
@@ -856,13 +1003,12 @@ func (m *Manager) start(ctx context.Context, id string) (err error) {
 		return err
 	}
 
-	if err := guardPluginError(id, "start", func() error {
+	if runtimeErr := guardPluginError(id, "start", func() error {
 		return runtime.Start(ctx, GlobalConfig{
 			Public:  publicConfig,
 			Secrets: secrets,
 		})
-	}); err != nil {
-		runtimeErr := &RuntimeError{PluginID: id, Err: err}
+	}); runtimeErr != nil {
 		if persistErr := m.markFailed(id, runtimeErr); persistErr != nil {
 			return errors.Join(runtimeErr, &ControlPlaneError{Err: fmt.Errorf("persist plugin failure: %w", persistErr)})
 		}
@@ -1086,6 +1232,9 @@ func (m *Manager) loadPlugin(id string) (*models.Plugin, error) {
 			return nil, ErrNotFound
 		}
 		return nil, err
+	}
+	if !m.supports(record) {
+		return nil, ErrNotFound
 	}
 
 	return &record, nil

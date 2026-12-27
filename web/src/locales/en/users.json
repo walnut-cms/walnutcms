@@ -72,7 +72,8 @@
     "approve": "Approve",
     "disable": "Disable",
     "enable": "Enable",
-    "resetTwoFactor": "Reset two-factor"
+    "resetTwoFactor": "Reset two-factor",
+    "sendInvitation": "Send invitation"
   },
   "toasts": {
     "updated": "User updated successfully",
@@ -80,6 +81,8 @@
     "deleted": "User deleted successfully",
     "twoFactorReset": "Two-factor authentication reset and sessions revoked",
     "created": "User created successfully. They must change their password on first sign in.",
+    "createdInvited": "User created. They will get an email with a link to set their password.",
+    "invitationSent": "Invitation sent to {{email}}",
     "siteAccessUpdated": "Site access updated successfully"
   },
   "delete": {
@@ -108,9 +111,12 @@
   },
   "create": {
     "description": "Create a user and require them to change their password on first sign in.",
+    "invitationDescription": "They will get an email with a link to set their password.",
     "namePlaceholder": "Jane Admin",
     "emailPlaceholder": "jane@example.com",
     "password": "Temporary password",
+    "passwordOptional": "Temporary password (optional)",
+    "passwordOptionalHint": "Only needed if they have to sign in before the email arrives.",
     "passwordToggle": "temporary password",
     "passwordPlaceholder_one": "Minimum {{count}} character",
     "passwordPlaceholder_other": "Minimum {{count}} characters",

@@ -170,8 +170,9 @@ stands out, as does layout that breaks under longer text.
 3. Add the same code to `DashboardLocales` in
    `internal/services/site_locales.go`. The server only accepts saved
    languages from this list.
-4. Add the language's emails to `emailStrings` in `internal/services/email.go`.
-   `TestEmailStringsCoverDashboardLocales` fails until every kind is there.
+4. Add the language's emails to `emailStrings` in
+   `internal/services/email_template.go`. `TestEmailStringsCoverDashboardLocales`
+   fails until every label and kind is there.
 
 A namespace missing from a new language falls back to English, so a partial
 translation can ship.

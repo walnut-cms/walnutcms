@@ -1,0 +1,66 @@
+{{- define "gap"}}<td width="2" style="width:2px;font-size:0;line-height:0">&nbsp;</td>{{end -}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no">
+<title>{{.Copy.Subject}}</title>
+<style>
+td, h1, p, a { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+@media (max-width: 480px) {
+	.page { padding: 24px 16px !important; }
+	.strip { padding-left: 18px !important; padding-right: 18px !important; }
+	.panel { padding: 28px 20px 26px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td class="page" align="center" style="padding:40px 24px">
+{{outlook "<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td>"}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="max-width:560px;background:#f4f4f5;border:1px solid #e9e9eb;border-radius:20px;border-collapse:separate;text-align:left">
+<tr><td class="strip" style="padding:16px 24px">
+	<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+	<td width="22" style="width:22px">
+		{{- /* The logo is drawn with table cells because mail apps block images and drop SVG. */ -}}
+		<table role="presentation" aria-hidden="true" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate">
+		<tr><td width="10" height="10" bgcolor="#18181b" style="width:10px;height:10px;background:#18181b;border-radius:5px 5px 1px 5px;font-size:0;line-height:0">&nbsp;</td>{{template "gap"}}<td width="10" height="10" bgcolor="#7e50b5" style="width:10px;height:10px;background:#7e50b5;border-radius:5px 5px 5px 1px;font-size:0;line-height:0">&nbsp;</td></tr>
+		<tr><td colspan="3" height="2" style="height:2px;font-size:0;line-height:0">&nbsp;</td></tr>
+		<tr><td width="10" height="10" bgcolor="#18181b" style="width:10px;height:10px;background:#18181b;border-radius:5px 1px 5px 5px;font-size:0;line-height:0">&nbsp;</td>{{template "gap"}}<td width="10" height="10" bgcolor="#18181b" style="width:10px;height:10px;background:#18181b;border-radius:1px 5px 5px 5px;font-size:0;line-height:0">&nbsp;</td></tr>
+		</table>
+	</td>
+	<td style="padding-left:10px;font-size:15px;line-height:22px;font-weight:600;color:#18181b;word-break:break-word">{{.Instance}}</td>
+	</tr></table>
+</td></tr>
+<tr><td style="padding:0 6px{{if not .Copy.Footer}} 6px{{end}}">
+	<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff;border:1px solid #e4e4e7;border-radius:15px;border-collapse:separate">
+	<tr><td class="panel" style="padding:36px 36px 32px">
+		<h1 style="margin:0 0 14px;font-size:26px;line-height:31px;letter-spacing:-0.02em;font-weight:700;color:#18181b;word-break:break-word">{{.Copy.Heading}}</h1>
+		<p style="margin:0 0 24px;font-size:16px;line-height:25px;color:#18181b">{{.Copy.Intro}}</p>
+		<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-bottom:1px solid #e4e4e7">
+		{{- range .Rows}}
+		<tr>
+		<td valign="top" style="padding:14px 16px 14px 0;border-top:1px solid #e4e4e7;font-size:15px;line-height:22px;color:#52525b;white-space:nowrap">{{.Label}}</td>
+		<td valign="top" align="right" style="padding:14px 0;border-top:1px solid #e4e4e7;font-size:15px;line-height:22px;font-weight:600;color:#18181b;text-align:right;word-break:break-word"><a style="color:#18181b;text-decoration:none">{{.Value}}</a></td>
+		</tr>
+		{{- end}}
+		</table>
+		<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0;border-collapse:separate"><tr>
+		<td bgcolor="#18181b" style="background:#18181b;border-radius:10px;mso-padding-alt:13px 22px"><a href="{{.URL}}" style="display:inline-block;padding:13px 22px;font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none">{{.Copy.Button}}</a></td>
+		</tr></table>
+		<p style="margin:0;font-size:13px;line-height:20px;color:#52525b">{{.Labels.LinkFallback}}<br><a href="{{.URL}}" style="color:#52525b;text-decoration:underline;word-break:break-all">{{.URL}}</a></p>
+	</td></tr>
+	</table>
+</td></tr>
+{{- if .Copy.Footer}}
+<tr><td class="strip" style="padding:16px 24px 18px;font-size:13px;line-height:20px;color:#52525b">{{.Copy.Footer}}</td></tr>
+{{- end}}
+</table>
+{{outlook "</td></tr></table>"}}
+</td></tr>
+</table>
+</body>
+</html>

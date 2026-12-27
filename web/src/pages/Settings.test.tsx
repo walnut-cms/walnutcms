@@ -93,6 +93,85 @@ describe('Settings page', () => {
     expect(instanceName).toHaveValue('Studio 2');
   });
 
+  function mockEmailPlugin(state: Record<string, unknown>) {
+    server.use(
+      http.get('/api/admin/plugins/email.aws_ses', () =>
+        HttpResponse.json({
+          id: 'email.aws_ses',
+          name: 'Email',
+          kind: 'builtin',
+          enabled: false,
+          runtime_state: 'disabled',
+          config_status: { is_configured: false, missing: ['region'] },
+          ...state,
+        }),
+      ),
+    );
+  }
+
+  it('locks email verification until the email plugin works', async () => {
+    server.use(
+      http.get('/api/admin/settings', () =>
+        HttpResponse.json({
+          ...savedSettings,
+          require_email_verification: undefined,
+        }),
+      ),
+    );
+    mockEmailPlugin({});
+    renderSettings('access');
+
+    expect(await screen.findByText('Disabled')).toBeInTheDocument();
+    const verification = screen.getByRole('switch', {
+      name: 'Require email verification',
+    });
+    await waitFor(() => expect(verification).toBeDisabled());
+    expect(verification).not.toBeChecked();
+    expect(
+      screen.getByText(/Set up the email plugin and turn it on first\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Email verification is on, but/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('warns when verification is on without a working email plugin and can turn it off', async () => {
+    const saved = mockSettingsAPI();
+    mockEmailPlugin({
+      enabled: true,
+      runtime_state: 'failed',
+      config_status: { is_configured: true, missing: [] },
+    });
+    const user = userEvent.setup();
+    renderSettings('access');
+
+    expect(await screen.findByText('Needs attention')).toBeInTheDocument();
+    const warning =
+      /Email verification is on, but the email plugin cannot send/;
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    const verification = screen.getByRole('switch', {
+      name: 'Require email verification',
+    });
+    await user.click(verification);
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    // The edit is not saved yet, so it can be undone.
+    expect(verification).toBeEnabled();
+
+    await user.click(screen.getAllByRole('button', { name: /^Save/ })[0]);
+    await waitFor(() =>
+      expect(saved).toEqual([{ require_email_verification: false }]),
+    );
+    await waitFor(() => expect(verification).toBeDisabled());
+  });
+
+  it('allows email verification once the email plugin runs', async () => {
+    renderSettings('access');
+    expect(await screen.findByText('Ready')).toBeInTheDocument();
+    expect(
+      screen.getByRole('switch', { name: 'Require email verification' }),
+    ).toBeEnabled();
+  });
+
   it('keeps unsaved edits when switching sections and marks them in the nav', async () => {
     mockSettingsAPI();
     const user = userEvent.setup();

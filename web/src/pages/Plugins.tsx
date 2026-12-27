@@ -7,6 +7,7 @@ import { ImportJobDialog } from '@/components/plugins/ImportJobDialog';
 import { InstallSidecarDialog } from '@/components/plugins/InstallSidecarDialog';
 import { PluginRunnerNotice } from '@/components/plugins/PluginRunnerNotice';
 import { notifyPluginStateSaved } from '@/components/plugins/PluginStatus';
+import { pluginConfigError } from '@/components/plugins/pluginConfigFields';
 import { SidecarPermissionsDialog } from '@/components/plugins/SidecarPermissionsDialog';
 import { SidecarPluginCard } from '@/components/plugins/SidecarPluginCard';
 import {
@@ -116,7 +117,8 @@ export function Plugins() {
       {
         onSuccess: (detail) =>
           notifyPluginStateSaved(detail, t('page.stateUpdated')),
-        onError: (error: Error) => toast.error(errorMessage(error)),
+        onError: (error: Error) =>
+          toast.error(pluginConfigError(pluginId, error)),
       },
     );
 

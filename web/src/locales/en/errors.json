@@ -3,6 +3,7 @@
   "loadFailed": "Couldn't load this part of the page. Check your connection, or save your work and reload.",
   "unexpected": "Something went wrong. Try again.",
   "codes": {
+    "account_unavailable": "This user cannot sign in. Enable or approve the account first.",
     "agent_access_disabled": "AI app connections are turned off for this instance.",
     "ai_timeout": "The AI provider took too long to answer. Try again.",
     "ai_upstream_error": "The AI provider request failed. Try again.",
@@ -17,6 +18,7 @@
     "invalid_published_at": "The published date cannot be in the future. Schedule the entry instead.",
     "invalid_token": "This link is invalid or has expired.",
     "invalid_two_factor_code": "The authentication code is invalid.",
+    "invitation_not_pending": "This user has already set their password.",
     "preview_token_invalid": "This preview link has expired. Open a new one from the editor.",
     "rate_limited": "Too many requests. Try again later.",
     "registration_disabled": "Registration is currently disabled.",
