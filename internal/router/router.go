@@ -353,6 +353,9 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 					r.With(middleware.RequireRecentReauthentication).Post("/api-keys", adminAPI.CreateAPIKey)
 					r.With(middleware.RequireRecentReauthentication).Post("/api-keys/{keyId}/revoke", adminAPI.RevokeAPIKey)
 					r.With(middleware.RequireRecentReauthentication).Delete("/api-keys/{keyId}", adminAPI.DeleteAPIKey)
+					r.Get("/email", adminAPI.GetSiteEmail)
+					r.With(middleware.RequireRecentReauthentication).Put("/email", adminAPI.UpdateSiteEmail)
+					r.With(middleware.RateLimitPerUser(10, time.Minute)).Post("/email/test", adminAPI.TestSiteEmail)
 					r.Get("/api-behavior", adminAPI.GetSiteAPIBehavior)
 					r.With(middleware.RequireRecentReauthentication).Put("/api-behavior", adminAPI.UpdateSiteAPIBehavior)
 
@@ -482,6 +485,9 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 				r.Route("/forms", func(r chi.Router) {
 					r.Get("/", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetForms)).ServeHTTP)
 					r.Post("/", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.CreateForm)).ServeHTTP)
+					r.Get("/email/options", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.GetFormEmailOptions)).ServeHTTP)
+					r.Post("/email/preview", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.PreviewFormEmail)).ServeHTTP)
+					r.With(middleware.RequirePermission(middleware.PermManageForms), middleware.RateLimitPerUser(10, time.Minute)).Post("/email/test", adminAPI.TestFormEmail)
 					r.Get("/{formId}", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetForm)).ServeHTTP)
 					r.Put("/{formId}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.UpdateForm)).ServeHTTP)
 					r.Delete("/{formId}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.DeleteForm)).ServeHTTP)
@@ -489,6 +495,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 					r.Put("/{formId}/translations/{locale}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.PutFormTranslation)).ServeHTTP)
 					r.Delete("/{formId}/translations/{locale}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.DeleteFormTranslation)).ServeHTTP)
 					r.Get("/{formId}/responses", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetFormResponses)).ServeHTTP)
+					r.Get("/{formId}/responses/{responseId}", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetFormResponse)).ServeHTTP)
 					r.Delete("/{formId}/responses/{responseId}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.DeleteFormResponse)).ServeHTTP)
 					r.Put("/{formId}/responses/read", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.SetFormResponsesRead)).ServeHTTP)
 					r.Delete("/{formId}/responses/bulk", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.BulkDeleteFormResponses)).ServeHTTP)

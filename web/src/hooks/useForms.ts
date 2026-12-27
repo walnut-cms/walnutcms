@@ -8,13 +8,19 @@ import { useCallback } from 'react';
 import {
   adminUrl,
   api,
+  type EmailTestResult,
   type Form,
+  type FormEmail,
+  type FormEmailDraft,
+  type FormEmailOptions,
   type FormResponse,
   type FormResponseReadFilter,
   type FormSchema,
   type PaginatedResponse,
+  type RenderedEmail,
   withQuery,
 } from '@/lib/api';
+import { queryKeys } from '@/lib/queryKeys';
 
 export interface FormInput {
   name: string;
@@ -22,6 +28,7 @@ export interface FormInput {
   description?: string;
   is_active: boolean;
   schema: FormSchema;
+  email?: FormEmail;
 }
 
 const formsKey = (siteId: string) => ['forms', siteId] as const;
@@ -113,6 +120,47 @@ export function useFormResponses(
     enabled: !!siteId && !!formId,
     // Keep the current page on screen while the next page or search loads.
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One response, for a link to it that may point past the loaded page. */
+export function useFormResponse(
+  siteId: string,
+  formId: string,
+  responseId: string | null,
+) {
+  return useQuery({
+    queryKey: ['form-response', siteId, formId, responseId],
+    queryFn: () =>
+      api.get<FormResponse>(
+        adminUrl(siteId, `/forms/${formId}/responses/${responseId}`),
+      ),
+    enabled: !!siteId && !!formId && !!responseId,
+  });
+}
+
+/** Who the site's forms can notify, and the address their emails come from. */
+export function useFormEmailOptions(siteId: string) {
+  return useQuery({
+    queryKey: [...queryKeys.formEmailOptions, siteId],
+    queryFn: () =>
+      api.get<FormEmailOptions>(adminUrl(siteId, '/forms/email/options')),
+    enabled: !!siteId,
+  });
+}
+
+export function usePreviewFormEmail(siteId: string) {
+  return useMutation({
+    mutationFn: (draft: FormEmailDraft) =>
+      api.post<RenderedEmail>(adminUrl(siteId, '/forms/email/preview'), draft),
+  });
+}
+
+/** Sends one of a form's emails to the signed-in user, as it is on screen. */
+export function useTestFormEmail(siteId: string) {
+  return useMutation({
+    mutationFn: (draft: FormEmailDraft) =>
+      api.post<EmailTestResult>(adminUrl(siteId, '/forms/email/test'), draft),
   });
 }
 

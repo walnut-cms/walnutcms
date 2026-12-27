@@ -4,7 +4,10 @@
     "placeholder": "Placeholder",
     "option": "Option {{value}}",
     "noFields": "Add fields to the form to translate them.",
-    "description": "Field labels, placeholders and options in each language. The public form endpoint returns them for the language a visitor reads."
+    "description": "Field labels, placeholders, options and the automatic reply in each language. The public form endpoint returns the field texts for the language a visitor reads.",
+    "replyGroup": "Automatic reply",
+    "replySubject": "Subject",
+    "replyMessage": "Message"
   },
   "responses": {
     "filterLanguage": "Filter by language",
@@ -17,6 +20,7 @@
     "response": "Response",
     "spam": "Spam",
     "submittedPosition": "Submitted {{date}} · {{position}}",
+    "submittedAt": "Submitted {{date}}",
     "details": "Submission details",
     "ipAddress": "IP address",
     "device": "Device",
@@ -65,7 +69,8 @@
     "select": "Select response",
     "view": "View response from {{date}}",
     "viewUnread": "View unread response from {{date}}",
-    "deleteOne": "Delete response"
+    "deleteOne": "Delete response",
+    "notFound": "That response is not here anymore. It may have been deleted."
   },
   "fieldTypes": {
     "text": "Short answer",
@@ -198,6 +203,73 @@
       "emptyRequired": "Add at least one field before saving.",
       "emptyHint": "Add the first question people will answer.",
       "add": "Add field"
+    }
+  },
+  "emails": {
+    "title": "Emails",
+    "description": "What this form emails when someone submits it.",
+    "sentFrom": "Sent from {{address}}.",
+    "changeSender": "Change",
+    "loadFailed": "Couldn't load who this form can notify. Refresh the page to try again.",
+    "off": "Email is turned off, so this form sends nothing.",
+    "turnOn": "Set up email",
+    "offAskAdmin": "Email is turned off, so this form sends nothing. Ask an administrator to turn it on.",
+    "recipients": "Recipients",
+    "fields": {
+      "to": "To",
+      "cc": "CC",
+      "bcc": "BCC"
+    },
+    "add": "Add",
+    "addTo": "Add to {{field}}",
+    "remove": "Remove {{name}}",
+    "search": "Search people, or type an email address",
+    "addAddress": "Add {{address}}",
+    "typeAddress": "Type an email address to add it.",
+    "noMatch": "No match. Type a full email address to add it.",
+    "roles": "Roles",
+    "people": "People",
+    "role": "{{name}} role",
+    "noAccess": "Someone without access",
+    "noAccessHint": "No longer able to see this site's forms, so no email is sent.",
+    "reachNone": "Add a role, a person or any email address.",
+    "reach_zero": "Nobody gets this now. A role reaches people once they have it on this site.",
+    "reach_one": "{{count}} person will get this now. Roles include people who join later.",
+    "reach_other": "{{count}} people will get this now. Roles include people who join later.",
+    "subject": "Subject",
+    "message": "Message",
+    "insertAnswer": "Insert answer",
+    "nothingToInsert": "No short answers to insert yet",
+    "sendTest": "Send me a test",
+    "testSent": "Test sent to {{address}}",
+    "preview": "Preview",
+    "previewTitle": "Email preview",
+    "previewHint": "Shown with sample answers.",
+    "notify": {
+      "label": "Notify your team",
+      "hint": "Email people when someone submits this form.",
+      "subjectPlaceholder": "New response to {{form}}",
+      "answers": "Include the answers",
+      "answersHint": "Turn this off to send only a link to the response."
+    },
+    "reply": {
+      "label": "Reply to the visitor",
+      "hint": "Send an automatic answer to the person who filled in the form.",
+      "needsField": "Add an email field to this form first, so there is an address to answer.",
+      "field": "Send to the address in",
+      "pickField": "Pick an email field",
+      "replyTo": "Replies go to (optional)",
+      "subjectPlaceholder": "We received your message",
+      "messagePlaceholder": "Thanks for writing. We will get back to you soon."
+    },
+    "errors": {
+      "noRecipient": "Add at least one recipient in To.",
+      "unknownField": "{{token}} is not a field of this form.",
+      "longField": "{{token}} is a long or yes/no answer, which does not fit in a sentence.",
+      "noField": "Pick an email field of this form.",
+      "badAddress": "Enter an email address, such as team@example.com.",
+      "noSubject": "Enter a subject.",
+      "noMessage": "Write a message."
     }
   }
 }

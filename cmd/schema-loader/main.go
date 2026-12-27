@@ -59,6 +59,8 @@ func main() {
 		&models.Form{},
 		&models.FormResponse{},
 		&models.FormTranslation{},
+		&models.FormEmailSettings{},
+		&models.FormEmailRecipient{},
 		&models.WorkflowDefinition{},
 		&models.WorkflowStage{},
 		&models.WorkflowTransition{},

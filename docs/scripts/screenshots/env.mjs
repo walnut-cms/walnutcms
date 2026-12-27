@@ -50,6 +50,8 @@ const appEnv = () => ({
   APP_URL: urls.web,
   PLUGIN_DIR: path.join(workDir, 'plugins'),
   AUDIT_SPOOL_DIR: path.join(workDir, 'audit-spool'),
+  // The demo shows an email setup but must never reach a real provider.
+  AWS_ENDPOINT_URL_SESV2: 'http://127.0.0.1:9',
 });
 
 async function docker(...args) {

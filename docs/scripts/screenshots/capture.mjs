@@ -58,6 +58,15 @@ const screens = (seeded) => [
   { name: 'forms', path: '/forms' },
   { name: 'form-responses', path: `/forms/${seeded.formIds?.contact}` },
   { name: 'form-editor', path: `/forms/${seeded.formIds?.contact}/edit` },
+  {
+    name: 'form-emails',
+    path: `/forms/${seeded.formIds?.contact}/edit`,
+    tall: 1240,
+    before: async (page) => {
+      await page.getByRole('heading', { name: 'Emails' }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+      await settle(page);
+    },
+  },
   { name: 'webhooks', path: '/webhooks' },
   { name: 'webhook-editor', path: `/webhooks/${seeded.webhookIds?.[0]}` },
   { name: 'archive', path: '/archive' },

@@ -732,7 +732,7 @@ func TestRestoreOntoANewServerStaysPausedUntilActivated(t *testing.T) {
 		if err := db.Create(&models.UserSession{ID: sessionID, UserID: users[0].ID, ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
 			return err
 		}
-		return db.Create(&models.EmailOutboxMessage{UserID: users[0].ID, Kind: models.EmailKindPasswordReset,
+		return db.Create(&models.EmailOutboxMessage{UserID: &users[0].ID, Kind: models.EmailKindPasswordReset,
 			Recipient: "queued@example.com", Subject: "Reset", ExpiresAt: now.Add(time.Hour)}).Error
 	}
 	if err := coordinator.RestoreOntoNewServer(context.Background(), repository, stored[0], func(string) {}); err != nil {

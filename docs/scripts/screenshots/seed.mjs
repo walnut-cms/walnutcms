@@ -183,6 +183,8 @@ async function seedMarketing(owner_, clients, primarySite) {
       });
       if (!submission.ok) throw new Error(`Form submission failed: ${submission.status} ${await submission.text()}`);
     }
+    // Set after the submissions, so the demo has no emails to send.
+    if (form.email) await owner_.put(`${admin}/forms/${created.id}`, { email: form.email });
   }
 
   const webhookIds = [];
@@ -373,6 +375,19 @@ async function seedBackups(client) {
   `);
 }
 
+// Turned on last: the seed creates accounts, and those would send invitations.
+async function setUpEmail(client) {
+  await client.put('/api/admin/plugins/email.aws_ses/config', {
+    provider: 'aws_ses',
+    region: 'us-east-1',
+    from_email: 'noreply@example.com',
+    from_name: 'Company',
+    access_key_id: 'demo',
+    secret_access_key: 'demo',
+  });
+  await client.put('/api/admin/plugins/email.aws_ses', { enabled: true });
+}
+
 // Demo endpoints use reserved .example hosts that cannot answer, so record the
 // real deliveries the seed produced as successful. The running worker still
 // dispatches every event first.
@@ -450,6 +465,7 @@ export async function seed({ backups = true } = {}) {
     console.log('Taking backups...');
     await seedBackups(ownerClient);
   }
+  await setUpEmail(ownerClient);
   await psql(`UPDATE users SET last_login_at = now() - (random() * interval '6 days') WHERE email LIKE '%@example.com'`);
 
   writeState({ seeded: { ...seeded, siteId: primarySite.id } });

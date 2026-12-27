@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 	"gorm.io/gorm"
 
 	cmscrypto "github.com/walnut-cms/walnutcms/internal/crypto"
@@ -17,7 +19,10 @@ import (
 )
 
 const (
-	emailOutboxBatchSize   = 20
+	// A batch in which every send times out ends well before its lease, so no
+	// other replica sends the same messages again.
+	emailOutboxBatchSize   = 10
+	emailOutboxConcurrency = 5
 	emailOutboxLease       = 2 * time.Minute
 	emailOutboxMaxAttempts = 8
 	emailOutboxRetryBase   = 30 * time.Second
@@ -31,7 +36,18 @@ const (
 	emailOutboxSafetyInterval = 30 * time.Second
 )
 
-var emailOutboxWake = database.Subscribe(emailOutboxChannel)
+// emailLane is a share of the outbox with its own worker, so a flood or a slow
+// provider on one lane never delays the other.
+type emailLane struct {
+	name  string
+	where string
+	wake  <-chan struct{}
+}
+
+var emailLanes = []emailLane{
+	{name: "account", where: "user_id IS NOT NULL", wake: database.Subscribe(emailOutboxChannel)},
+	{name: "site", where: "site_id IS NOT NULL", wake: database.Subscribe(emailOutboxChannel)},
+}
 
 var errEmailExpired = errors.New("message expired before it could be delivered")
 
@@ -50,12 +66,20 @@ func SetEmailTransportForTests(transport func(context.Context, plugins.EmailMess
 	return func() { emailTransport = previous }
 }
 
+// QueuedEmail is about an account when UserID is set, and sent on behalf of a
+// site when SiteID is.
 type QueuedEmail struct {
-	Kind      string
-	UserID    string
-	Recipient string
-	Subject   string
-	HTML      string
+	Kind           string
+	UserID         string
+	SiteID         string
+	FormID         *uuid.UUID
+	Recipient      string
+	MoreRecipients []string
+	Cc             []string
+	Bcc            []string
+	ReplyTo        string
+	Subject        string
+	HTML           string
 	// ExpiresAt stops delivery once the message is no longer useful, such as
 	// when the link it carries has expired.
 	ExpiresAt time.Time
@@ -69,13 +93,22 @@ func QueueEmail(tx *gorm.DB, email QueuedEmail) error {
 		return fmt.Errorf("encrypt email body: %w", err)
 	}
 	if err := tx.Create(&models.EmailOutboxMessage{
-		UserID: email.UserID, Kind: email.Kind, Recipient: email.Recipient,
+		UserID: optionalID(email.UserID), SiteID: optionalID(email.SiteID), FormID: email.FormID,
+		Kind: email.Kind, Recipient: email.Recipient, MoreRecipients: email.MoreRecipients,
+		Cc: email.Cc, Bcc: email.Bcc, ReplyTo: email.ReplyTo,
 		Subject: email.Subject, Body: body, Status: models.EmailOutboxStatusPending,
 		NextAttemptAt: time.Now(), ExpiresAt: email.ExpiresAt,
 	}).Error; err != nil {
 		return err
 	}
 	return database.Notify(tx, emailOutboxChannel)
+}
+
+func optionalID(id string) *string {
+	if id == "" {
+		return nil
+	}
+	return &id
 }
 
 // emailQueuedSince reports whether a message of kind was queued for the user
@@ -104,60 +137,87 @@ func withdrawQueuedEmails(tx *gorm.DB, userID, kind string, now time.Time) error
 // processes, where the email plugin runtime lives. Claims are leased with
 // SKIP LOCKED, so replicas never send the same message at the same time.
 func RunEmailOutbox(ctx context.Context) {
+	workerID := "email_" + uuid.NewString()
+	var lanes sync.WaitGroup
+	for _, lane := range emailLanes {
+		lanes.Go(func() { runEmailLane(ctx, lane, workerID) })
+	}
+	lanes.Wait()
+}
+
+func runEmailLane(ctx context.Context, lane emailLane, workerID string) {
 	ticker := time.NewTicker(emailOutboxSafetyInterval)
 	defer ticker.Stop()
-	workerID := "email_" + uuid.NewString()
 	for ctx.Err() == nil {
-		if deliverEmailBatch(ctx, workerID) == emailOutboxBatchSize {
+		if deliverEmailBatch(ctx, lane, workerID) == emailOutboxBatchSize {
 			continue
 		}
 		select {
 		case <-ctx.Done():
-		case <-emailOutboxWake:
+		case <-lane.wake:
 		case <-ticker.C:
 		}
 	}
 }
 
 // deliverEmailBatch attempts one batch unless background work is paused.
-func deliverEmailBatch(ctx context.Context, workerID string) int {
+func deliverEmailBatch(ctx context.Context, lane emailLane, workerID string) int {
 	leave := EnterMaintenanceWork()
 	defer leave()
 	if IsBackgroundWorkPaused() {
 		return 0
 	}
-	delivered, err := DeliverQueuedEmails(ctx, database.GetDB(), workerID)
+	delivered, err := deliverLane(ctx, database.GetDB(), lane, workerID)
 	if err != nil {
-		slog.Error("Email outbox error", "error", err)
+		slog.Error("Email outbox error", "lane", lane.name, "error", err)
 	}
 	return delivered
 }
 
-// DeliverQueuedEmails claims due messages and attempts each once. It returns
-// the number of messages it attempted.
+// DeliverQueuedEmails attempts one batch of each lane and returns the number
+// of messages it attempted.
 func DeliverQueuedEmails(ctx context.Context, db *gorm.DB, workerID string) (int, error) {
-	messages, err := claimQueuedEmails(ctx, db, workerID)
+	attempted := 0
+	for _, lane := range emailLanes {
+		count, err := deliverLane(ctx, db, lane, workerID)
+		attempted += count
+		if err != nil {
+			return attempted, err
+		}
+	}
+	return attempted, nil
+}
+
+// deliverLane claims a batch of the lane's due messages and attempts each
+// once.
+func deliverLane(ctx context.Context, db *gorm.DB, lane emailLane, workerID string) (int, error) {
+	messages, err := claimQueuedEmails(ctx, db, lane, workerID)
 	if err != nil {
 		return 0, err
 	}
+	var deliveries errgroup.Group
+	deliveries.SetLimit(emailOutboxConcurrency)
 	for i := range messages {
-		if ctx.Err() != nil {
-			break
-		}
-		if err := deliverQueuedEmail(ctx, db, &messages[i], workerID); err != nil {
-			slog.Error("Email outbox failed to finalize message", "message_id", messages[i].ID, "error", err)
-		}
+		deliveries.Go(func() error {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if err := deliverQueuedEmail(ctx, db, &messages[i], workerID); err != nil {
+				slog.Error("Email outbox failed to finalize message", "message_id", messages[i].ID, "error", err)
+			}
+			return nil
+		})
 	}
-	return len(messages), nil
+	return len(messages), deliveries.Wait()
 }
 
-func claimQueuedEmails(ctx context.Context, db *gorm.DB, workerID string) ([]models.EmailOutboxMessage, error) {
+func claimQueuedEmails(ctx context.Context, db *gorm.DB, lane emailLane, workerID string) ([]models.EmailOutboxMessage, error) {
 	now := time.Now()
 	var ids []string
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Raw(`
 			SELECT id FROM email_outbox_messages
-			WHERE (status = ? AND next_attempt_at <= ?) OR (status = ? AND locked_until < ?)
+			WHERE `+lane.where+` AND ((status = ? AND next_attempt_at <= ?) OR (status = ? AND locked_until < ?))
 			ORDER BY next_attempt_at
 			LIMIT ?
 			FOR UPDATE SKIP LOCKED`,
@@ -185,7 +245,7 @@ func claimQueuedEmails(ctx context.Context, db *gorm.DB, workerID string) ([]mod
 func deliverQueuedEmail(ctx context.Context, db *gorm.DB, message *models.EmailOutboxMessage, workerID string) error {
 	sendErr := errEmailExpired
 	if time.Now().Before(message.ExpiresAt) {
-		sendErr = sendQueuedEmail(ctx, message)
+		sendErr = sendQueuedEmail(ctx, db, message)
 	}
 
 	now := time.Now()
@@ -216,16 +276,31 @@ func deliverQueuedEmail(ctx context.Context, db *gorm.DB, message *models.EmailO
 		Updates(updates).Error
 }
 
-func sendQueuedEmail(ctx context.Context, message *models.EmailOutboxMessage) error {
+func sendQueuedEmail(ctx context.Context, db *gorm.DB, message *models.EmailOutboxMessage) error {
 	html, err := cmscrypto.DecryptString(message.Body)
 	if err != nil {
 		return fmt.Errorf("decrypt email body: %w", err)
 	}
+	email := plugins.EmailMessage{
+		ID: message.ID, To: append([]string{message.Recipient}, message.MoreRecipients...),
+		Cc: message.Cc, Bcc: message.Bcc, ReplyTo: message.ReplyTo, Subject: message.Subject, HTML: html,
+	}
+	if message.SiteID != nil {
+		email.SiteID = *message.SiteID
+		if err := db.WithContext(ctx).Model(&models.Site{}).Where("id = ?", email.SiteID).
+			Pluck("name", &email.FromName).Error; err != nil {
+			return fmt.Errorf("load the sending site: %w", err)
+		}
+	}
+	return sendEmailNow(ctx, email)
+}
+
+// sendEmailNow hands one message to the email plugin and waits for the
+// provider's answer.
+func sendEmailNow(ctx context.Context, email plugins.EmailMessage) error {
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailOutboxSendTimeout)
 	defer cancel()
-	return emailTransport(sendCtx, plugins.EmailMessage{
-		ID: message.ID, To: message.Recipient, Subject: message.Subject, HTML: html,
-	})
+	return emailTransport(sendCtx, email)
 }
 
 // emailRetryDelay doubles from emailOutboxRetryBase after each failed attempt.

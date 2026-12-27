@@ -1,21 +1,25 @@
 ---
 title: Email
-description: Send invitations, password resets, and other account emails through Amazon SES or Resend.
+description: Send account emails and form emails through Amazon SES or Resend.
 icon: Mail
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The built-in email plugin sends WalnutCMS's own emails through
-[Amazon SES](#prepare-amazon-ses) or [Resend](#prepare-resend):
+The built-in email plugin sends email through
+[Amazon SES](#prepare-amazon-ses) or [Resend](#prepare-resend). There are two
+kinds, split by who the email is from:
 
-- Invitations for users an admin creates, with a link to set their password
-- Notices to users who are added to another site
-- Password reset emails
-- Email verification for user registration
-- Account approval notifications
+| | From | Emails | Set up in |
+|---|---|---|---|
+| **System email** | Your CMS | Invitations, notices about site access, password resets, email verification, and account approvals | **Plugins → Email** |
+| **Site email** | One site | [Form notifications and replies to visitors](/docs/guides/forms#emails) | Nothing to set up; optionally the site's **Email** section |
 
-Each email shows the **Instance name** from **Settings → General** at the top, the
+You set up email once. Every site then sends its form emails through the system
+email, with the site's own name as the sender. A site can also have
+[its own email](#give-a-site-its-own-email).
+
+Each account email shows the **Instance name** from **Settings → General** at the top, the
 account it is for, and when its link expires, in UTC. The WalnutCMS logo is drawn
 in HTML, so emails load no images.
 
@@ -71,6 +75,43 @@ The plugin ID is `email.aws_ses` for both providers. See
 [Update plugin configuration](/docs/api/plugins#update-plugin-configuration) for
 the Amazon SES fields.
 
+## Give a site its own email
+
+A site can send its form emails from its own address and provider account. Open
+the site under **Sites**, go to **Email**, and change **Send with** to **This
+site's own email**. The fields are the same as the plugin's. Save, then choose
+**Send me a test**.
+
+This needs the **Manage sites** permission, which super admins have by default,
+and the email plugin has to be on first. Account emails always use the system
+email, whatever a site chooses.
+
+### How much this protects password resets
+
+Providers slow down or block an account when too many of its emails bounce or
+are marked as spam. Replies to visitors carry that risk, because anyone can type
+any address into a public form. What the site sends with decides who is affected:
+
+| The site sends with | Protection for password resets and other account emails |
+|---|---|
+| The system email | None. They share an address and a provider account |
+| Its own address, same provider account | Partial. The address has its own reputation, but a block on the account stops both |
+| Its own address and its own provider account | Best. Nothing the site sends can affect account emails or other sites |
+
+Notifying your own team is safe with the system email. Use a separate provider
+account when a form [replies to visitors](/docs/guides/forms#reply-to-the-visitor)
+or when you run several sites.
+
+### When a site's email fails
+
+The site's **Email** section shows the provider's reason for the last email that
+could not be delivered. A site with a broken setup never falls back to the system
+email, so its problems stay its own: account emails and other sites keep sending.
+Fix the settings and the waiting emails go out on their next try.
+
+To go back, choose **System email**. The site's own settings stay stored, so you
+can switch again without entering the keys.
+
 ## Require verified addresses
 
 Once the plugin is running, turn on **Require email verification** in
@@ -109,3 +150,6 @@ retried with growing delays, from 30 seconds up to 30 minutes, for up to eight
 attempts or until the link in the message expires. Message bodies are encrypted
 while queued and erased once sent. The log of sent and failed messages is kept
 for 7 days by default (**Sent email log** in **Settings → Retention**).
+
+Account emails and site emails are sent side by side, so a busy form never holds
+up a password reset. Form emails are given up after 24 hours.

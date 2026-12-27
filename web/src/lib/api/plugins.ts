@@ -150,6 +150,8 @@ export interface PluginImportOptionSpec {
 
 export interface PluginDetail extends PluginSummary {
   global_config?: Record<string, unknown>;
+  /** The email plugin only: sites that send with their own setup. */
+  own_email_sites?: { id: string; name: string }[];
 }
 
 export type PluginJobStatus =

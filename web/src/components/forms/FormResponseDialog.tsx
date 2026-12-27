@@ -58,8 +58,9 @@ export function FormResponseDialog({
 }: {
   response: FormResponse | undefined;
   fields: FormField[];
-  /** Where this response sits among all matching responses, e.g. "3 of 13". */
-  position: string;
+  /** Where this response sits among all matching responses, e.g. "3 of 13";
+   * absent when a link opened one that is not among the loaded ones. */
+  position?: string;
   onOpenChange: (open: boolean) => void;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -118,10 +119,14 @@ export function FormResponseDialog({
                 )}
               </div>
               <DialogDescription>
-                {t('responses.submittedPosition', {
-                  date: formatDateTime(current.submitted_at),
-                  position: currentPosition,
-                })}
+                {currentPosition
+                  ? t('responses.submittedPosition', {
+                      date: formatDateTime(current.submitted_at),
+                      position: currentPosition,
+                    })
+                  : t('responses.submittedAt', {
+                      date: formatDateTime(current.submitted_at),
+                    })}
               </DialogDescription>
             </DialogHeader>
 

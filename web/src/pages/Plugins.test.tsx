@@ -225,6 +225,23 @@ describe('Plugins page', () => {
     expect(screen.getByText(/turn this plugin on: AWS region/)).toBeVisible();
   });
 
+  it('links to the sites that send with their own setup', async () => {
+    mockEmailPlugin({
+      ...emailPlugin,
+      own_email_sites: [
+        { id: 'site-1', name: 'Acme' },
+        { id: 'site-2', name: 'Blog' },
+      ],
+    });
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+
+    expect(await screen.findByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/sites/site-1/email',
+    );
+    expect(screen.getByRole('link', { name: 'Blog' })).toBeInTheDocument();
+  });
+
   it('lets an unconfigured plugin that is already on be turned off', async () => {
     const lastError = 'plugin not configured: region, secret_access_key';
     mockEmailPlugin({

@@ -326,6 +326,29 @@ export const forms = [
         { key: 'message', label: 'Message', type: 'textarea', required: true },
       ],
     },
+    email: {
+      notify: {
+        enabled: true,
+        subject: '{topic} from {name}',
+        include_answers: true,
+        to: [{ type: 'role', value: 'editor' }],
+        cc: [{ type: 'address', value: 'pitches@example.com' }],
+        bcc: [],
+      },
+      reply: {
+        enabled: true,
+        field: 'email',
+        reply_to: 'editors@example.com',
+        subject: 'We received your message',
+        body: {
+          type: 'doc',
+          content: [
+            paragraph('Hello {name},'),
+            paragraph('Thanks for writing to us. An editor reads every message and answers within a week.'),
+          ],
+        },
+      },
+    },
     responses: [
       { name: 'Hana Sato', email: 'hana.sato@example.com', topic: 'pitch', message: 'I walked the coast path in winter and kept a daily log. Would that interest you?' },
       { name: 'Marek Nowak', email: 'marek.nowak@example.com', topic: 'correction', message: 'The hut warden changed last season, so the phone number in your guide is out of date.' },

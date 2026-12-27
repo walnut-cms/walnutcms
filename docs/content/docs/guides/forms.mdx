@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: Collect submissions from your website without building a backend.
+description: Collect submissions from your website, get notified, and reply automatically.
 icon: FileInput
 ---
 
@@ -82,12 +82,76 @@ Submissions with missing required fields, unknown keys, or invalid values are re
 |---|---|
 | `honeypot_field` | Field name used for spam detection (hidden from users) |
 
+## Emails
+
+A form can email your team, reply to the visitor, or both. Each part has its own
+switch in the **Emails** section of the form editor, and both are off at first.
+Anyone who can manage forms can change them.
+
+<Screenshot name="form-emails" alt="The Emails section of the form editor: who a new response is sent to, its subject, and the automatic reply to the visitor." />
+
+Email has to be [set up](/docs/self-hosting/email) first. The section shows the
+address the form's emails come from. Responses marked as [spam](#spam-detection)
+send nothing.
+
+### Notify your team
+
+Add recipients to **To**, **CC**, and **BCC**. Each one can be:
+
+- **A role on this site**, which reaches everyone who has it, including people who get it later
+- **A person** with access to the site's forms
+- **Any email address**, such as a shared inbox or someone outside the CMS
+
+A person who loses access to the site's forms stops getting the emails. The email
+lists the answers and links to the response. Turn off **Include the answers** to
+send only the link, for forms that ask for personal details. Replying to the
+email writes to the visitor, when the form has an email field.
+
+### Reply to the visitor
+
+This needs a form with an email field. Choose the field that holds the visitor's
+address, then write a subject and a message. The message can have bold, italic,
+links, and lists. **Replies go to** sets where the visitor's answer arrives; left
+empty, it is the reply address of the email setup.
+
+The reply shows the site's name and no WalnutCMS branding. On a site with several
+languages, add the reply's text per language under **Translations**. The visitor
+gets it in the language sent as `?locale=` with the submission.
+
+<Callout type="warn">
+Anyone can type any address into a public form. If you turn this on, consider
+[giving the site its own email](/docs/self-hosting/email#give-a-site-its-own-email),
+so complaints about these replies cannot affect password resets.
+</Callout>
+
+### Insert answers
+
+Write a field's key in braces, such as `{name}`, to put the visitor's answer in a
+subject or in the reply, or pick it from **Insert answer**. A field without an
+answer leaves nothing behind. Long answers and checkboxes cannot be inserted.
+In a reply, links are removed from inserted answers and long ones are cut, so the
+form cannot be used to send someone else's message.
+
+### Limits
+
+These keep a flood of submissions out of people's inboxes. The responses
+themselves are always saved.
+
+| Limit | Value |
+|---|---|
+| Automatic replies to one address, per site | 3 in 24 hours |
+| Notifications per form | 200 an hour |
+| Automatic replies per form | 200 an hour |
+
+**Send me a test** sends the email as it is on screen, with sample answers, to you
+and nobody else.
+
 ## Translating forms
 
 When a site has more than one language, the form editor has a **Translations**
-section with each field's label, placeholder, and option labels per language.
-Option values are never translated. The labels on the form itself are the
-default text.
+section with each field's label, placeholder, and option labels per language, and
+the text of the [automatic reply](#reply-to-the-visitor). Option values are never
+translated. The labels on the form itself are the default text.
 
 The frontend reads the labels in a visitor's language with
 `GET /api/v1/{site}/form/{formId}?locale=fr`, which walks the language's

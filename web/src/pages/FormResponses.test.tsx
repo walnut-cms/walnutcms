@@ -2,20 +2,21 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { toast } from 'sonner';
 import { describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { FormResponses } from './FormResponses';
 
-function renderResponses() {
+function renderResponses(path = '/forms/form-1', initialSiteId = 'site-1') {
   return renderWithProviders(
-    <MemoryRouter initialEntries={['/forms/form-1']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/forms/:formId" element={<FormResponses />} />
         <Route path="/forms" element={<div>Forms landing</div>} />
       </Routes>
     </MemoryRouter>,
-    { withRouter: false, initialSiteId: 'site-1' },
+    { withRouter: false, initialSiteId },
   );
 }
 
@@ -208,5 +209,78 @@ describe('FormResponses page', () => {
     await waitFor(() =>
       expect(screen.queryByText('1 selected')).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe('FormResponses opened from an email', () => {
+  it('opens the response in its own site, whichever was selected', async () => {
+    server.use(
+      http.get('/api/admin/sites', () =>
+        HttpResponse.json({
+          data: [
+            { id: 'site-2', name: 'Other', role: 'super_admin' },
+            { id: 'site-1', name: 'Primary Site', role: 'super_admin' },
+          ],
+        }),
+      ),
+    );
+    renderResponses('/forms/form-1?site=site-1&response=response-1', 'site-2');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Response' });
+    expect(within(dialog).getByText(/1 of 1/)).toBeInTheDocument();
+    expect(
+      JSON.parse(localStorage.getItem('cms-selected-site') ?? '').state
+        .currentSiteId,
+    ).toBe('site-1');
+  });
+
+  it('opens a response that is not on the first page, without a position', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('/api/admin/site-1/forms/form-1/responses/response-99', () =>
+        HttpResponse.json({
+          id: 'response-99',
+          form_id: 'form-1',
+          site_id: 'site-1',
+          payload: { name: 'Grace' },
+          meta: {},
+          is_spam: false,
+          submitted_at: '2025-01-01T00:00:00Z',
+          read_at: '2025-01-02T00:00:00Z',
+        }),
+      ),
+    );
+    renderResponses('/forms/form-1?site=site-1&response=response-99');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Response' });
+    expect(within(dialog).getByText('Grace')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/ of /)).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'Next response' }),
+    ).toBeDisabled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('says so when the response is gone', async () => {
+    server.use(
+      http.get('/api/admin/site-1/forms/form-1/responses/gone', () =>
+        HttpResponse.json(
+          { error: { code: 'not_found', message: 'Response not found' } },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderResponses('/forms/form-1?site=site-1&response=gone');
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'That response is not here anymore. It may have been deleted.',
+      ),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

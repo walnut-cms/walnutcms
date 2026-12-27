@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
+import { FormEmailsCard } from '@/components/forms/FormEmailsCard';
 import { FormFieldRow } from '@/components/forms/FormFieldRow';
 import {
   type FieldDraft,
@@ -13,8 +14,14 @@ import {
   PLACEHOLDER_TYPES,
   sanitizeSlugInput,
   toFieldDrafts,
+  toFormSchema,
   validateFieldDrafts,
 } from '@/components/forms/formDrafts';
+import {
+  emptyFormEmail,
+  formEmailErrors,
+  usedFieldKeys,
+} from '@/components/forms/formEmail';
 import {
   FormTranslations,
   useHasSeveralLocales,
@@ -52,7 +59,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { removeOnSaveNote, useConfirmDelete } from '@/hooks/useConfirmDelete';
 import { useForm, useSaveForm } from '@/hooks/useForms';
 import { useSite, useSiteStore } from '@/hooks/useSites';
-import type { Form, FormFieldType, FormSchema } from '@/lib/api';
+import type { Form, FormFieldType } from '@/lib/api';
 import { dedupeKey, slugifyKey } from '@/lib/machineKey';
 import { cn, errorMessage } from '@/lib/utils';
 
@@ -127,6 +134,9 @@ function FormEditorContent({
   const [fields, setFields] = useState<FieldDraft[]>(() =>
     toFieldDrafts(form?.schema?.fields ?? []),
   );
+  // The server leaves the emails out for someone who may not manage them.
+  const managesEmail = !form || Boolean(form.email);
+  const [email, setEmail] = useState(() => form?.email ?? emptyFormEmail());
   // Problems show beside their inputs only after the first save attempt, so
   // a half-filled form is not covered in errors while it is being written.
   const [showErrors, setShowErrors] = useState(false);
@@ -142,6 +152,11 @@ function FormEditorContent({
   const endpoint = `${publicApiBaseURL}/form/${slug.replace(/-+$/, '') || fallbackSlug}`;
 
   const validation = useMemo(() => validateFieldDrafts(fields), [fields]);
+  const schema = useMemo(() => toFormSchema(fields), [fields]);
+  const emailErrors = useMemo(
+    () => formEmailErrors(email, schema.fields),
+    [email, schema],
+  );
   const nameError =
     showErrors && !name.trim() ? t('editor.nameMissing') : undefined;
   const fieldErrors = showErrors ? validation.byField : {};
@@ -153,10 +168,14 @@ function FormEditorContent({
   };
 
   const handleLabelChange = (id: string, label: string) => {
+    // An email that already uses the answer keeps pointing at it.
+    const usedKeys = usedFieldKeys(email);
     setFields((prev) =>
       prev.map((field) => {
         if (field._id !== id) return field;
-        if (field._keyEdited) return { ...field, label };
+        if (field._keyEdited || usedKeys.has(field.key)) {
+          return { ...field, label };
+        }
         const taken = new Set(
           prev.filter((f) => f._id !== id).map((f) => f.key),
         );
@@ -304,7 +323,7 @@ function FormEditorContent({
   const handleSave = () => {
     const problem = !name.trim()
       ? t('editor.nameRequired')
-      : validation.summary;
+      : (validation.summary ?? Object.values(emailErrors).find(Boolean));
     if (problem) {
       setShowErrors(true);
       // Open every section with a problem, so its message can be seen.
@@ -324,23 +343,6 @@ function FormEditorContent({
       return;
     }
 
-    const schema: FormSchema = {
-      fields: fields.map((field) => ({
-        key: field.key,
-        label: field.label.trim(),
-        type: field.type,
-        required: field.required || undefined,
-        placeholder: field.placeholder?.trim() || undefined,
-        options:
-          field.type === 'select'
-            ? field.options.map(({ label, value }) => ({
-                label: label.trim(),
-                value: value.trim(),
-              }))
-            : undefined,
-      })),
-    };
-
     saveForm.mutate(
       {
         name: name.trim(),
@@ -348,6 +350,7 @@ function FormEditorContent({
         description: description.trim() || undefined,
         is_active: isActive,
         schema,
+        email: managesEmail ? email : undefined,
       },
       {
         onSuccess: () => {
@@ -610,6 +613,16 @@ function FormEditorContent({
           )}
         </CardContent>
       </Card>
+
+      {managesEmail && (
+        <FormEmailsCard
+          siteId={siteId}
+          draft={{ name, schema, email }}
+          errors={showErrors ? emailErrors : {}}
+          problem={validation.summary}
+          onChange={setEmail}
+        />
+      )}
 
       {form && <FormTranslationsCard siteId={siteId} form={form} />}
       {confirmDeleteDialog}

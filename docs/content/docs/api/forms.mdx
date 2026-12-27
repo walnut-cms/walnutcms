@@ -53,6 +53,8 @@ POST /api/admin/{site}/forms
 The dashboard includes a field builder for creating, editing, and reordering schema fields. The public endpoint validates every submission against the stored schema.
 </Callout>
 
+`email` is optional and sets [what the form emails](#form-emails).
+
 **Permissions:** `forms:manage`
 
 ## Get form
@@ -61,7 +63,7 @@ The dashboard includes a field builder for creating, editing, and reordering sch
 GET /api/admin/{site}/forms/{formId}
 ```
 
-Returns the form details along with its total (`response_count`) and unread (`unread_count`) response counts.
+Returns the form details along with its total (`response_count`) and unread (`unread_count`) response counts. Callers with `forms:manage` also get its [`email`](#form-emails) settings.
 
 **Permissions:** `forms:view`
 
@@ -85,7 +87,7 @@ Accepts a partial body. Include only the fields you want to update:
 }
 ```
 
-Omit `schema` to leave the existing schema unchanged. If it is included, it must contain at least one valid field.
+Omit `schema` or `email` to leave it unchanged. If `schema` is included, it must contain at least one valid field, and it cannot drop a field that the form's emails use.
 
 **Permissions:** `forms:manage`
 
@@ -94,6 +96,68 @@ Omit `schema` to leave the existing schema unchanged. If it is included, it must
 ```http
 DELETE /api/admin/{site}/forms/{formId}
 ```
+
+**Permissions:** `forms:manage`
+
+## Form emails
+
+A form's `email` object has two independent parts. Send both together; the object
+replaces the stored settings.
+
+```json
+{
+  "email": {
+    "notify": {
+      "enabled": true,
+      "subject": "New message from {name}",
+      "include_answers": true,
+      "to": [
+        { "type": "role", "value": "editor" },
+        { "type": "user", "value": "550e8400-e29b-41d4-a716-446655440000" }
+      ],
+      "cc": [{ "type": "address", "value": "sales@example.com" }],
+      "bcc": []
+    },
+    "reply": {
+      "enabled": true,
+      "field": "email",
+      "reply_to": "team@example.com",
+      "subject": "We received your message",
+      "body": {
+        "type": "doc",
+        "content": [
+          { "type": "paragraph", "content": [{ "type": "text", "text": "Thanks for writing, {name}." }] }
+        ]
+      }
+    }
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `notify.to`, `notify.cc`, `notify.bcc` | Recipients. `type` is `role` (a role key), `user` (a user ID), or `address` (an email address). `to` needs at least one when `notify` is enabled |
+| `notify.subject` | Empty uses the built-in subject |
+| `notify.include_answers` | `false` sends only a link to the response |
+| `reply.field` | Key of the `email` field that holds the visitor's address |
+| `reply.reply_to` | Where the visitor's answer goes. Empty uses the sender's reply address |
+| `reply.body` | A TipTap document with paragraphs, line breaks, bullet and numbered lists, bold, italic, and links |
+
+`{field_key}` in a subject or in `reply.body` is replaced with the visitor's
+answer. It must name a field of the form that is not a `textarea` or `checkbox`.
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/admin/{site}/forms/email/options` | The sender, and the roles and people a form can notify |
+| `POST` | `/api/admin/{site}/forms/email/preview` | Renders one email with sample answers as `{ subject, html }` |
+| `POST` | `/api/admin/{site}/forms/email/test` | Sends one email with sample answers to the signed-in user |
+
+Preview and test take the form as it is being edited, saved or not:
+`{ "kind": "notify" | "reply", "name", "schema", "email" }`. A test that the
+provider refuses returns `422 email_not_sent` with its reason, and
+`409 email_plugin_off` while email is off.
+
+See [Emails](/docs/guides/forms#emails) for how they behave and their limits.
 
 **Permissions:** `forms:manage`
 
@@ -114,6 +178,16 @@ GET /api/admin/{site}/forms/{formId}/responses
 | `offset`  | int    | Pagination offset                 |
 
 Returns a paginated list of responses, newest first. Each response has a `read_at` timestamp, which is `null` while it is unread, and the `locale` the visitor submitted in, if the frontend sent one.
+
+**Permissions:** `forms:view`
+
+## Get form response
+
+```http
+GET /api/admin/{site}/forms/{formId}/responses/{responseId}
+```
+
+Returns one response. It does not mark the response read.
 
 **Permissions:** `forms:view`
 
@@ -174,8 +248,8 @@ DELETE /api/admin/{site}/forms/{formId}/responses/bulk
 ## Form translations
 
 A form's field labels, placeholders, and option labels can be translated into
-each site locale. The labels on the form itself are the default values, used
-when no translation matches.
+each site locale, and so can its automatic reply. The texts on the form itself are
+the default values, used when no translation matches.
 
 | Method | Path | Permission |
 |---|---|---|
@@ -191,11 +265,14 @@ by field name, and option labels by option value:
   "fields": {
     "email": { "label": "E-mail", "placeholder": "vous@exemple.fr" },
     "topic": { "label": "Sujet", "options": { "sales": "Ventes", "support": "Assistance" } }
-  }
+  },
+  "reply": { "subject": "Nous avons bien reçu votre message" }
 }
 ```
 
-A field or option without a translation keeps its default label. The frontend
+`reply` is optional and holds the `subject` and `body` of the
+[automatic reply](#form-emails). Anything without a translation keeps its default
+text. The frontend
 reads the resolved labels with
 [`GET /api/v1/{site}/form/{formId}?locale=`](/docs/api/public-content#get-a-form).
 
@@ -245,4 +322,4 @@ The honeypot field name must not match a schema field key. Render it as a separa
 | Permission      | Description                    |
 | --------------- | ------------------------------ |
 | `forms:view`    | List forms, view responses, and mark them read or unread |
-| `forms:manage`  | Create, update, and delete forms and responses |
+| `forms:manage`  | Create, update, and delete forms and responses, and manage form emails |

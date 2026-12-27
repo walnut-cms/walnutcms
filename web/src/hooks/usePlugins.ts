@@ -96,6 +96,10 @@ function useInvalidatePlugin() {
     if (pluginId === AI_PLUGIN_ID) {
       queryClient.invalidateQueries({ queryKey: queryKeys.sites });
     }
+    if (pluginId === EMAIL_PLUGIN_ID) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.siteEmail });
+      queryClient.invalidateQueries({ queryKey: queryKeys.formEmailOptions });
+    }
   };
 }
 

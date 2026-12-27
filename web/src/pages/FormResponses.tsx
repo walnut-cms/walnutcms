@@ -10,7 +10,7 @@ import {
 } from '@phosphor-icons/react';
 import { type MouseEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { FormActionsMenu } from '@/components/forms/FormActionsMenu';
 import { FormResponseDialog } from '@/components/forms/FormResponseDialog';
@@ -58,13 +58,14 @@ import {
   useBulkDeleteFormResponses,
   useDeleteFormResponse,
   useForm,
+  useFormResponse,
   useFormResponses,
   useRefreshFormResponses,
   useSetFormResponsesRead,
 } from '@/hooks/useForms';
 import { useSiteLocales } from '@/hooks/useLocalization';
 import { usePageBounds } from '@/hooks/usePageBounds';
-import { useSiteStore } from '@/hooks/useSites';
+import { useSetSiteStore, useSiteStore, useSites } from '@/hooks/useSites';
 import type { FormResponseReadFilter } from '@/lib/api';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { cn, errorMessage } from '@/lib/utils';
@@ -80,10 +81,45 @@ const showError = (error: Error) => toast.error(errorMessage(error));
 
 const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 
+/**
+ * Notification emails link here with the form's site and the response, since
+ * the reader may have another site selected. Calls `onOpen` with the response
+ * once the site is known to be theirs, and returns the site to show.
+ */
+function useLinkedResponse(onOpen: (responseId: string) => void) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedSiteId = useSiteStore();
+  const setSelectedSiteId = useSetSiteStore();
+  const { data: sites } = useSites();
+  const linkedSiteId = searchParams.get('site');
+  const linkedResponseId = searchParams.get('response');
+  const siteAllowed = sites?.some((site) => site.id === linkedSiteId);
+
+  useEffect(() => {
+    if (!sites || !linkedSiteId) return;
+    if (siteAllowed) {
+      setSelectedSiteId(linkedSiteId);
+      if (linkedResponseId) onOpen(linkedResponseId);
+    }
+    setSearchParams({}, { replace: true });
+  }, [
+    sites,
+    siteAllowed,
+    linkedSiteId,
+    linkedResponseId,
+    onOpen,
+    setSelectedSiteId,
+    setSearchParams,
+  ]);
+
+  return linkedSiteId && siteAllowed !== false ? linkedSiteId : selectedSiteId;
+}
+
 export function FormResponses() {
   const { formId = '' } = useParams<{ formId: string }>();
-  const siteId = useSiteStore();
   const navigate = useNavigate();
+  const [openResponseId, setOpenResponseId] = useState<string | null>(null);
+  const siteId = useLinkedResponse(setOpenResponseId);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FormResponseReadFilter>('all');
@@ -94,7 +130,6 @@ export function FormResponses() {
   const debouncedSearch = useDebouncedValue(search);
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [openResponseId, setOpenResponseId] = useState<string | null>(null);
 
   const {
     data: form,
@@ -126,7 +161,13 @@ export function FormResponses() {
   const total = responses?.total ?? 0;
 
   const openIndex = items.findIndex((item) => item.id === openResponseId);
-  const openResponse = openIndex >= 0 ? items[openIndex] : undefined;
+  const { data: linkedResponse, isError: linkedResponseMissing } =
+    useFormResponse(
+      siteId,
+      formId,
+      responsesLoading || openIndex >= 0 ? null : openResponseId,
+    );
+  const openResponse = openIndex >= 0 ? items[openIndex] : linkedResponse;
 
   const allSelected = items.length > 0 && selectedIds.size === items.length;
   const selectedItems = items.filter((item) => selectedIds.has(item.id));
@@ -144,6 +185,12 @@ export function FormResponses() {
       setRead({ ids: [openResponseId], read: true }, { onError: showError });
     }
   }, [openResponseId, openResponseUnread, setRead]);
+
+  useEffect(() => {
+    if (!linkedResponseMissing) return;
+    toast.error(t('responses.notFound'));
+    setOpenResponseId(null);
+  }, [linkedResponseMissing, t]);
 
   const closeResponse = () => {
     setOpenResponseId(null);
@@ -572,7 +619,11 @@ export function FormResponses() {
       <FormResponseDialog
         response={openResponse}
         fields={fields}
-        position={`${(page - 1) * RESPONSES_PER_PAGE + openIndex + 1} of ${total}`}
+        position={
+          openIndex >= 0
+            ? `${(page - 1) * RESPONSES_PER_PAGE + openIndex + 1} of ${total}`
+            : undefined
+        }
         onOpenChange={(open) => !open && closeResponse()}
         onPrevious={
           openIndex > 0

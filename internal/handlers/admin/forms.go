@@ -42,6 +42,7 @@ type CreateFormRequest struct {
 	IsActive    *bool                  `json:"is_active"`
 	Schema      map[string]interface{} `json:"schema"`
 	Settings    map[string]interface{} `json:"settings"`
+	Email       *services.FormEmail    `json:"email"`
 }
 
 type UpdateFormRequest struct {
@@ -51,12 +52,22 @@ type UpdateFormRequest struct {
 	IsActive    *bool                   `json:"is_active"`
 	Schema      *map[string]interface{} `json:"schema"`
 	Settings    *map[string]interface{} `json:"settings"`
+	// Email replaces the form's email settings. Omitting it keeps them.
+	Email *services.FormEmail `json:"email"`
 }
 
 type FormWithStats struct {
 	models.Form
 	ResponseCount int64 `json:"response_count"`
 	UnreadCount   int64 `json:"unread_count"`
+	// Email is present only for people who may manage forms, because it names
+	// who gets the responses.
+	Email *services.FormEmail `json:"email,omitempty"`
+}
+
+type formWithEmail struct {
+	models.Form
+	Email *services.FormEmail `json:"email"`
 }
 
 type formResponseCounts struct {
@@ -148,7 +159,15 @@ func (h *Handler) GetForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response.JSON(w, http.StatusOK, formWithStats(form, counts))
+	result := formWithStats(form, counts)
+	if access := middleware.GetSiteAccess(r.Context()); access != nil && middleware.HasPermission(access.Role, middleware.PermManageForms) {
+		if result.Email, err = services.LoadFormEmail(h.db.WithContext(r.Context()), form.ID); err != nil {
+			response.InternalError(w, "Failed to load the form's email settings")
+			return
+		}
+	}
+
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) CreateForm(w http.ResponseWriter, r *http.Request) {
@@ -210,13 +229,20 @@ func (h *Handler) CreateForm(w http.ResponseWriter, r *http.Request) {
 		Settings:    models.JSONMap(req.Settings),
 	}
 
-	if err := h.db.Create(&form).Error; err != nil {
+	if req.Email != nil {
+		if err := req.Email.Normalize(h.db, schema); err != nil {
+			response.ServiceError(w, r, err, "Failed to check the form's email settings")
+			return
+		}
+	}
+	email, err := h.saveForm(&form, req.Email, func(tx *gorm.DB) error { return tx.Create(&form).Error })
+	if err != nil {
 		response.InternalError(w, "Failed to create form")
 		return
 	}
 
 	middleware.InvalidateSiteResponseCache(site.ID)
-	response.JSON(w, http.StatusCreated, form)
+	response.JSON(w, http.StatusCreated, formWithEmail{Form: form, Email: email})
 }
 
 func (h *Handler) UpdateForm(w http.ResponseWriter, r *http.Request) {
@@ -282,15 +308,51 @@ func (h *Handler) UpdateForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Email != nil {
+		err = req.Email.Normalize(h.db, finalSchema)
+	} else if req.Schema != nil {
+		// Removing a field the stored settings use would break the emails
+		// without a word.
+		var stored *services.FormEmail
+		if stored, err = services.LoadFormEmail(h.db, form.ID); err == nil {
+			err = stored.CheckFields(finalSchema)
+		}
+	}
+	if err != nil {
+		response.ServiceError(w, r, err, "Failed to check the form's email settings")
+		return
+	}
+
 	form.UpdatedAt = time.Now()
 
-	if err := h.db.Save(&form).Error; err != nil {
+	email, err := h.saveForm(&form, req.Email, func(tx *gorm.DB) error { return tx.Save(&form).Error })
+	if err != nil {
 		response.InternalError(w, "Failed to update form")
 		return
 	}
 
 	middleware.InvalidateSiteResponseCache(site.ID)
-	response.JSON(w, http.StatusOK, form)
+	response.JSON(w, http.StatusOK, formWithEmail{Form: form, Email: email})
+}
+
+// saveForm writes the form and, when given, its email settings together. It
+// returns the settings the form has afterwards.
+func (h *Handler) saveForm(form *models.Form, email *services.FormEmail, write func(*gorm.DB) error) (*services.FormEmail, error) {
+	var stored *services.FormEmail
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		if email != nil {
+			if err := services.SaveFormEmail(tx, form.ID, email); err != nil {
+				return err
+			}
+		}
+		var err error
+		stored, err = services.LoadFormEmail(tx, form.ID)
+		return err
+	})
+	return stored, err
 }
 
 func (h *Handler) DeleteForm(w http.ResponseWriter, r *http.Request) {
@@ -367,6 +429,24 @@ func (h *Handler) GetFormResponses(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.Paginated(w, responses, total, limit, offset)
+}
+
+// GetFormResponse returns one response, so a link in an email can open it
+// wherever it sits in the list by then.
+func (h *Handler) GetFormResponse(w http.ResponseWriter, r *http.Request) {
+	site, err := h.getSiteFromPath(r)
+	if err != nil {
+		response.NotFound(w, "Site")
+		return
+	}
+	var formResponse models.FormResponse
+	err = h.db.WithContext(r.Context()).
+		First(&formResponse, "id = ? AND form_id = ? AND site_id = ?", chi.URLParam(r, "responseId"), chi.URLParam(r, "formId"), site.ID).Error
+	if err != nil {
+		response.NotFound(w, "Response")
+		return
+	}
+	response.JSON(w, http.StatusOK, formResponse)
 }
 
 func (h *Handler) DeleteFormResponse(w http.ResponseWriter, r *http.Request) {

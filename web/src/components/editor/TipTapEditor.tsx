@@ -6,7 +6,6 @@ import {
   DotsThree,
   type Icon,
   Image as ImageIcon,
-  Link as LinkIcon,
   ListBullets,
   ListNumbers,
   Minus,
@@ -60,7 +59,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import {
   Tooltip,
   TooltipContent,
@@ -74,6 +72,12 @@ import {
 } from '@/lib/tiptapConversion';
 import { cn, sanitizeUrl } from '@/lib/utils';
 import { MediaPickerDialog } from './dialogs';
+import {
+  LinkButton,
+  TOOLBAR_ACTIVE_CLASS,
+  ToolbarButton,
+  ToolbarSeparator,
+} from './editorToolbar';
 
 /**
  * `boxed` frames the editor like any other form field. `canvas` is for an
@@ -161,59 +165,6 @@ function normalizeEditorContent(
   return EMPTY_EDITOR_CONTENT;
 }
 
-interface ToolbarButtonProps {
-  label: string;
-  shortcut?: string;
-  icon: Icon;
-  onClick: () => void;
-  /** Set for toggle buttons; leave undefined for one-shot actions. */
-  isActive?: boolean;
-  disabled?: boolean;
-}
-
-function ToolbarButton({
-  label,
-  shortcut,
-  icon: ButtonIcon,
-  onClick,
-  isActive,
-  disabled,
-}: ToolbarButtonProps) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={onClick}
-          disabled={disabled}
-          aria-label={label}
-          aria-pressed={isActive}
-          className={cn(
-            'text-muted-foreground hover:text-foreground',
-            isActive && TOOLBAR_ACTIVE_CLASS,
-          )}
-        >
-          <ButtonIcon />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4}>
-        {label}
-        {shortcut && (
-          <span className="ml-2 text-background/60">
-            {formatShortcut(shortcut)}
-          </span>
-        )}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-function ToolbarSeparator() {
-  return <Separator orientation="vertical" className="mx-1 h-5 shrink-0" />;
-}
-
 const HEADING_ICONS: Record<EditorHeadingLevel, Icon> = {
   1: TextHOne,
   2: TextHTwo,
@@ -225,9 +176,6 @@ const HEADING_ICONS: Record<EditorHeadingLevel, Icon> = {
 
 /** The block at the cursor: a heading level, 0 for a paragraph, or null. */
 type TextStyle = EditorHeadingLevel | 0 | null;
-
-const TOOLBAR_ACTIVE_CLASS =
-  'bg-violet/[0.1] text-violet hover:bg-violet/[0.14] hover:text-violet';
 
 /**
  * Paragraph and every heading level in one menu, so six levels do not crowd
@@ -336,10 +284,8 @@ const Toolbar = memo(function Toolbar({
 }) {
   const { t } = useTranslation(['content', 'common']);
   const [expanded, setExpanded] = useState(false);
-  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [tableRows, setTableRows] = useState(3);
   const [tableCols, setTableCols] = useState(3);
@@ -366,47 +312,6 @@ const Toolbar = memo(function Toolbar({
       canRedo: current.can().redo(),
     }),
   });
-
-  const openLinkDialog = () => {
-    const currentHref = editor.getAttributes('link').href;
-    setLinkUrl(typeof currentHref === 'string' ? currentHref : '');
-    setLinkDialogOpen(true);
-  };
-
-  const applyLink = () => {
-    const safeUrl = sanitizeUrl(linkUrl);
-    if (!safeUrl) {
-      if (!linkUrl.trim() && state.link) {
-        editor.chain().focus().extendMarkRange('link').unsetLink().run();
-      }
-    } else if (editor.state.selection.empty && !state.link) {
-      // Nothing is selected to wrap, so insert the URL itself as link text.
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'text',
-          text: safeUrl,
-          marks: [{ type: 'link', attrs: { href: safeUrl } }],
-        })
-        .run();
-    } else {
-      editor
-        .chain()
-        .focus()
-        .extendMarkRange('link')
-        .setLink({ href: safeUrl })
-        .run();
-    }
-    setLinkUrl('');
-    setLinkDialogOpen(false);
-  };
-
-  const removeLink = () => {
-    editor.chain().focus().extendMarkRange('link').unsetLink().run();
-    setLinkUrl('');
-    setLinkDialogOpen(false);
-  };
 
   const insertImageSrc = (src: string) => {
     const safeUrl = sanitizeUrl(src);
@@ -470,12 +375,7 @@ const Toolbar = memo(function Toolbar({
           isActive={state.underline}
         />
         <TextStyleMenu editor={editor} activeStyle={state.textStyle} />
-        <ToolbarButton
-          label={state.link ? t('richText.editLink') : t('richText.link')}
-          icon={LinkIcon}
-          onClick={openLinkDialog}
-          isActive={state.link}
-        />
+        <LinkButton editor={editor} active={state.link} />
         <Button
           type="button"
           size="icon-sm"
@@ -596,57 +496,6 @@ const Toolbar = memo(function Toolbar({
           </div>
         </div>
       </div>
-
-      <Dialog open={linkDialogOpen} onOpenChange={setLinkDialogOpen}>
-        <DialogContent>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyLink();
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>
-                {state.link ? t('richText.editLink') : t('richText.insertLink')}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label htmlFor="link-url">{t('richText.url')}</Label>
-                <Input
-                  id="link-url"
-                  placeholder="https://example.com"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  autoFocus
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              {state.link && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="text-muted-foreground hover:text-foreground sm:mr-auto"
-                  onClick={removeLink}
-                >
-                  {t('richText.removeLink')}
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setLinkDialogOpen(false)}
-              >
-                {t('common:actions.cancel')}
-              </Button>
-              <Button type="submit">
-                {state.link ? t('richText.update') : t('richText.insert')}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       {imageDialogOpen && siteId ? (
         <MediaPickerDialog

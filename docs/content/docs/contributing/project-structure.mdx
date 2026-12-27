@@ -100,6 +100,7 @@ appropriate permissions.
 | `usage.go` | Where assets and entries are used, and the author list |
 | `assets.go`, `folders.go`, `image_variants.go` | Asset upload, listing, metadata, deletion, folders, and image variants |
 | `forms.go` | Form CRUD and response management |
+| `site_email.go` | A site's own email setup, and form email options, previews, and tests |
 | `users.go`, `roles.go` | User management, site-role assignment, and role definitions |
 | `sites.go`, `site_api_keys.go`, `api_behavior.go` | Site configuration, API keys, API mode, and cache policies |
 | `settings.go` | Global and public settings |
@@ -187,7 +188,9 @@ Business logic separated from HTTP handlers. Services are called by handlers and
 | `public_content.go` | Shared public content reads and related-data expansion |
 | `slug.go` | Slug generation from titles |
 | `scheduler.go` | Scheduled content publishing |
-| `email.go` | Email composition and sending |
+| `email.go`, `email_outbox.go`, `email_template.go` | Account email composition, and the queue and layout every email uses |
+| `form_email.go`, `form_email_recipients.go`, `form_email_send.go`, `email_document.go` | What a form emails: its settings, who it reaches, and the rendering of notifications and replies |
+| `site_email.go` | A site's sending status and test emails |
 | `audit.go` | Audit log recording |
 | `settings.go` | Settings read/write with caching |
 | `operational_metrics.go` | Context-bounded, read-only probes for persisted operational state |

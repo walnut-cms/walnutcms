@@ -111,6 +111,8 @@ export interface FormFieldTranslation {
 export interface FormTranslationContent {
   /** Translations keyed by form field name. */
   fields: Record<string, FormFieldTranslation>;
+  /** The automatic reply in this language. */
+  reply?: { subject?: string; body?: Record<string, unknown> };
 }
 
 export interface FormTranslation {

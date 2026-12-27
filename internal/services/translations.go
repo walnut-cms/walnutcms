@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -190,9 +191,17 @@ type FormFieldTranslation struct {
 	Options     map[string]string `json:"options,omitempty"`
 }
 
+// FormReplyTranslation is the automatic reply in one locale. Empty values
+// fall back like a field's.
+type FormReplyTranslation struct {
+	Subject string                 `json:"subject,omitempty"`
+	Body    map[string]interface{} `json:"body,omitempty"`
+}
+
 // FormTranslationContent is the stored shape of form_translations.content.
 type FormTranslationContent struct {
 	Fields map[string]FormFieldTranslation `json:"fields"`
+	Reply  FormReplyTranslation            `json:"reply,omitzero"`
 }
 
 func (s *TranslationService) formInSite(siteID string, formID string) (*models.Form, error) {
@@ -266,10 +275,28 @@ func (s *TranslationService) PutFormTranslation(siteID string, formID string, lo
 			cleaned[key] = entry
 		}
 	}
+	stored := models.JSONMap{"fields": cleaned}
+	subject, body, err := normalizeReplyText(content.Reply.Subject, content.Reply.Body)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkReplyPlaceholders(subject, body, schema); err != nil {
+		return nil, err
+	}
+	reply := map[string]any{}
+	if subject != "" {
+		reply["subject"] = subject
+	}
+	if strings.TrimSpace(emailDocumentText(body)) != "" {
+		reply["body"] = body
+	}
+	if len(reply) > 0 {
+		stored["reply"] = reply
+	}
 	now := time.Now()
 	row := models.FormTranslation{
 		FormID: form.ID, LocaleCode: locale, SiteID: siteID,
-		Content: models.JSONMap{"fields": cleaned}, CreatedAt: now, UpdatedAt: now,
+		Content: stored, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "form_id"}, {Name: "locale_code"}},
@@ -330,17 +357,9 @@ func GetPublicFormDefinition(db *gorm.DB, siteID string, formIDParam string, loc
 	if err != nil {
 		return nil, err
 	}
-	var rows []models.FormTranslation
-	if err := db.Where("form_id = ? AND locale_code IN ?", form.ID, chain).Find(&rows).Error; err != nil {
+	byLocale, err := loadFormTranslations(db, form.ID, chain)
+	if err != nil {
 		return nil, err
-	}
-	byLocale := map[string]FormTranslationContent{}
-	for _, row := range rows {
-		content, err := decodeFormTranslation(row.Content)
-		if err != nil {
-			return nil, err
-		}
-		byLocale[row.LocaleCode] = content
 	}
 	pick := func(fieldKey string, read func(FormFieldTranslation) string, base string) string {
 		return localizedText(chain, byLocale, func(content FormTranslationContent) string {
@@ -376,6 +395,24 @@ func GetPublicFormDefinition(db *gorm.DB, siteID string, formIDParam string, loc
 	return definition, nil
 }
 
+// loadFormTranslations returns the form's translations by locale, for the
+// locales in chain.
+func loadFormTranslations(db *gorm.DB, formID uuid.UUID, chain []string) (map[string]FormTranslationContent, error) {
+	var rows []models.FormTranslation
+	if err := db.Where("form_id = ? AND locale_code IN ?", formID, chain).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	byLocale := map[string]FormTranslationContent{}
+	for _, row := range rows {
+		content, err := decodeFormTranslation(row.Content)
+		if err != nil {
+			return nil, err
+		}
+		byLocale[row.LocaleCode] = content
+	}
+	return byLocale, nil
+}
+
 func decodeFormTranslation(raw models.JSONMap) (FormTranslationContent, error) {
 	content := FormTranslationContent{Fields: map[string]FormFieldTranslation{}}
 	fields, _ := raw["fields"].(map[string]any)
@@ -396,6 +433,10 @@ func decodeFormTranslation(raw models.JSONMap) (FormTranslationContent, error) {
 			}
 		}
 		content.Fields[key] = translation
+	}
+	if reply, ok := raw["reply"].(map[string]any); ok {
+		content.Reply.Subject, _ = reply["subject"].(string)
+		content.Reply.Body, _ = reply["body"].(map[string]any)
 	}
 	return content, nil
 }

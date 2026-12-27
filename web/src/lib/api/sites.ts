@@ -1,3 +1,4 @@
+import type { PluginConfigStatus } from './plugins';
 import type { APIMode } from './settings';
 
 /** Where a site keeps its assets. `local` is the server's own filesystem. */
@@ -76,4 +77,19 @@ export interface UpdateSiteInput extends SiteStorageFields {
   agent_publish_enabled?: boolean;
   /** An empty string turns preview off. */
   preview_url?: string;
+}
+
+/** How a site sends its form emails. */
+export interface SiteEmailSettings {
+  /** False while the email plugin is off, when no site sends email. */
+  available: boolean;
+  use_own: boolean;
+  system_from_email: string;
+  /** The site's own setup, in the same shape as the email plugin's. */
+  config: Record<string, unknown>;
+  config_status: PluginConfigStatus;
+  /** A form of the site answers visitors automatically. */
+  auto_replies: boolean;
+  /** Why the site's latest email could not be sent. */
+  last_failure?: { message: string; at: string };
 }

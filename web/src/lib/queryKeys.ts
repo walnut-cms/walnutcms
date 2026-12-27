@@ -18,6 +18,9 @@ export const queryKeys = {
   sites: ['sites'] as const,
   siteAPIKeys: (siteId: string) => ['api-keys', siteId] as const,
   site: (siteId: string | undefined) => ['site', siteId] as const,
+  /** Every site's email setup; add the site ID for one. */
+  siteEmail: ['site-email'] as const,
+  formEmailOptions: ['form-email-options'] as const,
   siteLocales: (siteId: string) => ['site-locales', siteId] as const,
   managedSiteLocales: (siteId: string) =>
     ['managed-site-locales', siteId] as const,

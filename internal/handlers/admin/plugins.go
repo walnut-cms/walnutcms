@@ -36,6 +36,28 @@ type UpdateEmailPluginConfigRequest struct {
 	ResendAPIKey    string `json:"resend_api_key"`
 }
 
+// settings splits the request into public and secret plugin settings. Only the
+// selected provider's own settings are included, so switching back does not
+// require entering the other provider's settings again.
+func (r UpdateEmailPluginConfigRequest) settings() (map[string]interface{}, map[string]string) {
+	public := map[string]interface{}{
+		"provider":       r.Provider,
+		"from_email":     r.FromEmail,
+		"from_name":      r.FromName,
+		"reply_to_email": r.ReplyToEmail,
+	}
+	secrets := map[string]string{}
+	switch r.Provider {
+	case plugins.EmailProviderSES:
+		public["region"] = r.Region
+		secrets["access_key_id"] = r.AccessKeyID
+		secrets["secret_access_key"] = r.SecretAccessKey
+	case plugins.EmailProviderResend:
+		secrets["resend_api_key"] = r.ResendAPIKey
+	}
+	return public, secrets
+}
+
 type UpdateOpenAIPluginConfigRequest struct {
 	Model           string `json:"model"`
 	ReasoningEffort string `json:"reasoning_effort"`
@@ -411,32 +433,15 @@ func updateEmailPluginConfig(w http.ResponseWriter, r *http.Request, manager *pl
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	provider := strings.TrimSpace(req.Provider)
-	if provider == "" {
+	if req.Provider = strings.TrimSpace(req.Provider); req.Provider == "" {
 		stored, _, err := manager.GetGlobalConfig(pluginID)
 		if err != nil {
 			response.InternalError(w, "Failed to load plugin configuration")
 			return
 		}
-		provider = plugins.EmailProviderOf(stored)
+		req.Provider = plugins.EmailProviderOf(stored)
 	}
-	public := map[string]interface{}{
-		"provider":       provider,
-		"from_email":     req.FromEmail,
-		"from_name":      req.FromName,
-		"reply_to_email": req.ReplyToEmail,
-	}
-	// Only the selected provider's own settings change, so switching back does
-	// not require entering the other provider's settings again.
-	secrets := map[string]string{}
-	switch provider {
-	case plugins.EmailProviderSES:
-		public["region"] = req.Region
-		secrets["access_key_id"] = req.AccessKeyID
-		secrets["secret_access_key"] = req.SecretAccessKey
-	case plugins.EmailProviderResend:
-		secrets["resend_api_key"] = req.ResendAPIKey
-	}
+	public, secrets := req.settings()
 
 	record, err := manager.UpdateGlobalConfig(ctx, pluginID, public, secrets)
 	if err != nil {

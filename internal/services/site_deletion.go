@@ -259,6 +259,12 @@ func purgeBootstrapAndOwnedRows(tx *gorm.DB, siteID string) error {
 		return err
 	}
 
+	// Plugin settings name their site without a foreign key.
+	if err := tx.Where("scope_type = ? AND scope_id = ?", string(models.PluginScopeSite), siteID).
+		Delete(&models.PluginConfig{}).Error; err != nil {
+		return err
+	}
+
 	// Audit logs retain history; clear the site association.
 	if err := tx.Model(&models.AuditLog{}).
 		Where("site_id = ?", siteID).
