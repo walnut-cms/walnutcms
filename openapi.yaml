@@ -4891,24 +4891,15 @@ paths:
             type: integer
             minimum: 0
             default: 0
-        - name: search
+        - $ref: "#/components/parameters/formResponseSearch"
+        - $ref: "#/components/parameters/formResponseStatus"
+        - $ref: "#/components/parameters/formResponseLocale"
+        - $ref: "#/components/parameters/formResponseAnswers"
+        - name: spam
           in: query
-          description: Case-insensitive substring match against the JSON submission payload.
+          description: Only return responses marked as spam, or only the others. Omit for both.
           schema:
-            type: string
-        - name: status
-          in: query
-          description: Only return unread or read responses. Omit for all responses.
-          schema:
-            type: string
-            enum:
-              - unread
-              - read
-        - name: locale
-          in: query
-          description: Only return responses submitted in this site locale.
-          schema:
-            type: string
+            type: boolean
       security:
         - cookieJWT: []
           deviceProof: []
@@ -4921,6 +4912,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminGetFormResponsesResponse"
+        "400":
+          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4970,6 +4963,58 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/BulkIDsRequest"
+  /api/admin/{site}/forms/{formId}/responses/export:
+    get:
+      operationId: adminExportFormResponses
+      summary: Export form responses as CSV
+      x-permission: forms:manage
+      description: "Download the matching responses as a UTF-8 CSV file, newest first. Takes the same filters as the response list. Responses marked as spam are always left out. Each download is recorded in the audit log. Required permission: `forms:manage`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+        - $ref: "#/components/parameters/formId"
+        - $ref: "#/components/parameters/formResponseSearch"
+        - $ref: "#/components/parameters/formResponseStatus"
+        - $ref: "#/components/parameters/formResponseLocale"
+        - $ref: "#/components/parameters/formResponseAnswers"
+        - name: fields
+          in: query
+          description: Comma-separated keys of the form fields to include. Omit for every field. Columns always follow the form's field order.
+          schema:
+            type: string
+          example: name,email
+        - name: include
+          in: query
+          description: Comma-separated extra columns, placed first. `submitted_at` is the time of submission in UTC and `locale` the language it was sent in.
+          schema:
+            type: string
+          example: submitted_at,locale
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: The CSV file, with field labels as headings.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.ExportFormResponses
   /api/admin/{site}/forms/{formId}/responses/read:
     put:
       operationId: adminSetFormResponsesRead
@@ -8161,6 +8206,37 @@ components:
         limited to the approved sites and scopes, and is checked against the
         user's current role and the site's AI app settings on every call.
   parameters:
+    formResponseSearch:
+      name: search
+      in: query
+      description: Case-insensitive substring match against the JSON submission payload.
+      schema:
+        type: string
+    formResponseStatus:
+      name: status
+      in: query
+      description: Only unread or read responses. Omit for all responses.
+      schema:
+        type: string
+        enum:
+          - unread
+          - read
+    formResponseLocale:
+      name: locale
+      in: query
+      description: Only responses submitted in this site locale.
+      schema:
+        type: string
+    formResponseAnswers:
+      name: filter
+      in: query
+      description: "Only responses with these answers: filter[field_key]=value. Works for dropdown fields, where repeating the parameter accepts any of the values, and for checkbox fields, where the value is `true` or `false`. `false` includes responses without an answer. An unknown or unsupported field is rejected."
+      style: deepObject
+      explode: true
+      schema:
+        type: object
+        additionalProperties:
+          type: string
     contentAuthor:
       name: author
       in: query

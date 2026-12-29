@@ -226,8 +226,25 @@ Open a form from the **Forms** page to manage its submissions:
 - **Unread**: Responses nobody has opened yet have a dot and bold text. Opening a response marks it read. Read state is shared by the team, so a response someone else opened is read for you too. Switch to the **Unread** tab to see only unread responses. The Forms list shows how many unread responses each form has.
 - **Mark read or unread**: Select responses and choose **Mark read** or **Mark unread**, or choose **Mark all read** to clear the form's unread responses. **Mark unread** in a response's dialog closes it and marks it unread again.
 - **Search**: Filter responses by payload content.
+- **Filter by answer**: Choose **Filter** to see only responses with certain answers to a dropdown or checkbox field, such as everyone who ticked a newsletter box. Pick several options of a dropdown to match any of them. Filters on different fields must all match, together with the search and the other filters. They are part of the page's address, so bookmark the page to keep one. A box that was left empty counts as **Not checked** even when the website sent nothing for it.
 - **Language**: On sites with more than one language, filter responses by the language the visitor submitted in.
 - **Delete**: Delete one response from its row or its dialog, or select several and delete them together.
+
+### Export to CSV
+
+**Export CSV** downloads every response that matches the current search and
+filters, not only the page you see. Choose the columns to include, such as only
+the name and email. It needs permission to manage forms, and each export is
+recorded in the [audit log](/docs/guides/audit-log).
+
+- Responses marked as [spam](#spam-detection) are always left out.
+- Dropdown answers use the option's label, and checkboxes say `Yes` or `No`. An
+  answer that was never sent is empty.
+- Submission times are in UTC.
+- Answers to fields you have since removed from the form are not in the file.
+  They still show when you open the response.
+- An answer that a spreadsheet could run as a formula, such as one starting with
+  `=`, gets an apostrophe in front.
 
 <Callout type="warn">
 Each submission is limited to **1 MB** of payload data. Requests exceeding this limit will be rejected with a `413 Payload Too Large` response.

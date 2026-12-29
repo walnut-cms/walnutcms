@@ -495,6 +495,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 					r.Put("/{formId}/translations/{locale}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.PutFormTranslation)).ServeHTTP)
 					r.Delete("/{formId}/translations/{locale}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.DeleteFormTranslation)).ServeHTTP)
 					r.Get("/{formId}/responses", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetFormResponses)).ServeHTTP)
+					r.Get("/{formId}/responses/export", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.ExportFormResponses)).ServeHTTP)
 					r.Get("/{formId}/responses/{responseId}", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.GetFormResponse)).ServeHTTP)
 					r.Delete("/{formId}/responses/{responseId}", middleware.RequirePermission(middleware.PermManageForms)(http.HandlerFunc(adminAPI.DeleteFormResponse)).ServeHTTP)
 					r.Put("/{formId}/responses/read", middleware.RequirePermission(middleware.PermViewForms)(http.HandlerFunc(adminAPI.SetFormResponsesRead)).ServeHTTP)

@@ -155,11 +155,7 @@ export interface PluginDetail extends PluginSummary {
 }
 
 export type PluginJobStatus =
-  | 'pending'
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'canceled';
+  'pending' | 'running' | 'completed' | 'failed' | 'canceled';
 
 export interface PluginJob {
   id: string;

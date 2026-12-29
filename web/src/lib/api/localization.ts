@@ -55,10 +55,7 @@ export interface EntryTranslationSummary {
 }
 
 export type PreviewUnavailableReason =
-  | 'no_preview_url'
-  | 'no_preview_path'
-  | 'no_api_key'
-  | 'type_not_public';
+  'no_preview_url' | 'no_preview_path' | 'no_api_key' | 'type_not_public';
 
 /** Whether the editor's Preview button works, and if not, what is missing. */
 export interface PreviewAvailability {

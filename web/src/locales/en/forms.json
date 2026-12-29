@@ -62,6 +62,7 @@
     "noUnread": "No unread responses",
     "empty": "No responses yet",
     "noMatchesHint": "Try a different search.",
+    "noMatchesFilterHint": "Change or remove a filter to see more.",
     "noUnreadHint": "You have read every response to this form.",
     "emptyHint": "Submissions to this form will appear here.",
     "selectAll": "Select all responses",
@@ -70,7 +71,28 @@
     "view": "View response from {{date}}",
     "viewUnread": "View unread response from {{date}}",
     "deleteOne": "Delete response",
-    "notFound": "That response is not here anymore. It may have been deleted."
+    "notFound": "That response is not here anymore. It may have been deleted.",
+    "filter": {
+      "button": "Filter",
+      "any": "Any",
+      "remove": "Remove the {{name}} filter"
+    },
+    "export": {
+      "button": "Export CSV",
+      "title": "Export responses",
+      "counting": "Counting responses...",
+      "all_zero": "There are no responses to export.",
+      "all_one": "The form's only response will be exported.",
+      "all_other": "All {{count, number}} responses will be exported.",
+      "matching_zero": "No responses match, so there is nothing to export.",
+      "matching_one": "The {{count, number}} response that matches will be exported.",
+      "matching_other": "The {{count, number}} responses that match will be exported.",
+      "spam_one": "{{count, number}} marked as spam is left out.",
+      "spam_other": "{{count, number}} marked as spam are left out.",
+      "columns": "Columns to export",
+      "allColumns": "All columns",
+      "failed": "The responses could not be exported."
+    }
   },
   "fieldTypes": {
     "text": "Short answer",

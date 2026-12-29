@@ -338,15 +338,6 @@ func normalizeEmailAddress(address string) (string, error) {
 	return strings.ToLower(address), nil
 }
 
-func (s *FormSchema) field(key string) *FormField {
-	for i := range s.Fields {
-		if s.Fields[i].Key == key {
-			return &s.Fields[i]
-		}
-	}
-	return nil
-}
-
 // placeholderPattern matches {field_key}, which an email replaces with the
 // visitor's answer to that field.
 var placeholderPattern = regexp.MustCompile(`\{([a-z0-9_]+)\}`)

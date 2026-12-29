@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -294,33 +293,9 @@ func fillPlaceholders(text string, answer func(key string) string) string {
 	})
 }
 
-// answer formats one submitted value for reading. It is empty for a field
-// that was left blank.
+// answer formats the visitor's answer to one field, as formatFormAnswer does.
 func (c *formEmailContext) answer(key string, labels emailLabels, optionLabel func(field, value, base string) string) string {
-	field := c.schema.field(key)
-	if field == nil {
-		return ""
-	}
-	switch value := c.payload[key].(type) {
-	case string:
-		index := slices.IndexFunc(field.Options, func(option FormFieldOption) bool { return option.Value == value })
-		if index < 0 {
-			return strings.TrimSpace(strings.ReplaceAll(value, "\r\n", "\n"))
-		}
-		if optionLabel == nil {
-			return field.Options[index].Label
-		}
-		return optionLabel(key, value, field.Options[index].Label)
-	case bool:
-		if value {
-			return labels.Yes
-		}
-		return labels.No
-	case float64:
-		return strconv.FormatFloat(value, 'f', -1, 64)
-	default:
-		return ""
-	}
+	return formatFormAnswer(c.schema.field(key), c.payload[key], labels.Yes, labels.No, optionLabel)
 }
 
 // emailSubject makes text safe as a subject: one line, no control characters,

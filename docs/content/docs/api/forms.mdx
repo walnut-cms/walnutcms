@@ -174,12 +174,37 @@ GET /api/admin/{site}/forms/{formId}/responses
 | `search`  | string | Case-insensitive substring match against the submitted payload |
 | `status`  | string | `unread` or `read` to return only those responses. Omit for all |
 | `locale`  | string | Only responses submitted in this site locale |
+| `filter[field_key]` | string | Only responses with this answer to a dropdown or checkbox field |
+| `spam`    | bool   | `true` for only spam, `false` to leave it out. Omit for both |
 | `limit`   | int    | Number of results per page (default 20, maximum 100) |
 | `offset`  | int    | Pagination offset                 |
+
+Repeat `filter[field_key]` to accept any of several dropdown options. For a checkbox, use `true` or `false`; `false` includes responses without an answer. Filters on different fields must all match. A field the form does not have, or one of another type, returns `400`.
+
+```http
+GET /api/admin/{site}/forms/{formId}/responses?filter[newsletter]=true&filter[plan]=basic&filter[plan]=pro
+```
 
 Returns a paginated list of responses, newest first. Each response has a `read_at` timestamp, which is `null` while it is unread, and the `locale` the visitor submitted in, if the frontend sent one.
 
 **Permissions:** `forms:view`
+
+## Export form responses
+
+```http
+GET /api/admin/{site}/forms/{formId}/responses/export
+```
+
+Downloads every matching response as a UTF-8 CSV file, newest first, with field labels as headings. Takes the `search`, `status`, `locale`, and `filter[field_key]` parameters of the list. Responses marked as spam are always left out.
+
+| Parameter | Type   | Description                       |
+| --------- | ------ | --------------------------------- |
+| `fields`  | string | Comma-separated field keys to include. Omit for every field. Columns follow the form's field order |
+| `include` | string | Comma-separated extra columns: `submitted_at` (UTC) and `locale` |
+
+Each download is recorded in the audit log. If the export fails partway, the connection is cut, so a complete download always has every response. See [Export to CSV](/docs/guides/forms#export-to-csv) for how answers are written.
+
+**Permissions:** `forms:manage`
 
 ## Get form response
 

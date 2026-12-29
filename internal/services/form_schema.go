@@ -53,6 +53,15 @@ type FormSchema struct {
 	Fields []FormField `json:"fields"`
 }
 
+func (s *FormSchema) field(key string) *FormField {
+	for i := range s.Fields {
+		if s.Fields[i].Key == key {
+			return &s.Fields[i]
+		}
+	}
+	return nil
+}
+
 // ParseFormSchema converts a raw schema map (as decoded from a request body or
 // stored jsonb) into a typed FormSchema. Unknown keys are dropped.
 func ParseFormSchema(raw map[string]interface{}) (*FormSchema, error) {

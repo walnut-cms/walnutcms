@@ -23,7 +23,8 @@
     "test": "Test",
     "view_payload": "View payload",
     "replay": "Replay",
-    "preview": "Preview"
+    "preview": "Preview",
+    "export_responses": "Export responses"
   },
   "entities": {
     "content": "Content",
@@ -87,6 +88,7 @@
     "view_payload": "Viewed payload for {{target}}",
     "replay": "Replayed {{target}}",
     "preview": "Previewed {{target}}",
+    "export_responses": "Exported responses of {{target}}",
     "two_factor_admin_reset": "Reset two-factor authentication for {{target}}"
   },
   "eventGeneric": "{{action}} {{target}}",
@@ -130,6 +132,7 @@
     "permissions_one": "{{count}} permission assigned",
     "permissions_other": "{{count}} permissions assigned",
     "ids": "IDs: {{value}}",
+    "columns": "Columns: {{value}}",
     "event": "Event: {{value}}",
     "reason": "Reason: {{value}}",
     "requestStatus": "{{request}} · HTTP {{status}}"

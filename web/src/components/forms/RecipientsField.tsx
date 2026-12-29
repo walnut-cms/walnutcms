@@ -4,7 +4,6 @@ import {
   User,
   UsersThree,
   WarningCircle,
-  X,
 } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +21,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import { RemovableChip } from '@/components/ui/removable-chip';
 import type {
   FormEmailNotify,
   FormEmailOptions,
@@ -149,29 +149,23 @@ function RecipientChip({
   }
   const Icon = missing ? WarningCircle : TARGET_ICONS[target.type];
   return (
-    <span
+    <RemovableChip
       title={missing ? t('emails.noAccessHint') : undefined}
-      className={cn(
-        'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-foreground/5 pr-0.5 pl-2 text-[13px]',
-        missing && 'bg-warning-solid/10 text-warning',
-      )}
+      className={cn(missing && 'bg-warning-solid/10 text-warning')}
+      icon={
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            'size-3.5 shrink-0',
+            !missing && 'text-muted-foreground',
+          )}
+        />
+      }
+      removeLabel={t('emails.remove', { name })}
+      onRemove={onRemove}
     >
-      <Icon
-        aria-hidden="true"
-        className={cn('size-3.5 shrink-0', !missing && 'text-muted-foreground')}
-      />
-      <span className="min-w-0 truncate">{name}</span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className="size-6 text-muted-foreground hover:text-foreground max-sm:size-6"
-        aria-label={t('emails.remove', { name })}
-        onClick={onRemove}
-      >
-        <X className="size-3" />
-      </Button>
-    </span>
+      {name}
+    </RemovableChip>
   );
 }
 

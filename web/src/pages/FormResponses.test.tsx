@@ -1,12 +1,20 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { toast } from 'sonner';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { FormResponses } from './FormResponses';
+
+function PageSearch() {
+  return (
+    <output aria-label="Page search">
+      {decodeURIComponent(useLocation().search)}
+    </output>
+  );
+}
 
 function renderResponses(path = '/forms/form-1', initialSiteId = 'site-1') {
   return renderWithProviders(
@@ -15,6 +23,7 @@ function renderResponses(path = '/forms/form-1', initialSiteId = 'site-1') {
         <Route path="/forms/:formId" element={<FormResponses />} />
         <Route path="/forms" element={<div>Forms landing</div>} />
       </Routes>
+      <PageSearch />
     </MemoryRouter>,
     { withRouter: false, initialSiteId },
   );
@@ -209,6 +218,236 @@ describe('FormResponses page', () => {
     await waitFor(() =>
       expect(screen.queryByText('1 selected')).not.toBeInTheDocument(),
     );
+  });
+});
+
+/**
+ * Serves a sign-up form whose list has 40 matches, 2 of them spam, and records
+ * the filters of every list and export request.
+ */
+function serveSignupForm() {
+  const lists: URLSearchParams[] = [];
+  const exports: URLSearchParams[] = [];
+  server.use(
+    http.get('/api/admin/site-1/forms/form-1', () =>
+      HttpResponse.json({
+        data: {
+          id: 'form-1',
+          site_id: 'site-1',
+          name: 'Signup',
+          slug: 'signup',
+          is_active: true,
+          schema: {
+            fields: [
+              { key: 'name', label: 'Name', type: 'text' },
+              { key: 'email', label: 'Email', type: 'email' },
+              {
+                key: 'plan',
+                label: 'Plan',
+                type: 'select',
+                options: [
+                  { label: 'Basic', value: 'basic' },
+                  { label: 'Pro', value: 'pro' },
+                ],
+              },
+              { key: 'newsletter', label: 'Newsletter', type: 'checkbox' },
+            ],
+          },
+          response_count: 100,
+          unread_count: 0,
+        },
+      }),
+    ),
+    http.get('/api/admin/site-1/forms/form-1/responses', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      lists.push(query);
+      return HttpResponse.json({
+        data: [
+          {
+            id: 'response-1',
+            form_id: 'form-1',
+            site_id: 'site-1',
+            payload: { name: 'Ada', newsletter: true },
+            is_spam: false,
+            submitted_at: '2026-01-01T00:00:00Z',
+            read_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+        meta: { total: query.get('spam') === 'false' ? 38 : 40 },
+      });
+    }),
+    http.get(
+      '/api/admin/site-1/forms/form-1/responses/export',
+      ({ request }) => {
+        exports.push(new URL(request.url).searchParams);
+        return new HttpResponse('Name\r\nAda\r\n', {
+          headers: { 'Content-Type': 'text/csv' },
+        });
+      },
+    ),
+  );
+  return { lists, exports };
+}
+
+describe('FormResponses answer filters', () => {
+  it('filters by checkbox and dropdown answers and keeps them in the URL', async () => {
+    const { lists } = serveSignupForm();
+    const user = userEvent.setup();
+    renderResponses();
+    const pageSearch = screen.getByRole('status', { name: 'Page search' });
+
+    // Submenus follow the pointer by layout, which the test DOM lacks, so
+    // these use the keyboard.
+    await user.click(await screen.findByRole('button', { name: 'Filter' }));
+    // Only fields with fixed answers can be filtered.
+    expect(
+      screen.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual(['Plan', 'Newsletter']);
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+    await screen.findByRole('menuitemradio', { name: 'Checked' });
+    await user.keyboard('{ArrowDown}{Enter}');
+    await waitFor(() =>
+      expect(lists.at(-1)?.getAll('filter[newsletter]')).toEqual(['true']),
+    );
+    expect(pageSearch).toHaveTextContent('?filter[newsletter]=true');
+
+    await user.click(screen.getByRole('button', { name: 'Filter' }));
+    await user.keyboard('{ArrowDown}{ArrowRight}');
+    await screen.findByRole('menuitemcheckbox', { name: 'Basic' });
+    await user.keyboard('{Enter}{ArrowDown}{Enter}');
+    await waitFor(() =>
+      expect(lists.at(-1)?.getAll('filter[plan]')).toEqual(['basic', 'pro']),
+    );
+    expect(lists.at(-1)?.get('filter[newsletter]')).toBe('true');
+    await user.keyboard('{Escape}');
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Remove the Plan filter' }),
+    );
+    await waitFor(() => expect(lists.at(-1)?.has('filter[plan]')).toBe(false));
+    expect(pageSearch).toHaveTextContent('?filter[newsletter]=true');
+  });
+
+  it('opens a bookmarked filter and never lists the responses without it', async () => {
+    const { lists } = serveSignupForm();
+    renderResponses(
+      '/forms/form-1?filter[newsletter]=true&filter[gone]=x&filter[name]=Ada',
+    );
+
+    expect(
+      await screen.findByRole('button', {
+        name: 'Remove the Newsletter filter',
+      }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Ada')).toBeInTheDocument();
+    for (const query of lists) {
+      expect(query.get('filter[newsletter]')).toBe('true');
+      expect(query.has('filter[gone]')).toBe(false);
+      expect(query.has('filter[name]')).toBe(false);
+    }
+  });
+});
+
+describe('FormResponses export', () => {
+  it('exports the filtered responses with the picked columns', async () => {
+    const { exports } = serveSignupForm();
+    const downloads: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        downloads.push(this.download);
+      });
+    const user = userEvent.setup();
+    renderResponses('/forms/form-1?filter[newsletter]=true');
+
+    await screen.findByText('Ada');
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Export responses',
+    });
+    expect(
+      await within(dialog).findByText(
+        'The 38 responses that match will be exported. 2 marked as spam are left out.',
+      ),
+    ).toBeInTheDocument();
+
+    const download = within(dialog).getByRole('button', { name: 'Export CSV' });
+    const all = within(dialog).getByRole('checkbox', { name: 'All columns' });
+    expect(all).toBeChecked();
+    await user.click(all);
+    // Nothing picked must never turn into "every column".
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Submitted' }),
+    );
+    expect(download).toBeDisabled();
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Submitted' }),
+    );
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Email' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Name' }));
+    await user.click(download);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(exports).toHaveLength(1);
+    expect(Object.fromEntries(exports[0])).toEqual({
+      'filter[newsletter]': 'true',
+      fields: 'name,email',
+    });
+    expect(downloads).toEqual(['signup-responses.csv']);
+    click.mockRestore();
+  });
+
+  it('keeps the dialog open and says so when the export fails', async () => {
+    serveSignupForm();
+    server.use(
+      http.get('/api/admin/site-1/forms/form-1/responses/export', () =>
+        HttpResponse.json(
+          { error: { code: 'internal_error', message: 'Export broke' } },
+          { status: 500 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderResponses();
+
+    await screen.findByText('Ada');
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Export responses',
+    });
+    await within(dialog).findByText(/^All 38 responses will be exported\./);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Export CSV' }),
+    );
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Export broke'),
+    );
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it('is offered only to people who can manage forms', async () => {
+    server.use(
+      http.get('/api/admin/sites', () =>
+        HttpResponse.json({
+          data: [
+            {
+              id: 'site-1',
+              name: 'Primary Site',
+              role: 'viewer',
+              permissions: ['forms:view'],
+            },
+          ],
+        }),
+      ),
+    );
+    renderResponses();
+
+    expect(await screen.findByText('Ada')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Export CSV' }),
+    ).not.toBeInTheDocument();
   });
 });
 

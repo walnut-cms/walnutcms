@@ -121,3 +121,22 @@ export interface FormResponse {
 
 /** Which responses a list shows; read state is shared by the team. */
 export type FormResponseReadFilter = 'all' | 'unread';
+
+/** Accepted answers per field key. Checkbox answers are `true` or `false`. */
+export type FormAnswerFilters = Record<string, string[]>;
+
+/** What narrows a form's responses, on screen and in an export. */
+export interface FormResponseFilters {
+  search: string;
+  filter: FormResponseReadFilter;
+  /** Only responses submitted in this site language. */
+  locale?: string;
+  answers: FormAnswerFilters;
+}
+
+/** The columns of an export. */
+export interface FormExportColumns {
+  /** Keys of the form fields to include. */
+  fields: string[];
+  include: ('submitted_at' | 'locale')[];
+}

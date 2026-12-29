@@ -172,9 +172,7 @@ export function invalidateAssetQueries(queryClient: QueryClient) {
 }
 
 type CachedAssets =
-  | Asset
-  | PaginatedResponse<Asset>
-  | InfiniteData<PaginatedResponse<Asset>>;
+  Asset | PaginatedResponse<Asset> | InfiniteData<PaginatedResponse<Asset>>;
 
 /**
  * Writes an asset's edited text into every cached listing. The edit moves no
@@ -322,8 +320,7 @@ export function useBulkMoveAssets() {
 
 /** `ready` carries the updated asset; `pending` means the server renders it. */
 export type ImageVariantResult =
-  | { status: 'ready'; asset: Asset }
-  | { status: 'pending' };
+  { status: 'ready'; asset: Asset } | { status: 'pending' };
 
 /**
  * Renders the variant in the browser and uploads the result. When the browser

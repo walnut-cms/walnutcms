@@ -1,6 +1,7 @@
 import {
   Checks,
   DotsThree,
+  DownloadSimple,
   EnvelopeSimple,
   EnvelopeSimpleOpen,
   MagnifyingGlass,
@@ -8,12 +9,23 @@ import {
   Trash,
   Tray,
 } from '@phosphor-icons/react';
-import { type MouseEvent, useEffect, useState } from 'react';
+import {
+  type MouseEvent,
+  startTransition,
+  useEffect,
+  useOptimistic,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
+import { ExportResponsesDialog } from '@/components/forms/ExportResponsesDialog';
 import { FormActionsMenu } from '@/components/forms/FormActionsMenu';
 import { FormResponseDialog } from '@/components/forms/FormResponseDialog';
+import {
+  ResponseFilterChips,
+  ResponseFilterMenu,
+} from '@/components/forms/ResponseFilters';
 import { ResponseValue } from '@/components/forms/ResponseValue';
 import {
   ALL_LOCALES,
@@ -66,7 +78,16 @@ import {
 import { useSiteLocales } from '@/hooks/useLocalization';
 import { usePageBounds } from '@/hooks/usePageBounds';
 import { useSetSiteStore, useSiteStore, useSites } from '@/hooks/useSites';
-import type { FormResponseReadFilter } from '@/lib/api';
+import {
+  type FormResponseFilters,
+  type FormResponseReadFilter,
+  hasPermission,
+} from '@/lib/api';
+import {
+  hasAnswerFilters,
+  readAnswerFilters,
+  withAnswerFilter,
+} from '@/lib/formAnswerFilters';
 import { formatCount, formatDateTime } from '@/lib/format';
 import { cn, errorMessage } from '@/lib/utils';
 
@@ -101,7 +122,15 @@ function useLinkedResponse(onOpen: (responseId: string) => void) {
       setSelectedSiteId(linkedSiteId);
       if (linkedResponseId) onOpen(linkedResponseId);
     }
-    setSearchParams({}, { replace: true });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('site');
+        next.delete('response');
+        return next;
+      },
+      { replace: true },
+    );
   }, [
     sites,
     siteAllowed,
@@ -129,6 +158,11 @@ export function FormResponses() {
   const [locale, setLocale] = useState<string>(ALL_LOCALES);
   const debouncedSearch = useDebouncedValue(search);
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The router applies a new URL a moment later. Quick clicks would otherwise
+  // start from the filters before the last one and lose it.
+  const [pageParams, setPageParams] = useOptimistic(searchParams);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const {
@@ -136,17 +170,31 @@ export function FormResponses() {
     isLoading: formLoading,
     isError: formError,
   } = useForm(siteId, formId);
+  const fields = form?.schema?.fields ?? [];
+  // Answer filters live in the URL, so a filtered list can be bookmarked.
+  const answers = readAnswerFilters(pageParams, fields);
+  const answersFiltered = Object.keys(answers).length > 0;
+  const filters: FormResponseFilters = {
+    search: debouncedSearch,
+    filter,
+    locale: locale === ALL_LOCALES ? undefined : locale,
+    answers,
+  };
   const {
     data: responses,
     isLoading: responsesLoading,
     isPlaceholderData: responsesPlaceholder,
-  } = useFormResponses(siteId, formId, {
-    limit: RESPONSES_PER_PAGE,
-    offset: (page - 1) * RESPONSES_PER_PAGE,
-    search: debouncedSearch,
-    filter,
-    locale: locale === ALL_LOCALES ? undefined : locale,
-  });
+  } = useFormResponses(
+    siteId,
+    formId,
+    {
+      ...filters,
+      limit: RESPONSES_PER_PAGE,
+      offset: (page - 1) * RESPONSES_PER_PAGE,
+    },
+    // The form's fields decide which filters in the URL apply.
+    Boolean(form) || !hasAnswerFilters(pageParams),
+  );
 
   const formActions = useFormActions(siteId);
   const { confirmDelete, dialog: confirmDeleteDialog } = useConfirmDelete();
@@ -155,7 +203,11 @@ export function FormResponses() {
   const setResponsesRead = useSetFormResponsesRead(siteId, formId);
   const refreshResponses = useRefreshFormResponses();
 
-  const fields = form?.schema?.fields ?? [];
+  const { data: sites } = useSites();
+  const canExport = hasPermission(
+    sites?.find((site) => site.id === siteId),
+    'forms:manage',
+  );
   const previewFields = fields.slice(0, PREVIEW_FIELD_COUNT);
   const items = responses?.items ?? [];
   const total = responses?.total ?? 0;
@@ -207,6 +259,15 @@ export function FormResponses() {
   const goToPage = (nextPage: number) => {
     setPage(nextPage);
     setSelectedIds(new Set());
+  };
+
+  const changeAnswerFilter = (key: string, values: string[]) => {
+    startTransition(() => {
+      const next = withAnswerFilter(pageParams, key, values);
+      setPageParams(next);
+      setSearchParams(next, { replace: true });
+    });
+    goToPage(1);
   };
 
   const toggleSelected = (id: string) => {
@@ -332,6 +393,16 @@ export function FormResponses() {
         </PageHeading>
         {form && (
           <PageActions>
+            {canExport && (
+              <Button
+                variant="outline"
+                onClick={() => setExporting(true)}
+                disabled={total === 0}
+              >
+                <DownloadSimple className="h-4 w-4" />
+                {t('responses.export.button')}
+              </Button>
+            )}
             <Button variant="outline" asChild>
               <Link to={`/forms/${form.id}/edit`}>
                 <PencilSimple className="h-4 w-4" />
@@ -402,6 +473,11 @@ export function FormResponses() {
             className="h-9 pl-9"
           />
         </div>
+        <ResponseFilterMenu
+          fields={fields}
+          answers={answers}
+          onChange={changeAnswerFilter}
+        />
         {selectedIds.size > 0 ? (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground tabular-nums">
@@ -462,6 +538,12 @@ export function FormResponses() {
         )}
       </div>
 
+      <ResponseFilterChips
+        fields={fields}
+        answers={answers}
+        onChange={changeAnswerFilter}
+      />
+
       {responsesLoading || formLoading ? (
         <div className="space-y-2">
           {Array.from({ length: 6 }).map((_, index) => (
@@ -474,18 +556,20 @@ export function FormResponses() {
             <Tray />
           </EmptyStateIcon>
           <EmptyStateTitle>
-            {debouncedSearch
+            {debouncedSearch || answersFiltered
               ? t('responses.noMatches')
               : filter === 'unread'
                 ? t('responses.noUnread')
                 : t('responses.empty')}
           </EmptyStateTitle>
           <EmptyStateDescription>
-            {debouncedSearch
-              ? t('responses.noMatchesHint')
-              : filter === 'unread'
-                ? t('responses.noUnreadHint')
-                : t('responses.emptyHint')}
+            {answersFiltered
+              ? t('responses.noMatchesFilterHint')
+              : debouncedSearch
+                ? t('responses.noMatchesHint')
+                : filter === 'unread'
+                  ? t('responses.noUnreadHint')
+                  : t('responses.emptyHint')}
           </EmptyStateDescription>
         </EmptyState>
       ) : (
@@ -655,6 +739,21 @@ export function FormResponses() {
         }}
         deleting={deleteResponse.isPending}
       />
+      {exporting && form && (
+        <ExportResponsesDialog
+          siteId={siteId}
+          form={form}
+          filters={filters}
+          narrowed={
+            answersFiltered ||
+            Boolean(debouncedSearch || filters.locale) ||
+            filter !== 'all'
+          }
+          total={total}
+          showLanguage={severalLocales}
+          onClose={() => setExporting(false)}
+        />
+      )}
       {confirmDeleteDialog}
       {formActions.dialog}
     </Page>

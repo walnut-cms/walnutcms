@@ -13,13 +13,16 @@ import {
   type FormEmail,
   type FormEmailDraft,
   type FormEmailOptions,
+  type FormExportColumns,
   type FormResponse,
-  type FormResponseReadFilter,
+  type FormResponseFilters,
   type FormSchema,
   type PaginatedResponse,
   type RenderedEmail,
   withQuery,
 } from '@/lib/api';
+import { saveFile } from '@/lib/download';
+import { answerFilterParams } from '@/lib/formAnswerFilters';
 import { queryKeys } from '@/lib/queryKeys';
 
 export interface FormInput {
@@ -95,31 +98,63 @@ export function useDeleteForm(siteId: string) {
   });
 }
 
+function responseFilterQuery({
+  answers,
+  filter,
+  ...query
+}: FormResponseFilters) {
+  return {
+    ...query,
+    status: filter === 'unread' ? 'unread' : undefined,
+    ...answerFilterParams(answers),
+  };
+}
+
 export function useFormResponses(
   siteId: string,
   formId: string,
-  params: {
+  params: FormResponseFilters & {
     limit: number;
     offset: number;
-    search: string;
-    filter: FormResponseReadFilter;
-    /** Only responses submitted in this site language. */
-    locale?: string;
+    /** Set to leave spam out, or to see only spam. */
+    spam?: boolean;
   },
+  enabled = true,
 ) {
-  const { filter, ...query } = params;
   return useQuery({
     queryKey: [...responsesKey, { siteId, formId, ...params }],
     queryFn: () =>
       api.getPaginated<FormResponse>(
-        withQuery(adminUrl(siteId, `/forms/${formId}/responses`), {
-          ...query,
-          status: filter === 'unread' ? 'unread' : undefined,
-        }),
+        withQuery(
+          adminUrl(siteId, `/forms/${formId}/responses`),
+          responseFilterQuery(params),
+        ),
       ),
-    enabled: !!siteId && !!formId,
+    enabled: enabled && !!siteId && !!formId,
     // Keep the current page on screen while the next page or search loads.
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Downloads the matching responses as CSV. The server leaves spam out. */
+export function useExportFormResponses(siteId: string, form: Form) {
+  return useMutation({
+    mutationFn: async ({
+      filters,
+      columns,
+    }: {
+      filters: FormResponseFilters;
+      columns: FormExportColumns;
+    }) => {
+      const file = await api.download(
+        withQuery(adminUrl(siteId, `/forms/${form.id}/responses/export`), {
+          ...responseFilterQuery(filters),
+          fields: columns.fields.join(','),
+          include: columns.include.join(','),
+        }),
+      );
+      saveFile(file, `${form.slug}-responses.csv`);
+    },
   });
 }
 
