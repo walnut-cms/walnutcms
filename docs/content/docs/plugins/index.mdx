@@ -19,9 +19,9 @@ working.
 
 ## Built-in plugins
 
-Built-in plugins ship inside WalnutCMS. Configure them on the **Plugins** page,
-then turn them on. A plugin cannot be turned on until its required settings are
-saved.
+Built-in plugins ship inside WalnutCMS. Configure their required settings on the
+**Plugins** page, then turn them on. You cannot turn a built-in plugin on from
+the dashboard until its required settings are saved.
 
 | Plugin | What it does | Setup |
 |---|---|---|
@@ -31,11 +31,13 @@ saved.
 
 ## Sidecar plugins
 
-Sidecar plugins are separate programs installed as packages: the
+Sidecar plugins are isolated add-on programs installed as separate packages,
+running outside the main CMS process. Examples include the
 [WordPress](/docs/guides/wordpress) and [Ghost](/docs/guides/ghost) importers,
-one-off import tools, and plugins you [build yourself](/docs/plugins/build). They
-run on a [plugin runner](/docs/plugins/runner), outside the CMS, and talk to it
-only through the [plugin API](/docs/plugins/plugin-api).
+one-off import tools, and custom plugins you [build yourself](/docs/plugins/build).
+They execute on a [plugin runner](/docs/plugins/runner), a dedicated helper
+service separate from the CMS, and talk to WalnutCMS only through the
+[plugin API](/docs/plugins/plugin-api).
 
 The same rule applies to every sidecar, including the ones that ship with
 WalnutCMS: **a plugin does nothing until a super admin approves the permissions
@@ -64,7 +66,9 @@ is online, and anything the current setup cannot enforce. See
 
 A failed plugin is retried automatically, after 5 seconds at first and then
 less often, up to every 5 minutes. Saving its configuration, turning it on, or
-installing a new version retries it straight away. A built-in plugin that is on
-without its required settings is not retried: it starts as soon as you save them.
+installing a new version retries it straight away. If a built-in plugin is
+already enabled while required settings are missing (for example, after clearing
+a field or restoring configuration), it is not retried automatically; it starts
+as soon as you save those settings.
 
 For the endpoints, see the [Plugins API](/docs/api/plugins).

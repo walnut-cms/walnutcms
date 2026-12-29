@@ -6,10 +6,16 @@ icon: Globe
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Site management endpoints are located at `/api/admin/sites-management`.
+Use the Sites API to create and configure sites in a WalnutCMS instance, choose
+where each site stores media files, manage locales, toggle REST and GraphQL
+access, and issue public API keys.
+
+All site endpoints require [admin device-bound authentication](/docs/api/authentication).
+Site management routes live under `/api/admin/sites-management`, while the
+summary list for signed-in users lives at `/api/admin/sites`.
 
 <Callout type="warn" title="Immutable site ID">
-`sites.id` is the route identifier for a site. It is created when the site is created and is not editable through the update endpoint. Renaming a site changes `name` only; URLs and foreign-key references continue to use the original site ID.
+`id` is the permanent route identifier for a site. It is set when the site is created and cannot be changed through the update endpoint. Renaming a site changes `name` only; API URLs and stored references continue to use the original site ID.
 </Callout>
 
 ## List sites
@@ -20,10 +26,10 @@ GET /api/admin/sites
 
 Returns the sites visible to the authenticated user. Super admins see every site; other roles see the sites assigned to them.
 
-Each site summary carries an `ai_available` boolean. It reports the global
-`ai.openai` plugin's runtime health (enabled, running, and healthy) and is
-identical on every row; it is folded into this bootstrap payload so clients
-do not need a separate request to decide whether to show AI controls.
+Each site summary carries an `ai_available` boolean reporting whether the global
+`ai.openai` plugin is enabled, running, and healthy. It is identical on every
+row and included here so clients do not need a separate request to decide
+whether to show AI controls.
 
 **Permissions:** `sites:view`
 
@@ -42,13 +48,12 @@ when the server has no writable `LOCAL_STORAGE_DIR`. An existing site ID returns
 `409`.
 
 New sites always start with `api_access_mode: "public"`; switch them to
-`api_key_required` with the update endpoint. Creation also bootstraps the default
+`api_key_required` with the update endpoint. Creation also sets up the default
 workflow, taxonomies, and `article` content type.
 
 `default_locale` sets the site's first language, such as `fr` or `pt-BR`, and
 `default_locale_name` its display name. Without it, the site starts with `en` (English).
-The locale is created in the same transaction as the site. See
-[Locales](#locales).
+The locale is created together with the site. See [Locales](#locales).
 
 Public asset base URLs accept either an absolute HTTP(S) URL or a bare host.
 Bare hosts are normalized to HTTPS, and trailing slashes are removed before
@@ -102,7 +107,7 @@ asset URLs are generated.
 }
 ```
 
-**Permissions:** `sites:manage`
+**Permissions:** `sites:manage`, [recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action)
 
 ## Get site
 
@@ -146,7 +151,7 @@ editor's browser opens it.
 
 The update payload does not support changing the site ID. Use this endpoint to update display fields, storage configuration, and activation status.
 
-Deactivating a site (`is_active: false`) is the supported archive path. Inactive sites remain available to admin and plugin APIs, but every public surface under `/api/v1/{site}/...` returns the same `404 not_found` response as a nonexistent site. Activation changes invalidate cached public responses for that site, and public cache headers require browsers and shared proxies to revalidate with this active-site gate before reusing a stored response.
+Deactivating a site (`is_active: false`) is the supported archive path. Inactive sites remain available to admin and plugin APIs, but every public surface under `/api/v1/{site}/...` returns the same `404 not_found` response as a nonexistent site. Activation changes invalidate cached public responses for that site, and public cache headers require browsers and shared proxies to revalidate with the CMS before reusing a stored response so deactivated sites stop serving immediately.
 
 Use `api_mode_override` to override the global API mode for one site:
 
@@ -158,7 +163,7 @@ Use `api_mode_override` to override the global API mode for one site:
 
 Allowed values are `rest`, `graphql`, `both`, and `disabled`. Use `null` through the site API behavior endpoint to inherit the global default.
 
-**Permissions:** `sites:manage`
+**Permissions:** `sites:manage`, [recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action)
 
 ## Site API behavior
 
@@ -227,7 +232,7 @@ required field returns `400 validation_error` with the fields in
 `use_own: false`, the site goes back to the system email and the stored settings
 are kept.
 
-**Permissions:** `sites:manage`, recent reauthentication
+**Permissions:** `sites:manage`, [recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action)
 
 ```http
 POST /api/admin/sites-management/{id}/email/test
@@ -263,8 +268,9 @@ be changed later. A fallback cycle is rejected. Delete returns `409 locale_in_us
 with `details.usage` while content entries use the locale or another locale falls
 back to it, and for the default locale.
 
-Changes require `sites:manage` and a recent reauthentication. Every change
-invalidates the site's cached public responses.
+Changes require `sites:manage` and
+[recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action). Every
+change invalidates the site's cached public responses.
 
 Site members who cannot manage the site read the locales with
 `GET /api/admin/{site}/locales`.
@@ -275,9 +281,14 @@ Site members who cannot manage the site read the locales with
 DELETE /api/admin/sites-management/{id}
 ```
 
-Deletes a site only when it is empty or bootstrap-only (system workflows, taxonomies, and the default `article` content type). Any other site data blocks deletion: custom workflows, taxonomies, or content types; taxonomy terms; content entries; assets and folders; forms and responses; webhook endpoints; API keys; user site memberships; site-scoped plugins, plugin jobs, and import references; and site cache policies.
+Deletes a site only when it is empty or contains only its initial default
+records (system workflows, taxonomies, and the default `article` content type).
+Any other site data blocks deletion: custom workflows, taxonomies, or content
+types; taxonomy terms; content entries; assets and folders; forms and responses;
+webhook endpoints; API keys; user site memberships; site-scoped plugins, plugin
+jobs, and import references; and site cache policies.
 
-Requires recent reauthentication.
+Requires [recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action).
 
 **Success:** `204 No Content`
 
@@ -335,8 +346,8 @@ POST /api/admin/sites-management/{id}/api-keys
 
 **Response**
 
-The response's `data` object includes the key prefix and the fields below. The full
-key is returned **only once** at creation time — store it securely.
+The response's `data` object includes the key prefix and the fields below. The
+full key is returned **only once** at creation time, so store it securely.
 
 ```json
 {

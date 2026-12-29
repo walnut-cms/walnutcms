@@ -7,33 +7,39 @@ icon: HardDrive
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Each site chooses its own storage provider when it is created: **Cloudflare R2**, **AWS S3**, or the **local filesystem** of the server. Each site can use a different provider. Thumbnails and [image variants](/docs/guides/media#image-variants) are stored next to the originals.
+Each site chooses its own storage provider when it is created: **Cloudflare R2**,
+**AWS S3**, or the **Local filesystem** of the server. Different sites on the
+same instance can use different providers. Thumbnails and
+[image variants](/docs/guides/media#image-variants) are stored alongside the
+original files.
 
 ## Supported providers
 
-| Provider | Best For | Access |
+| Provider | Best for | Access |
 |---|---|---|
-| Cloudflare R2 | Zero egress fees, simple setup, global edge storage | Public only |
+| Cloudflare R2 | Zero egress fees (no charges for downloading files out of storage), simple setup, global edge storage | Public only |
 | AWS S3 | Existing AWS infrastructure, optional CloudFront CDN | Public or private (S3-presigned URLs) |
 | Local filesystem | Trying WalnutCMS, development, and single-server installs | Public only, served by the CMS |
 
 ### Private assets
 
-Only S3 supports private buckets. With `s3_is_private`, WalnutCMS hands out
-short-lived signed URLs instead of public ones. R2 and local storage serve every
-asset publicly; use S3 when assets must stay private.
+Only AWS S3 supports private buckets. When you turn on **Private bucket
+(requires signed URLs)** (`s3_is_private`), WalnutCMS hands out short-lived
+signed URLs instead of public ones. R2 and local storage serve every asset
+publicly, so choose S3 when files must stay private.
 
 ## R2 configuration
 
-Set `storage_provider` to `r2` (the default) and provide:
+In the site's **Storage** settings, choose **Cloudflare R2** (`r2`, the default)
+for **Storage provider** (`storage_provider`) and enter:
 
-| Field | Description |
-|---|---|
-| `r2_bucket` | R2 bucket name |
-| `r2_access_key` | R2 API token access key |
-| `r2_secret_key` | R2 API token secret key |
-| `r2_endpoint` | R2 endpoint URL (format: `https://{account_id}.r2.cloudflarestorage.com`) |
-| `r2_public_url` | Public domain for asset access (R2.dev subdomain or custom domain) |
+| Dashboard field | API field | Description |
+|---|---|---|
+| **Bucket name** | `r2_bucket` | R2 bucket name |
+| **Access key** | `r2_access_key` | R2 API token access key |
+| **Secret key** | `r2_secret_key` | R2 API token secret key |
+| **Endpoint** | `r2_endpoint` | R2 endpoint URL (`https://{account_id}.r2.cloudflarestorage.com`) |
+| **Public URL** | `r2_public_url` | Public domain for asset access (R2.dev subdomain or custom domain) |
 
 ### Setting up R2
 
@@ -44,7 +50,7 @@ Log in to the [Cloudflare dashboard](https://dash.cloudflare.com).
 </Step>
 <Step>
 ### Create bucket [!toc]
-Navigate to **R2 Object Storage** and create a bucket.
+Go to **R2 Object Storage** and create a bucket.
 </Step>
 <Step>
 ### API token [!toc]
@@ -56,34 +62,37 @@ Copy the **Access Key ID** and **Secret Access Key**.
 </Step>
 <Step>
 ### Configure WalnutCMS [!toc]
-In WalnutCMS, configure the site storage with these credentials.
+In WalnutCMS, open your site's **Storage** settings and enter these credentials.
 </Step>
 <Step>
 ### Public URL [!toc]
-Set `r2_public_url` to your R2.dev subdomain or a custom domain.
+Set **Public URL** (`r2_public_url`) to your R2.dev subdomain or a custom domain.
 </Step>
 </Steps>
 
 <Callout type="info">
-Cloudflare treats `r2.dev` URLs as development-only access and rate-limits them. For production asset delivery, configure a custom domain for your R2 bucket through Cloudflare.
+Cloudflare treats `r2.dev` URLs as development-only access and rate-limits them.
+For production asset delivery, connect a custom domain to your R2 bucket through
+Cloudflare.
 </Callout>
 
 ## S3 configuration
 
-Set `storage_provider` to `s3` and provide:
+In the site's **Storage** settings, choose **AWS S3** (`s3`) for **Storage
+provider** (`storage_provider`) and enter:
 
-| Field | Description |
-|---|---|
-| `s3_bucket` | S3 bucket name |
-| `s3_access_key` | IAM access key ID |
-| `s3_secret_key` | IAM secret access key |
-| `s3_region` | AWS region (defaults to `us-east-1`) |
-| `s3_endpoint` | S3 endpoint URL (leave empty for AWS default) |
-| `s3_is_private` | Whether the bucket requires signed URLs for access |
-| `cloudfront_url` | Optional CloudFront distribution URL for public CDN delivery |
+| Dashboard field | API field | Description |
+|---|---|---|
+| **Bucket name** | `s3_bucket` | S3 bucket name |
+| **Access key** | `s3_access_key` | IAM access key ID |
+| **Secret key** | `s3_secret_key` | IAM secret access key |
+| **Region** | `s3_region` | AWS region (defaults to `us-east-1`) |
+| **Endpoint** | `s3_endpoint` | S3 endpoint URL (leave blank for standard AWS S3) |
+| **Private bucket (requires signed URLs)** | `s3_is_private` | Whether the bucket requires signed URLs for access |
+| **CloudFront URL** | `cloudfront_url` | Optional CloudFront distribution URL for public CDN delivery |
 
-Access and secret keys for both providers are encrypted at rest and are never
-returned by the API.
+Access and secret keys for both R2 and S3 are encrypted before being stored and
+are never returned by the API.
 
 ### Setting up S3
 
@@ -102,88 +111,94 @@ Generate access keys for the IAM user.
 </Step>
 <Step>
 ### Public delivery [!toc]
-For a public bucket, configure the public delivery URL or optional CloudFront
-distribution. For a private bucket, use the signed access described below.
+For a public bucket, set up public delivery or enter an optional **CloudFront URL**. For a private bucket, use the signed access option below.
 </Step>
 <Step>
 ### Private buckets [!toc]
-Enable `s3_is_private`. WalnutCMS generates time-limited S3-presigned URLs for private object access.
+Turn on **Private bucket (requires signed URLs)** (`s3_is_private`). WalnutCMS generates time-limited S3-presigned URLs for private file access.
 </Step>
 </Steps>
 
 <Callout type="info">
-`cloudfront_url` changes public asset URLs only. Private assets always use S3 signed URLs, not CloudFront signed URLs.
+**CloudFront URL** (`cloudfront_url`) applies to public asset URLs only. Private
+assets always use S3 signed URLs, not CloudFront signed URLs.
 </Callout>
 
 ## Bucket CORS
 
-Uploads go through the CMS, so they work without any CORS rules on the bucket.
-Add a rule allowing `GET` from your dashboard's origin so the browser can render
-[image variants](/docs/guides/media#image-variants); without it, the server
-renders them instead. Add your own frontend's origin too if it reads images with
-`fetch` or draws them on a canvas.
+Uploads go through the CMS server, so they work without any CORS (Cross-Origin
+Resource Sharing, the browser security rule for loading files from another
+domain) settings on your bucket.
+
+Add a bucket CORS rule allowing `GET` from your dashboard's origin so the
+browser can generate [image variants](/docs/guides/media#image-variants)
+directly; without it, the server generates them instead. Add your frontend's
+origin too if your site reads images with `fetch` or draws them on a `<canvas>`.
 
 ## Local filesystem configuration
 
-Set `storage_provider` to `local`. The site needs no bucket, credentials, or
-URL. Files are written to a directory on the server and served by WalnutCMS
-itself.
+Choose **Local filesystem** (`local`) for **Storage provider**
+(`storage_provider`). The site needs no bucket, credentials, or URL: files are
+written to a folder on the server and served directly by WalnutCMS.
 
-The directory is a server setting, not a site setting, so an administrator
-cannot point a site at an arbitrary path from the dashboard:
+The folder path is configured on the server rather than in the dashboard, so an
+administrator cannot point a site at an arbitrary server path:
 
 | Environment variable | Default | Description |
 |---|---|---|
 | `LOCAL_STORAGE_DIR` | `media` in development, unset in production | Directory that holds every local-storage site's files |
 
-When `LOCAL_STORAGE_DIR` is unset, local storage is unavailable and creating
-or switching a site to it is rejected with a message that names the variable.
-Saving a local-storage site also checks that the directory is writable, so a
-read-only or missing mount is reported immediately rather than on the first
-upload. The supplied Compose file and the native installer set the variable to
+When `LOCAL_STORAGE_DIR` is unset, local storage is disabled and creating or
+switching a site to it is rejected with a message naming the variable. Saving a
+local-storage site also checks that the folder is writable, so a read-only or
+missing mount fails right away instead of waiting until the first upload. The
+supplied Compose file and the native Linux installer set `LOCAL_STORAGE_DIR` to
 `/var/lib/walnutcms/media` on a persistent volume.
 
 ### Layout and URLs
 
-Each site has its own subdirectory, and object keys are the same as in a
+Each site gets its own subfolder, and object keys match the layout used in a
 bucket:
 
 ```text
 {LOCAL_STORAGE_DIR}/{site id}/uploads/{asset id}/original.jpg
 ```
 
-Assets are served at `{APP_URL}/api/media/{site id}/{object key}`. The route
-behaves like a public bucket: it needs no authentication, is not affected by
-the site's API key or API mode settings, supports `Range` and conditional
-requests, and sends `Cache-Control: public, max-age=31536000, immutable`
-because object keys are never reused. Put a CDN or caching proxy in front of
-`APP_URL` if you expect heavy asset traffic.
+Assets are served at `{APP_URL}/api/media/{site id}/{object key}`:
 
-Asset URLs are stored in the database when a file is uploaded, so they contain
-the `APP_URL` in effect at that time. Set the final `APP_URL` before uploading
-content you intend to keep.
+- The URL behaves like a public bucket: it needs no login and is not restricted
+  by the site's API key or API mode settings.
+- It supports `Range` requests and conditional caching, and sends
+  `Cache-Control: public, max-age=31536000, immutable` because file keys are
+  never reused.
+- Put a CDN or caching proxy in front of `APP_URL` if you expect heavy media
+  traffic.
+
+Because asset URLs are saved in the database when a file is uploaded, they keep
+the `APP_URL` that was active at upload time. Set your final production
+`APP_URL` before uploading files you plan to keep.
 
 ### What to know before choosing it
 
-- **One server.** Every API and worker process must read and write the same
-  directory. That is automatic on a single host; on several hosts it requires
-  a shared filesystem, where R2 or S3 is the better choice. The Helm chart
-  does not provision a volume for local storage.
-- **Persistence.** In a container, mount a volume at `LOCAL_STORAGE_DIR`.
-  Files written to a container's own filesystem are lost when the container is
-  replaced, which is why production has no default directory.
+- **One server.** Every API and worker process must see the exact same
+  directory. That happens automatically on a single server, but across multiple
+  servers it requires a shared filesystem, where R2 or S3 is usually simpler.
+  The Helm chart does not provision a volume for local storage.
+- **Persistence.** In a container, mount a persistent volume at
+  `LOCAL_STORAGE_DIR`. Files written to a container's own temporary filesystem
+  are lost when the container is replaced, which is why production has no
+  default directory.
 - **Backups.** [Backups](/docs/self-hosting/backups) include local files and
   their image variants, uploading only what changed. Files on R2 or S3 are not
-  copied; their bucket keeps them.
-- **Updates.** The [release controller](/docs/self-hosting/release-controller)
-  snapshots local files before an update, uploading only changed ones. It reads `LOCAL_STORAGE_DIR` from
-  the installation environment and needs an absolute path it can reach. With
-  Docker Compose it uses the media volume. When it cannot reach the files, the
-  update still runs: they stay on their volume, which updates and rollbacks do
-  not touch, and are left out of the recovery point with a warning in the
-  controller log.
-  Backups still include them, because the worker reads the same volume.
+  copied because their bucket already holds them.
+- **Updates.** Before an update, the
+  [release controller](/docs/self-hosting/release-controller) snapshots changed
+  local files. It reads `LOCAL_STORAGE_DIR` from the installation environment
+  and needs an absolute path it can reach (with Docker Compose, it uses the
+  media volume). If the controller cannot reach that path, the update still
+  runs: the files remain untouched on disk, are skipped in the recovery point
+  with a log warning, and are still included in regular backups.
 - **Private assets.** Local files are always public. Use a private S3 bucket
   when assets need signed URLs.
-- **Switching providers.** Changing a site's provider does not move existing
-  files. Assets uploaded earlier keep pointing at the previous store.
+- **Switching providers.** Changing a site's storage provider does not move
+  existing files. Assets uploaded earlier keep pointing to their previous store.

@@ -40,7 +40,7 @@ volume.
 | `pg_dump` | Must be at least as new as the database server |
 | `pg_restore` | Must be at least as new as the database server |
 | A Cloudflare R2 or AWS S3 bucket | Use one bucket, or one prefix, per WalnutCMS instance |
-| `super_admin` access | Needed for backup settings, manual runs, and restores |
+| Super admin access | Needed for backup settings, manual runs, and restores |
 
 Each run checks the tools it needs before it does any work. A missing or
 outdated tool fails that run, and the rest of the CMS keeps running.
@@ -103,8 +103,8 @@ reach it.
 
 ## Schedule
 
-When backups are enabled and configured, WalnutCMS keeps track of
-`next_scheduled_at` and starts a backup when it is due.
+When backups are enabled and configured, WalnutCMS tracks the next scheduled
+run time and starts a backup when it is due.
 
 Each run is counted from the time the previous one was due, so a daily backup
 stays at the same time of day. Runs missed while the server was down are not

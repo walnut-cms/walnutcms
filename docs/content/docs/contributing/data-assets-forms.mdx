@@ -15,7 +15,7 @@ Assets represent uploaded files stored in R2, S3, or the server's local storage 
 | `filename` | string | Original filename |
 | `folder_id` | uuid (FK), nullable | Folder that holds the asset; `NULL` at the top level |
 | `uploader_id` | uuid (FK), nullable | User who uploaded it |
-| `storage_provider` | enum | `r2`, `s3`, or `local` — where the file is stored |
+| `storage_provider` | enum | `r2`, `s3`, or `local`: where the file is stored |
 | `storage_key` | string | Key of the file in that storage |
 | `url` | string | Public or CDN URL |
 | `mime_type` | string | MIME type |
@@ -106,4 +106,4 @@ notification only reaches people who can see the site's forms at that moment.
 | `read_at` | timestamp (nullable) | When someone on the team first read the response; `NULL` while unread. Read state is shared by the team |
 | `locale_code` | string (nullable) | Locale the visitor submitted in. Validated on write, with no foreign key, so deleting a locale keeps old responses readable |
 
-Indexed by `(is_spam, submitted_at)` for elected spam retention cleanup (spam older than 7 days), and by `(form_id, submitted_at DESC)` where `read_at IS NULL` for unread counts and the unread list.
+Indexed by `(is_spam, submitted_at)` for leader-elected worker spam retention cleanup (spam older than 7 days), and by `(form_id, submitted_at DESC)` where `read_at IS NULL` for unread counts and the unread list.

@@ -13,8 +13,9 @@ release, roll back to an earlier one, or restore a recovery point.
 - **Restoring a recovery point** returns the data itself to an earlier moment.
   See [Recovery](/docs/self-hosting/recovery).
 
-Updating from the dashboard needs the [release controller](/docs/self-hosting/release-controller).
-The [install script](/docs/self-hosting/install-script) sets it up for native Linux
+Updating from the dashboard needs the
+[release controller](/docs/self-hosting/release-controller). The
+[install script](/docs/self-hosting/install-script) sets it up for native Linux
 and Docker Compose. Helm needs it set up separately. You can also upgrade from
 the command line with `sudo bash install.sh upgrade` or `helm upgrade`.
 
@@ -29,64 +30,139 @@ it runs that stable release, it is offered stable releases only.
 
 ## Update or roll back
 
-1. Review an update, an older release to roll back to, a one-way feature activation, or a recovery point. The rollback list shows every earlier release installed on this database; choose any other published version to check it.
-2. Review the exact release, database state, unavailable features, and removed rollback targets.
-3. Reauthenticate and confirm. Approval binds the actor, target artifacts, timeline, compatibility generation, and deployment configuration. Unapplied plans expire after ten minutes.
-4. The controller stages artifacts, fences and drains writes, stops workloads, and creates a verified, encrypted [recovery point](#recovery-points).
-5. Upgrades apply missing forward migrations and required data transformations. Rollback skips migration execution.
-6. The controller selects the exact application build, starts API and worker replicas, verifies private health probes and database compatibility, and only then reopens traffic.
+1. Choose an update, an older release to roll back to, a one-way feature to turn
+   on, or a recovery point. The rollback list shows every earlier release that
+   has run on this database, and you can also check any other published version.
+2. Review the summary: the exact release, current database state, any features
+   that will be unavailable on an older version, and any rollback targets that
+   will no longer be eligible afterward.
+3. Reauthenticate and confirm. Your confirmation locks in who approved the
+   change, the exact release files, the current timeline, and your deployment
+   settings. If you do not start a planned update within 10 minutes, it expires.
+4. The controller downloads and verifies the release files, pauses writes and
+   waits for in-flight work to finish, stops the CMS processes, and saves a
+   verified, encrypted [recovery point](#recovery-points).
+5. On an upgrade, the controller applies any new database migrations and data
+   updates. On a rollback, it skips running migrations.
+6. The controller starts the API and worker with the selected build, verifies
+   their internal health checks and database compatibility, and only then
+   reopens traffic.
 
 <UpdateCheckpointsDiagram />
 
-Progress is saved at each checkpoint: `planned`, `staged`, `fenced`, `protected`, `migrating`, `migrated`, `activating`, `verifying`, `verified`, and `complete`. Failures retain the last checkpoint. Reapplying a failed plan cannot reset it; **Resume preserved operation** continues it. Recovery references use operation IDs, since the same version can be installed repeatedly against different data.
+The controller saves a checkpoint at each stage: `planned`, `staged` (files
+downloaded and verified), `fenced` (writes paused), `protected` (recovery point
+saved), `migrating`, `migrated`, `activating` (selected release starting),
+`verifying`, `verified`, and `complete`. If anything fails partway through,
+that checkpoint stays saved so nothing is lost or reset. Re-submitting a failed
+plan will not wipe your progress; select **Resume preserved operation** to pick
+up where it stopped. Each run gets its own operation ID, because you may install
+the same version more than once against different data over time.
 
-The instance stays in maintenance if the controller crashes or the new release fails its health check. It never goes back to an older database or release on its own: you [resume the operation, or cancel it and install another release](/docs/self-hosting/recovery#operator-recovery).
+If the controller crashes or the new release fails its health checks, the
+instance stays safely in maintenance mode. It never tries to revert the database
+or switch releases on its own: you decide whether to
+[resume the operation, or cancel it and install another release](/docs/self-hosting/recovery#operator-recovery).
 
-Open the controller's status page (**Open controller progress**) before maintenance starts. It keeps working while the CMS is stopped and shows status only. The link works for that one operation for 48 hours; keep it private.
+Before maintenance starts, open the controller's live status page (**Open
+controller progress**). It keeps working while the CMS is stopped and shows
+read-only progress. The link stays valid for 48 hours for that single operation;
+keep it private.
 
 ## Which releases can run
 
 <RollbackExampleDiagram />
 
-Rollback replaces the application, never the database. Migrations only move forward, so the database after a rollback is still the newer database. Whether a release can run against it is decided by the database's own records, not by which release happens to be installed:
+Because rollback replaces only the application and never rewinds the database,
+your database stays at the newer schema after a rollback. WalnutCMS decides
+whether a release can safely run against your database by checking records
+stored directly in the database itself, not by guessing from the currently
+installed version:
 
-- golang-migrate's `schema_migrations` position and dirty flag;
-- immutable `migration_receipts`, one per applied migration with its SQL checksum, and every migration attempt;
-- resumable data-transformation checkpoints;
-- the **rollback floor**: the newest applied migration reviewed as breaking older releases;
-- active data capabilities and one-way features;
-- the history of releases installed on this database, with their signed metadata, and the controller-selected build.
+- The current migration position and whether a migration was left incomplete (the
+  `schema_migrations` table).
+- Permanent receipts for every migration that has run, including each
+  migration's SQL checksum (the `migration_receipts` table), and every attempt to
+  run one.
+- Saved progress for any multi-step data updates.
+- The **rollback floor**: the newest applied migration that introduced a
+  breaking change older releases cannot work with.
+- Any active data formats and one-way features enabled on this database.
+- The history of releases previously installed on this database, their signed
+  compatibility metadata, and the release selected by the controller.
 
-A release can run when every migration it knows has been applied with the same checksum, its migration catalog reaches the rollback floor, it can read and write every active data format, and its data transformations have completed. Migrations it does not know are fine: that is the normal state after a rollback. The same rules decide startup, the rollback list, and the checks before and after every transition, so a database never runs an application that the rollback screen would have refused.
+A release is allowed to run when every migration it expects has been applied
+with the exact expected checksum, it is at least as new as the rollback floor,
+it supports every active data format, and all required data updates have
+finished. Extra migrations from a newer release are completely fine: that is the
+normal state after rolling back. The same compatibility check runs on startup,
+on the rollback screen, and before and after every update, so the server will
+never start a release that the rollback check would reject.
 
-For `2.0 -> 2.1 -> 2.0 -> 2.2`: upgrading applies M21; rolling back keeps M21 and its data; 2.0 starts because it knows every migration up to its own and M21 was not reviewed as breaking; upgrading to 2.2 applies only M22 and its data transformations. A 2.1.1 hotfix published later can still be installed after rolling back from 2.2, because eligibility comes from the database, not from what an older release promised.
+For example, in a `2.0 -> 2.1 -> 2.0 -> 2.2` sequence: upgrading to 2.1 applies
+migration M21; rolling back to 2.0 keeps M21 and all data written by 2.1; 2.0
+starts cleanly because it has all its own migrations and M21 did not raise the
+rollback floor; upgrading later to 2.2 applies only M22 and its data updates. A
+`2.1.1` hotfix released later can still be installed after rolling back from
+`2.2`, because compatibility is calculated from the actual database state rather
+than from a fixed list baked into an older version.
 
-Each release carries signed compatibility metadata describing its migrations and data formats. The controller verifies the signature before it uses a release, and never offers a release that has been revoked.
+Every release includes signed compatibility metadata listing its migrations and
+supported data formats. The controller verifies that signature before using a
+release and never offers a release that has been revoked.
 
 ## What a rollback keeps
 
-Newer columns, tables, media, and plugin data remain during rollback, and nothing is lost by the older release:
+Newer columns, tables, media, and plugin data stay in the database during a
+rollback, so the older release does not erase or corrupt work created by a newer
+one:
 
-- Content edits carry forward document fields that a newer release wrote and reject attempts to rewrite them. This applies only while the database is ahead of the application; normally, a field removed from a content type is not retained.
-- Content types and workflows remain editable. Only a content type whose stored definition uses settings the older release does not know, or a table that newer releases extended with columns saving would reset, waits for the upgrade.
-- Entries, content types, assets, and variants can be deleted. Asset and variant files are hidden immediately and removed from storage after the next upgrade, because newer releases may reference them from tables the older release cannot see.
-- Built-in plugins the older release does not include are ignored and hidden from the **Plugins** page. Their settings return with the next update.
-- Site deletion waits for the upgrade, because its "site is empty" check cannot see data in newer tables.
-- Startup routines that rewrite default roles, workflows, and site settings do not run. Disabled plugins are evaluated before loading their runtime and do not block core startup merely because their package is unavailable.
+- Content edits keep extra fields that a newer release wrote and block attempts
+  to overwrite them. This protection applies only while the database is ahead of
+  the running release; normally, removing a field from a content type drops it
+  as expected.
+- Content types and workflows stay editable. Only a content type that uses
+  settings the older release does not recognize, or a table whose newer columns
+  saving would wipe out, waits until you upgrade again.
+- Entries, content types, assets, and variants can still be deleted. Deleted
+  asset and variant files are hidden right away and removed from storage after
+  the next upgrade, in case a newer table still references them.
+- Built-in plugins that the older release does not include are ignored and
+  hidden on the **Plugins** page. Their settings come back when you upgrade
+  again.
+- Deleting a site waits until you upgrade again, because the older release's
+  "site is empty" check cannot inspect newer database tables.
+- Startup routines that rewrite default roles, workflows, and site settings are
+  skipped. Disabled plugins are checked before loading their runtime, so a
+  missing plugin package never stops the core CMS from starting.
 
-Every process checks this when it starts and after maintenance. Indexes, views, or extensions you add to the database yourself do not block startup.
+Every API and worker process runs this check at startup and after maintenance.
+Custom indexes, views, or PostgreSQL extensions you added to the database
+yourself never block startup.
 
 ## One-way features
 
-Some features change how data is stored, and older releases cannot read the new format. Turning one on is a separate, confirmed step that takes a backup first. Older releases that cannot read the new format stop being rollback targets, and the review lists them before you confirm.
+Occasionally, a new feature changes how data is stored in a way that older
+releases cannot read. Turning on a one-way feature is always a separate,
+confirmed step (never triggered silently by an upgrade) and saves a recovery
+point first. Once enabled, older releases that cannot read the new format are no
+longer eligible rollback targets. The confirmation screen lists every release
+that will drop off your rollback list before you confirm.
 
 ## Verify a release
 
-Each release includes SHA-256 checksums, a signed checksum manifest, an SPDX
-SBOM, and provenance. Container images are multi-architecture and signed. The
-`latest` tag always points at the newest stable release, or at the newest beta
-before the first stable release. Pin release versions or
-image digests in production.
+Every WalnutCMS release ships with verification files so you can confirm the
+download has not been tampered with:
+
+- SHA-256 checksums and a signed checksum manifest.
+- An SPDX **SBOM** (Software Bill of Materials, a list of the software
+  components included in the build) and build provenance.
+- Multi-architecture container images with cryptographic **image signing** so
+  you can verify they were built and published by WalnutCMS.
+
+The `latest` tag always points to the newest stable release (or the newest beta
+until the first stable release is out). In production, pin an exact release
+version or container image digest instead of `latest`.
 
 ## Recovery points
 

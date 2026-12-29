@@ -6,7 +6,12 @@ icon: Image
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-All asset endpoints are scoped to a site and located at `/api/admin/{site}/assets`.
+Use the Assets API to upload images and PDFs, organize files into folders,
+create cropped or resized image variants, check where media is referenced, and
+manage alt text and translations.
+
+All asset endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access, scoped under `/api/admin/{site}/assets`.
 
 ## List assets
 
@@ -30,8 +35,9 @@ GET /api/admin/{site}/assets
 GET /api/admin/{site}/assets/{id}
 ```
 
-Returns one non-pending asset. This endpoint is useful for resolving stored asset
-references that are not present in the current page of the asset list.
+Returns a single active asset whose deletion is not in progress. This endpoint
+is useful for resolving stored asset references that are not present in the
+current page of the asset list.
 
 **Permissions:** `assets:view`
 
@@ -77,10 +83,10 @@ A `folder_id` of `null` is the count of assets in no folder.
 
 ## Folders
 
-Assets can be organised into nested folders. Folders are scoped to a site.
-Creating a folder with an omitted or blank `parent_id` creates a root folder.
-A malformed, missing, or other site's parent ID returns `400 invalid_parent`.
-A database failure during parent lookup returns `500 internal_error`.
+Assets can be organized into nested folders scoped to a site. Creating a folder
+with an omitted or blank `parent_id` creates a root folder. A malformed,
+missing, or other site's parent ID returns `400 invalid_parent`. An unexpected
+server error during parent lookup returns `500 internal_error`.
 
 | Method & Path | Description |
 | --- | --- |
@@ -91,9 +97,10 @@ A database failure during parent lookup returns `500 internal_error`.
 | `PUT /api/admin/{site}/assets/{id}/folder` | Move an asset (`{ "folder_id": "<uuid>" \| null }`) |
 | `PUT /api/admin/{site}/assets/bulk/folder` | Move several assets (`{ "ids": ["<uuid>"], "folder_id": "<uuid>" \| null }`) |
 
-Deleting a folder **reparents** its contents up one level: child folders adopt the
-deleted folder's parent, and assets in it move to that parent (or the root when the
-folder was top-level). Uploads accept an optional `folder_id` form field.
+Deleting a folder moves its contents up to the parent folder: child folders move
+under the deleted folder's parent, and assets in it move to that parent (or to
+the root if the folder was top-level). Uploads accept an optional `folder_id`
+form field.
 
 <Callout type="info">
 Folder create/rename requires `assets:upload`; folder delete requires `assets:delete`.
@@ -151,10 +158,11 @@ Folder create/rename requires `assets:upload`; folder delete requires `assets:de
 }
 ```
 
-Image responses include EXIF-corrected dimensions, animation state, a derived
-transformability result, the ready admin thumbnail (or `null` while unavailable),
-and ready custom variants keyed by their semantic name. Admin responses also
-include `render_jobs` while the server is rendering custom variants (see
+Image responses include EXIF-corrected dimensions, animation state, whether the
+image can be transformed (`transformable` and `transform_block_reason`), the
+ready admin thumbnail (or `null` while unavailable), and ready custom variants
+keyed by their semantic name. Admin responses also include `render_jobs` while
+the server is rendering custom variants (see
 [Server rendering](#server-rendering)); it is omitted when none are queued.
 
 **Permissions:** `assets:view`
@@ -181,19 +189,18 @@ Returns `201` with the created asset object. Files larger than the
 return `415`, and structurally invalid images return `422 invalid_image`. The
 MIME type is detected from the file contents, not the client-supplied header.
 
-Images are validated from their container structure without decoding pixels.
-JPEG, PNG, GIF, WebP, and AVIF uploads record orientation-corrected dimensions
-(EXIF for JPEG and WebP, `irot` for AVIF) and animation state. A file whose
-headers are valid but whose pixel data is corrupt is accepted as an original;
-its thumbnail fails to render and it cannot be transformed. The original is
-immutable and upload success never depends on the thumbnail. Images over 40
-megapixels and animated images remain valid originals but do not get a thumbnail
-and cannot be transformed.
+Images are validated from their headers without decoding the pixels:
 
-The dashboard renders the thumbnail in the browser and sends it as `thumbnail`.
-The server checks only its header: same format as the original and exactly the
-planned size. A missing or mismatched thumbnail is discarded and the server
-renders one in the background instead.
+- JPEG, PNG, GIF, WebP, and AVIF uploads record orientation-corrected dimensions
+  (EXIF for JPEG and WebP, `irot` for AVIF) and animation state.
+- The original file is immutable, and upload success never depends on thumbnail
+  generation. A file with valid headers but corrupt pixel data is accepted as an
+  original, though its thumbnail fails to render and it cannot be transformed.
+- Images over 40 megapixels and animated images remain valid originals, but do
+  not receive a thumbnail and cannot be transformed.
+- Clients may optionally include a pre-rendered `thumbnail` in the same format
+  and exact planned dimensions; if it is missing or mismatched, the server
+  discards it and renders a thumbnail in the background instead.
 
 **Permissions:** `assets:upload`
 
@@ -227,7 +234,7 @@ aspect ratio. Images never upscale. Rotation must be `0`, `90`, `180`, or
 
 There are two ways to send the request:
 
-- **Client-rendered** (what the dashboard does): `multipart/form-data` with a
+- **Client-rendered** (used by the dashboard): `multipart/form-data` with a
   `transform` field holding the JSON above and the rendered image as `file`.
   The server validates the file's header against the planned output size and
   format and publishes it. It returns `201` for a new name or `200` when
@@ -243,18 +250,13 @@ There are two ways to send the request:
 
 ### Server rendering
 
-Renders that no browser produced (variant requests without a file, and
-thumbnails for API, plugin-imported, or dashboard uploads the browser could not
-render) are durable jobs processed by a worker process. Each job runs in a
-short-lived child process started from the server binary, at low priority, with
-one CPU thread and a capped heap. The process exits after one render, so an idle
-server holds no image codecs or decoded pixels, and a codec crash affects only
-that job.
-
-The worker is woken by PostgreSQL `NOTIFY` when a job is queued on any replica,
-sleeps until the next scheduled retry, and also checks every five minutes in
-case a notification was missed. Failed renders retry with exponential backoff up
-to five attempts. An image that cannot render, such as corrupt pixel data, fails
+Renders not supplied by the browser (JSON-only variant requests, and thumbnails
+for API uploads, plugin imports, or uploads where the browser could not render a
+thumbnail) are processed asynchronously in background jobs. Each job runs in its
+own short-lived, low-priority process, so a crash affects only that image. A
+worker starts as soon as a job is queued, and also checks every five minutes in
+case it missed the signal. Transient failures retry with exponential backoff up
+to five attempts; images that cannot be decoded (such as corrupt pixel data) fail
 immediately without retrying.
 
 While a custom variant is queued, admin responses list it in `render_jobs`:
@@ -327,11 +329,10 @@ fallback chain.
 DELETE /api/admin/{site}/assets/{id}
 ```
 
-Records the deletion request in the database before removing the storage object.
-Successful deletion returns `204`. If storage is temporarily unavailable, the
-asset is hidden immediately and `202` is returned; the scheduler retries until
-the original, thumbnail, and all custom variant objects are removed, then deletes
-the database row.
+Removes the asset from storage and deletes its record. Successful deletion
+returns `204`. If storage is temporarily unavailable, the asset is hidden
+immediately and `202` is returned while background retries finish deleting the
+original, thumbnail, and all custom variant files.
 
 **Permissions:** `assets:delete`, and `assets:delete_in_use` when an entry uses
 the asset. Without the second one the request returns `403 asset_in_use`.
@@ -375,7 +376,7 @@ static images and never convert formats.
 </Callout>
 
 <Callout type="info">
-The upload handler keeps only the first 1 MiB of a multipart body in memory; larger file parts are spooled to disk before being streamed to storage. Upstream proxy and server limits still apply.
+Large uploads are streamed to storage rather than buffered fully in memory, though upstream proxy and server request-size limits still apply.
 </Callout>
 
 ## Permissions summary
@@ -389,8 +390,8 @@ The upload handler keeps only the first 1 MiB of a multipart body in memory; lar
 
 ### Background thumbnails
 
-Uploads return after storing the original and committing the asset together
-with either the client-rendered thumbnail or a durable thumbnail job. Jobs run
-through [server rendering](#server-rendering). The original is usable
-immediately; `thumbnail` remains `null` until the job succeeds. Storage failures
-retry with backoff and never interrupt the CMS.
+Uploads return as soon as the original file is saved, together with either the
+client-rendered thumbnail or a queued background thumbnail job (see
+[Server rendering](#server-rendering)). The original is usable immediately;
+`thumbnail` remains `null` until background generation succeeds. Storage
+failures retry with backoff and never interrupt the CMS.

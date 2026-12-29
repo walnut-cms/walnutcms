@@ -6,65 +6,72 @@ icon: Tags
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-A taxonomy is a set of terms used to classify entries, such as categories or
-tags. Each site has its own taxonomies. New sites start with `categories`
-(hierarchical) and `tags` (flat).
+A taxonomy is a way to group and organize entries, such as categories, tags, or
+topics. Each site has its own taxonomies, and every new site starts with
+**Categories** (hierarchical) and **Tags** (flat) ready to use.
 
 <Screenshot name="taxonomies" alt="The taxonomies page showing the hierarchical Categories taxonomy and its terms." />
 
-## Flat and hierarchical
+## Flat vs. hierarchical
 
-| Mode | Works like | Terms |
+| Mode | Works like | How terms are organized |
 |---|---|---|
-| `flat` | Tags | A plain list |
-| `hierarchical` | Categories | A tree: each term can have a parent |
+| **Flat** | Tags | A simple, single-level list of terms |
+| **Hierarchical** | Categories | A tree where terms can have parent and child terms |
 
-Choose the mode when you create the taxonomy on the **Taxonomies** page. Its
-**key** uses lowercase letters, numbers, and underscores, and appears in API
-filters such as `taxonomy[categories]=news`.
+You choose flat or hierarchical when creating a taxonomy on the **Taxonomies**
+page. Each taxonomy also gets a **key** made of lowercase letters, numbers, and
+underscores. For developers, this key is used to filter entries in the API (for
+example, `taxonomy[categories]=news`).
 
-## Use a taxonomy on a content type
+## Attaching a taxonomy to a content type
 
-A taxonomy appears in the editor only for content types it is attached to. Attach
-it in the settings panel of the content type editor. Each attachment has two
-options:
+A taxonomy only shows up in the editor for content types it is attached to. You
+can attach taxonomies in the settings panel of the content type editor, with two
+options for each one:
 
-- **Required**: an entry cannot be saved without at least one term.
-- **Multiple**: an entry can have more than one term. Without it, the editor
-  shows a single dropdown.
+- **Required:** prevents saving an entry until at least one term is selected.
+- **Multiple:** lets editors pick more than one term. When turned off, the
+  editor shows a single dropdown menu.
 
-See [Content types](/docs/guides/content-types#attaching-taxonomies).
+See [Content types](/docs/guides/content-types#taxonomies-and-workflows).
 
-## Terms
+## Managing terms
 
-Add, rename, and delete terms on the **Taxonomies** page. Editors can pick
-existing terms in the editor; [AI writing](/docs/guides/ai-writing) can suggest
-terms but never creates new ones.
+Add, rename, and delete terms anytime on the **Taxonomies** page. In the content
+editor, writers pick from existing terms; [AI writing](/docs/guides/ai-writing)
+can suggest matching terms too, though it never creates new ones.
 
-Term assignments are part of each entry version, so comparing or restoring a
-version includes its terms. See [Versions](/docs/guides/versions).
+The terms attached to an entry are saved with each entry version, so comparing
+or restoring an older version brings back its terms as well. See
+[Versions](/docs/guides/versions).
 
 ### Translating terms
 
-When a site has more than one language, a term's **Translations** action edits
-its name, slug, and description in each language. The values on the term itself
-are the default text, used for languages without a translation. Public reads
-return the term in the requested language, and taxonomy filters match
-translated slugs. Translations of the same entry keep their own term
-assignments. See [Localization](/docs/guides/localization).
+If your site publishes in more than one language, click **Translations** on any
+term to enter its name, URL slug, and description for each language. The main
+values on the term serve as the default text for languages without a
+translation. Your website automatically receives the term in the requested
+language, and filters match translated slugs. Each translated version of an
+entry keeps its own term selections. See
+[Localization](/docs/guides/localization).
 
 <Callout type="warn" title="Deleting terms and taxonomies">
-Deleting a term removes it from every version that uses it, including published
-versions. Its child terms are kept. Deleting a taxonomy deletes all its terms. A
-taxonomy that is still attached to a content type cannot be deleted, and the
-built-in taxonomies cannot be deleted at all.
+Deleting a term removes it from every entry version that uses it, including
+published entries. Any child terms underneath it are kept. Deleting a whole
+taxonomy deletes all of its terms as well. You cannot delete a taxonomy while it
+is still attached to a content type, and the built-in Categories and Tags
+taxonomies cannot be deleted.
 </Callout>
 
 ## Permissions
 
-| Permission | Allows |
-|---|---|
-| `taxonomies:view` | See taxonomies and terms |
-| `taxonomies:manage` | Create, edit, and delete taxonomies and terms |
+What you can do with taxonomies depends on your role on the site:
 
-For the endpoints, see the [Taxonomies API](/docs/api/taxonomies).
+| Action | Role permission |
+|---|---|
+| View taxonomies and terms | View taxonomies (`taxonomies:view`) |
+| Create, edit, and delete taxonomies and terms | Manage taxonomies (`taxonomies:manage`) |
+
+For developers working with taxonomies via the API, see the
+[Taxonomies API](/docs/api/taxonomies).

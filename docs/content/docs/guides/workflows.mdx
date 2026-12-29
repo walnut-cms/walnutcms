@@ -1,99 +1,67 @@
 ---
 title: Workflows
-description: The stages an entry moves through, and who can move it.
+description: Define the editorial stages an entry moves through and which roles can approve or publish it.
 icon: GitMerge
 ---
 
-import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-A workflow defines the stages an entry moves through on its way to publication, and who is allowed to move it. Every content type uses one workflow.
+A workflow defines the steps an entry moves through on its way from first draft to live publication, and which team roles are allowed to move it at each step. Every content type follows one workflow.
 
 ## Default workflow
 
-Each new site gets the `editorial_default` workflow, which covers drafting, review, scheduling, and publishing.
+Every new site starts with the default editorial workflow (`editorial_default`), which covers drafting, review, scheduling, and publishing.
 
 <WorkflowDiagram />
 
-| Stage | Key | Position | Flags |
-|---|---|---|---|
-| Draft | `draft` | 0 | `is_initial` |
-| In review | `in_review` | 1 | — |
-| Scheduled | `scheduled` | 2 | — |
-| Published | `published` | 3 | `is_final` |
-
-## Stages
-
-Each stage in a workflow has the following properties:
-
-| Property | Type | Description |
+| Stage | Key | Role in the workflow |
 |---|---|---|
-| `key` | string | Machine-readable identifier |
-| `name` | string | Label shown in the UI |
-| `position` | number | Order in the workflow |
-| `color` | string | Hex color for visual identification |
-| `is_initial` | boolean | Whether this is the starting stage |
-| `is_final` | boolean | Whether this is the published/done stage |
+| **Draft** | `draft` | Starting stage for new entries and revisions |
+| **In review** | `in_review` | Ready for an editor to review |
+| **Scheduled** | `scheduled` | Queued to publish automatically at a chosen date and time |
+| **Published** | `published` | Live on your website |
 
-## Transitions
+## How stages and transitions work
 
-Transitions define allowed moves between stages. Each transition specifies:
+A workflow is made of two pieces:
 
-| Property | Description |
-|---|---|
-| `from_stage_key` | Source stage key |
-| `to_stage_key` | Destination stage key |
-| `allowed_roles` | Array of roles that can execute this transition |
-| `requires_schedule` | Whether a `scheduled_at` timestamp is required |
+- **Stages** are the statuses an entry can be in (each has a display name, key, order position, and badge color). One stage is marked as the **initial stage** where new drafts start, and one stage is marked as the **final stage** (`published`) where content goes live.
+- **Transitions** are the allowed moves from one stage to another. Each transition controls which team roles can trigger it and whether it requires a scheduled publish date.
 
-### Role-based transitions
+### Common editorial actions
 
-Only users with appropriate roles can execute specific transitions. Common patterns:
-
-- **Draft → In review**: Authors submit work for review.
-- **In review → Draft**: Editors send content back for revisions.
-- **In review → Published**: Editors or admins approve and publish.
-- **Published → Draft (`start_revision`)**: Creates a new draft from the live published version; the published version stays public until the revision is published.
-- **Scheduled → Draft (`unschedule`)**: Explicitly clears the schedule before editing (requires `content:publish`).
+- **Draft → In review:** Authors submit finished drafts for review.
+- **In review → Draft:** Editors request changes and send the entry back.
+- **In review → Published:** Editors or admins approve and publish the entry.
+- **Published → Draft (Start revision):** Opens a new draft copy of a live entry so you can work on updates while the published version stays online.
+- **Scheduled → Draft (Unschedule and edit):** Cancels the scheduled publish time so you can edit the entry again (requires publish permission, `content:publish`).
 
 <Callout type="warn">
-If a user's role is not listed in `allowed_roles`, they cannot execute the transition even if they have other permissions on the site.
+A team member can only run a transition if their role is allowed on that transition, even if they have other permissions on the site.
 </Callout>
 
-<Callout type="warn" title="Ordinary saves do not change stage">
-Saving an entry never moves workflow stage, never unschedules, and never unpublishes. Published entries must use `start_revision`. Scheduled entries must be unscheduled before edits are accepted.
+<Callout type="warn" title="Saving never changes stage">
+Clicking **Save** only saves a new draft version; it never publishes, unpublishes, or cancels a schedule. To edit a published entry, click **Start revision**. To edit a scheduled entry, click **Unschedule and edit** first.
 </Callout>
 
 ## Scheduled publishing
 
-Transitions with `requires_schedule` publish at a set time. See
-[Scheduling](/docs/guides/scheduling).
+Transitions marked as requiring a schedule move the entry to **Scheduled** and publish it automatically when the chosen time arrives. See [Scheduling](/docs/guides/scheduling).
 
 ## Custom workflows
 
 <Screenshot name="workflows" alt="The workflow editor listing stages with their keys and properties, and transitions with their allowed roles." />
 
-The **Workflows** page edits the stages and transitions of existing workflows.
-Create additional workflow definitions through the
-[Workflows API](/docs/api/workflows) by saving them with a new key. You can have
-multiple workflows per site and assign different workflows to different content
-types. Saving a workflow replaces its stages and transitions.
+Use the **Workflows** page in the dashboard to customize the stages and transitions of your site's workflows. If you need multiple workflows on the same site (for example, a quick blog workflow and a separate workflow with a legal review stage), you can create additional workflows through the [Workflows API](/docs/api/workflows) and assign them to different content types.
 
-Every saved workflow must satisfy these rules:
+When editing or creating a workflow, keep these rules in mind:
 
-- Exactly one stage is marked `is_initial`, and exactly one stage is marked `is_final`.
-- The final stage key is `published`, and every transition into a final stage targets `published`.
-- The initial stage is a draft stage: it cannot be `published` or `scheduled`, because new entries and revisions start there with only a draft version.
-- A `start_revision` transition goes from `published` to the initial stage.
-- Transitions with `requires_schedule` target the `scheduled` stage.
-- A workflow that schedules content defines a `scheduled` stage and a transition from `scheduled` back to the initial stage.
-- Stage and transition keys use lowercase letters, numbers, and underscores, and `allowed_roles` contains existing role keys.
-
-<Callout type="info">
-Use custom workflows for complex editorial processes — for example, a legal review stage before publication, or a translation pipeline with language-specific reviewers.
-</Callout>
+- Exactly one stage must be the starting stage (`is_initial`), and it must be a draft stage (never `published` or `scheduled`).
+- Exactly one stage must be the final stage (`is_final`), with the key `published`.
+- A **Start revision** (`start_revision`) transition moves from `published` back to the starting stage.
+- Any transition that requires a schedule must target the `scheduled` stage, and if your workflow uses scheduling, it must also include a transition from `scheduled` back to the starting stage so editors can unschedule entries.
+- Stage and transition keys use lowercase letters, numbers, and underscores, and allowed roles must match existing roles in your CMS.
 
 ## Versions
 
-Every save, transition, and restore creates a version, and a published entry
-stays live while you revise it. See [Versions](/docs/guides/versions).
+Every save, stage change, and restore creates a version, and published entries remain live while you work on a new revision. See [Versions](/docs/guides/versions).

@@ -24,14 +24,14 @@ are [settings](/docs/self-hosting/settings) in the dashboard instead.
 
 | Variable | Default | Description |
 |---|---|---|
-| `ENV` | — | Required application mode. Accepted values are `development`/`dev` or `production`/`prod` (case-insensitive). Unknown or missing values stop startup. |
+| `ENV` | _(required)_ | Required application mode. Accepted values are `development`/`dev` or `production`/`prod` (case-insensitive). Unknown or missing values stop startup. |
 | `PORT` | `8080` | Port the API server listens on. |
 | `BIND_ADDRESS` | `127.0.0.1` | Network address to bind. Containers and pods normally set `0.0.0.0`. |
 | `APP_URL` | `http://localhost:5173` | Public absolute http(s) URL of the application. Used in emails and links. Trailing slashes are stripped. Production requires https except localhost / 127.0.0.1 / `[::1]`. |
 | `PROCESS_ROLE` | `all` | `api`, `worker`, or `all`. Use separate API and worker processes when scaling. |
 | `WORKER_HEALTH_PORT` | `8081` | Health port used by worker-only processes. |
 | `INSTANCE_ID` | hostname | Unique worker identity stored in durable job leases. |
-| `GOMEMLIMIT` | 90% of the container's memory limit | Soft memory limit for the server process, for example `400MiB`. Without a container limit it defaults to none. |
+| `GOMEMLIMIT` | 90% of the container's memory limit | Optional Go memory tuning knob that most installations can leave alone. Sets a soft memory limit for the server process, for example `400MiB`. Without a container limit it defaults to none. |
 | `WALNUTCMS_INSTALLATION_MODE` | _(empty)_ | Set by official deployment tooling to `native`, `compose`, or `kubernetes`. Leave it unset in development. |
 | `LOCAL_RESPONSE_CACHE_ENABLED` | `true` for `all`; `false` otherwise | Cache public responses and access metadata in this process. Enable only when exactly one API process serves traffic; scaled deployments revalidate access metadata and should use a shared edge cache for responses. |
 
@@ -39,7 +39,7 @@ are [settings](/docs/self-hosting/settings) in the dashboard instead.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | — | PostgreSQL connection string. Format: `postgres://user:pass@host:port/db?sslmode=disable` |
+| `DATABASE_URL` | _(required)_ | PostgreSQL connection string. Format: `postgres://user:pass@host:port/db?sslmode=disable` |
 | `DB_MAX_OPEN_CONNS` | `25` | Maximum PostgreSQL connections per process. |
 | `DB_MAX_IDLE_CONNS` | `5` | Maximum idle PostgreSQL connections per process. |
 | `DB_CONN_MAX_LIFETIME_MINUTES` | `30` | Maximum lifetime of a pooled connection. |
@@ -51,10 +51,10 @@ See [Scaling](/docs/self-hosting/scaling#connection-budget) for sizing the pool.
 
 | Variable | Default | Description |
 |---|---|---|
-| `JWT_SECRET` | — | Secret key used to sign JWT tokens. Must be at least 32 characters in production. |
+| `JWT_SECRET` | _(required)_ | Secret key used to sign JWT tokens. Must be at least 32 characters in production. |
 | `APP_ENCRYPTION_KEY` | `JWT_SECRET` in development only | Secret key used for app-level encryption. Required in production, at least 32 characters, and different from `JWT_SECRET`. |
-| `TRUSTED_PROXY_CIDRS` | _(empty)_ | Comma-separated CIDRs (or bare IPs) of trusted reverse proxies. Mutually exclusive with `TRUSTED_PROXY_HOPS`. |
-| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse-proxy hops when resolving client IP. Compose+Caddy defaults to `1`. Mutually exclusive with `TRUSTED_PROXY_CIDRS`. |
+| `TRUSTED_PROXY_CIDRS` | _(empty)_ | Comma-separated IP ranges (CIDRs, such as `10.0.0.0/8`) or bare IPs of trusted reverse proxies (web servers like Caddy or Nginx sitting in front of WalnutCMS). Mutually exclusive with `TRUSTED_PROXY_HOPS`. |
+| `TRUSTED_PROXY_HOPS` | `0` | Number of trusted reverse-proxy hops between the internet and WalnutCMS when resolving the visitor's IP address. Compose+Caddy defaults to `1`. Mutually exclusive with `TRUSTED_PROXY_CIDRS`. |
 
 <Callout type="warn" title="Behind a reverse proxy">
 The client IP address comes from `X-Forwarded-For` or `X-Real-IP` only when
@@ -93,7 +93,7 @@ See [Restore onto a new server](/docs/self-hosting/backups#restore-onto-a-new-se
 | `PLUGIN_DIR` | `plugins` | Managed sidecar packages and persistent plugin state directory. |
 | `PLUGIN_IMPORT_MAX_SIZE_MB` | `10240` | Maximum staged source-file size for sidecar import jobs. This does not change the normal asset upload limit. |
 | `PLUGIN_RUNNER_MODE` | `embedded` for `all`; `external` otherwise | Where [sidecar plugins](/docs/plugins) run: `external` (a separate `plugin-runner` service), `embedded` (inside this process; `PROCESS_ROLE=all` only), or `disabled`. An invalid `PLUGIN_RUNNER_*` value does not stop startup: it turns sidecar plugins off, is logged as an error, and is shown on the plugins page. |
-| `PLUGIN_RUNNER_SECRET` | — | Shared secret that authenticates external plugin runners, at least 32 characters and different from `JWT_SECRET` and `APP_ENCRYPTION_KEY`. Without it, the runner API is off. Not needed in `embedded` mode. |
+| `PLUGIN_RUNNER_SECRET` | _(empty)_ | Shared secret that authenticates external plugin runners, at least 32 characters and different from `JWT_SECRET` and `APP_ENCRYPTION_KEY`. Without it, the runner API is off. Not needed in `embedded` mode. |
 | `PLUGIN_RUNNER_DIR` | `plugin-runner`; `/var/lib/walnutcms-runner` in the container image | Embedded runner only: package cache and run work directories. |
 | `PLUGIN_RUNNER_MEMORY_MB` | `256` | Embedded runner only: memory shared by concurrent plugin runs, `32`–`1048576`. |
 | `PLUGIN_RUNNER_MAX_RUNS` | `2` | Embedded runner only: concurrent plugin runs, `1`–`64`. |

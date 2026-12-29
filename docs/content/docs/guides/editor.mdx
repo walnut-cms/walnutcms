@@ -7,7 +7,9 @@ icon: PenTool
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The content editor is where you write, revise, and publish entries. It builds its fields from the content type's schema, so a new field appears here as soon as you add it to the type.
+The content editor is where you write, revise, and publish entries. Its fields
+come directly from the content type's design, so whenever a new field is added
+to a content type, it shows up in the editor automatically.
 
 <Screenshot name="content-editor" alt="The content editor with the title and rich text field in the center, and status, featured image, and categories in the side panel." caption="An article draft with the formatting toolbar, workflow actions, and side panel." />
 
@@ -15,250 +17,297 @@ The content editor is where you write, revise, and publish entries. It builds it
 
 <Steps>
 <Step>
-### Navigate [!toc]
-Navigate to a content type from the sidebar under **Content**.
+### Choose a content type [!toc]
+Pick a content type from the sidebar under **Content** (for example, **Article**).
 </Step>
 <Step>
-### Select entry [!toc]
-Click **New entry** to create a new content entry, or select an existing entry from the list to open it in the editor.
+### Create or open an entry [!toc]
+Click **New entry** to start a blank draft, or click any existing entry in the list to open it.
 </Step>
 </Steps>
 
-## Schema-driven fields
+## Field types
 
-The editor renders each field defined in the content type's schema. Every field type maps to a dedicated input component:
+Every field defined on a content type appears with a matching editor control:
 
-| Field Type | Component | Description |
+| Field | Control | What it holds |
 |---|---|---|
-| `text` | Text input | Standard single-line input |
-| `textarea` | Textarea | Multi-line text input |
-| `rich_text` | Rich text editor | Formatted text with a toolbar |
-| `number` | Numeric input | Numeric value entry |
-| `boolean` | Toggle switch | On/off boolean value |
-| `date` | Date input | Date-only string value |
-| `datetime` | Datetime input | RFC3339 datetime value |
-| `select` | Dropdown | Select from predefined options |
-| `media` | Asset dropdown | Select one uploaded asset |
-| `reference` | Text input | The ID of an entry, or several IDs separated by commas when the field allows more than one |
-| `block_list` | Block list | Repeatable content blocks with nested field editors |
-| `json` | JSON editor | Raw JSON input for advanced use cases |
+| **Text** (`text`) | Single-line input | Short text such as titles, subtitles, or labels |
+| **Long text** (`textarea`) | Multi-line text box | Longer plain text such as summaries or meta descriptions |
+| **Rich text** (`rich_text`) | Formatted editor | Formatted writing with headings, links, lists, images, and tables |
+| **Number** (`number`) | Number input | Numeric values such as prices, ratings, or counts |
+| **Toggle** (`boolean`) | On/off switch | Simple yes/no or on/off choices |
+| **Date** (`date`) | Date picker | A calendar date without a time |
+| **Date and time** (`datetime`) | Date and time picker | A specific date and time (stored in standard ISO/RFC3339 format) |
+| **Choice** (`select`) | Dropdown menu | One choice from a predefined list of options |
+| **Media** (`media`) | Asset picker | One image or file from the media library |
+| **Reference** (`reference`) | Text input | Links to another entry using its ID (or several IDs separated by commas when multiple references are allowed) |
+| **Blocks** (`block_list`) | Repeatable blocks | A flexible list of content blocks, each with its own fields |
+| **JSON** (`json`) | Code editor | Structured raw JSON data for advanced use cases |
 
 ### Writing layout
 
-The editor is laid out as the article itself. While an entry is open the app
-sidebar collapses to icons, so the writing column gets the room; expand it with
-its toggle and it stays expanded while you move between entries. The article is
-centred in the writing column and stops growing at 960px, so lines stay
-readable on wide screens.
+The editor is designed to feel like the finished article. When you open an
+entry, the main sidebar collapses to icons so you have more room to write. If
+you expand the sidebar, it stays expanded as you move between entries. The
+writing column stays centered and caps at a comfortable reading width (960px) on
+wide monitors.
 
-The body's formatting toolbar sits between the summary and the body, and
-sticks under the action bar while you scroll the article. It formats only the
-body, so its buttons are disabled while the title or summary has focus. The
-body's word count and reading time appear at the end of the article.
+The formatting toolbar sits between the summary and the body and stays pinned
+under the top bar as you scroll. It applies only to the main body, so its
+buttons dim while your cursor is in the title or summary. Word count and
+estimated reading time appear at the bottom of the article.
 
-From top to bottom the column shows:
+From top to bottom, the writing column shows:
 
-- **Featured image** as a cover across the column. Hover it (or tab to it) for
-  **Change image** and **Remove image**. Without an image, a quiet
-  **Add featured image** button sits in its place.
-- **Title**, set large. It wraps onto multiple lines for long headlines;
-  pressing Enter does not insert a line break.
-- **Summary**: the `excerpt` field, written straight under the title with no
-  label or frame. Its length shows once it nears the field's maximum (300
-  characters when the field sets none).
-- The body's formatting toolbar, with **Ask AI** at its right.
-- **Body**: the primary rich text field, written on the page with no label or
-  frame.
-- Any remaining schema fields, as labelled fields below the body. Other rich
-  text fields keep the framed editor.
+- **Featured image:** displayed as a cover image across the top. Hover over it
+  (or tab to it) for **Change image** and **Remove image**. When no image is
+  set, you will see a subtle **Add featured image** button.
+- **Title:** displayed large at the top. Long headlines wrap automatically, and
+  pressing Enter will not insert a line break.
+- **Summary:** your excerpt field, placed right below the title with no extra
+  box around it. A character counter appears as you get close to the limit (300
+  characters by default).
+- **Formatting toolbar:** with **Ask AI** on the right when AI writing is
+  enabled.
+- **Body:** the main rich text area, flowing cleanly down the page.
+- **Additional fields:** any other fields from your content type appear as
+  labeled fields below the body. Extra rich text fields have their own framed
+  editors.
 
-A summary or meta description that is not a `text` or `textarea` field keeps
-its labelled field below the body instead.
+If a summary or meta description field is configured as something other than a
+text or long-text field, it stays as a labeled field below the body instead.
 
 ### Side panel
 
-The side panel holds the entry's settings. When the content type has a
-`meta_description` field it is split into two tabs:
+The side panel on the right holds your entry's settings. When a content type has
+a meta description field, the panel splits into two tabs:
 
-- **Entry**, top to bottom: **Publish**, **URL**, **Author and date**, the
+- **Entry:** from top to bottom, **Publish**, **URL**, **Author and date**,
   taxonomies, **Versions**, **Used in**, and **Lifecycle**.
-- **SEO**: **Search preview** and **Social share card**.
+- **SEO:** **Search preview** and **Social share card**.
 
-Without a `meta_description` field there are no tabs, and the panel shows the
-**Entry** sections only. Each tab keeps its state when you switch away, so
-loaded version history stays loaded. Hide the panel with the panel button at the
-right of the action bar to write with the full width; the choice is remembered
-in the browser. On narrow screens, choose **Entry settings** at the top right
-to open a sheet with the same controls, including SEO when available.
+Without a meta description field, there are no tabs and the panel shows the
+**Entry** sections directly. Switching tabs keeps your place, so an open version
+history stays loaded. You can hide the side panel using the toggle button at the
+top right to write at full width, and your browser remembers your choice. On
+smaller screens, click **Entry settings** at the top right to open the same
+controls in a slide-over sheet.
 
-- **Publish** shows where the entry stands as a short timeline: a **Live** row
-  when a version is published, and a row for the stage the working copy is in
-  (draft, in review, scheduled, or a custom stage). The workflow's name sits
-  beside the section title. A live entry that was published again shows both its
-  published date and when it was last updated. When a workflow step publishes at
-  a set time, the **Publish at** picker appears here.
-- Select the **URL**, taxonomy or **Lifecycle** heading to collapse or expand that section.
-- **URL** holds the entry's slug. Leave it empty and the server generates a
-  unique slug from the title (or from the content type's name when the type
-  has no title field). A type that holds
-  [one entry only](/docs/guides/content-types#one-entry-only) has no URL section.
-- **Author and date** sets who the entry is by, whether readers see that, and
-  its public date. See [Author and date](#author-and-date).
-- **Used in** lists the entries that point at this one, or at a translation of
-  it once this one is published. It appears only when there are any.
-- **Search preview** shows how the entry reads in search results, using the
-  site's name and domain, the title, the slug, and the `meta_description`
-  field (or the summary until a description is written). The description is
-  edited under the preview, with a count against 160 characters or the
-  field's maximum.
-- **Social share card** previews a shared link: the featured image, the site's
-  domain, the title, and the description (or the summary). It has no separate
-  social fields to edit.
-- The taxonomies share one section. With several, each is named above its
-  control.
+- **Publish** shows a quick timeline of where the entry stands: a **Live** row
+  if a version is currently published, and a row for the working copy's stage
+  (draft, in review, scheduled, or a custom workflow stage). The workflow name
+  appears beside the heading. If a live entry has been republished, you see both
+  its original publish date and when it was last updated. When a workflow step
+  publishes on a schedule, the **Publish at** date picker appears here.
+- Click the **URL**, taxonomy, or **Lifecycle** heading to collapse or expand
+  that section.
+- **URL** holds the entry's **slug**, which is the URL-friendly part of the web
+  address (like `spring-launch` in `/articles/spring-launch`). Leave it blank
+  and WalnutCMS generates one from the title (or from the content type name if
+  there is no title). Content types set to hold
+  [one entry only](/docs/guides/content-types#one-entry-only) do not have a URL
+  section.
+- **Author and date** controls who is credited as the author, whether readers
+  see the byline, and the public date shown on the entry. See
+  [Author and date](#author-and-date).
+- **Used in** lists other entries that link to this one (or to a translation of
+  it once published). It only appears when other entries reference this one.
+- **Search preview** shows how the entry will look in search results using your
+  site name, domain, title, slug, and meta description (falling back to the
+  summary until you write a meta description). You can edit the meta description
+  right below the preview, with a character counter against 160 characters (or
+  the field's limit).
+- **Social share card** previews how a shared link will look on social media,
+  using the featured image, site domain, title, and description (or summary).
+  There are no extra social fields to fill out.
+- Taxonomies share one section, with each taxonomy labeled above its picker.
 
 ### Action bar
 
-The action bar shows the entry's workflow stage beside its title. It shows
-**Unsaved changes** after you edit the draft or schedule,
-until it is saved, and otherwise when the entry was last saved. Opening an
-entry never marks it as edited. One action is primary: **Save draft** while
-there are unsaved edits, otherwise the workflow's next step. Press
-<kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on macOS) to save the
-draft from anywhere on the page; the shortcut is disabled while the entry is
-read-only.
+The bar across the top shows the entry's current workflow stage next to its
+title. After you edit a draft or schedule, it displays **Unsaved changes** until
+you save; otherwise it shows when the entry was last saved. Simply opening an
+entry never marks it as edited.
 
-**Preview** opens the saved draft on the site's frontend in a new tab, saving
-unsaved edits first. Until the site and content type are set up for it, the button
-opens a note that names what is missing, with a link to the setting. See
-[Preview](/docs/guides/preview).
+One primary button stands out on the right: **Save draft** whenever you have
+unsaved changes, or the next workflow step once everything is saved. Press
+<kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on macOS) to save from
+anywhere on the page (disabled when viewing a read-only entry).
+
+**Preview** opens your saved draft on the website frontend in a new tab, saving
+any unsaved edits first. If preview has not been set up for the site or content
+type yet, clicking it explains what is missing and links straight to the
+setting. See [Preview](/docs/guides/preview).
 
 ### Rich text editor
 
-`rich_text` fields have a formatting toolbar.
-The toolbar stays pinned below the action bar while you scroll through long
-content. When space is limited, **More formatting options** (**…**) reveals the
-extra tools, including image insertion, lists, tables, undo, and redo. Toolbar
-buttons show available keyboard shortcuts in tooltips, and toggle buttons
-reflect the formatting at the cursor. Supported formatting includes:
+Rich text fields come with a full formatting toolbar that stays pinned under the
+action bar while you scroll through long pieces. On narrower screens, click
+**More formatting options** (**…**) for extra tools such as inserting images,
+lists, tables, undo, and redo. Hovering over any button shows its keyboard
+shortcut, and active buttons highlight the formatting at your cursor.
+
+Supported formatting includes:
 
 - Bold, italic, underline, strikethrough, and inline code
-- Headings H1 through H6, chosen from the **Text style** menu, which also
-  turns a heading back into a paragraph. The menu's button shows the style at
-  the cursor. Shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>6</kbd>
-  for a heading level and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> for a
-  paragraph (<kbd>⌘</kbd>+<kbd>⌥</kbd> on macOS). Markdown from AI suggestions
-  keeps all six levels.
-- Bulleted and numbered lists, quotes, and dividers
-- Links — select text and choose **Link**, or insert a bare URL when nothing is
-  selected. With the cursor in a link, the same button edits or removes it.
-- Images and tables (tables support column resizing)
+- Headings H1 through H6 from the **Text style** menu, which also turns a
+  heading back into a normal paragraph. The button shows the style at your
+  cursor. Shortcuts: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>–<kbd>6</kbd>
+  for headings and <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> for a paragraph
+  (<kbd>⌘</kbd>+<kbd>⌥</kbd> on macOS). AI suggestions keep all six heading
+  levels.
+- Bulleted and numbered lists, block quotes, and horizontal dividers
+- Links: select text and click **Link**, or click **Link** with nothing selected
+  to insert a bare URL. Place your cursor inside an existing link and click
+  **Link** again to edit or remove it.
+- Images and tables (with resizable columns)
 
-A footer under a framed rich text field shows its word count and estimated
-reading time. The body shows these figures below the article.
+Framed rich text fields show their word count and reading time at the bottom of
+the field; the main article body shows them below the article.
 
 <Callout type="info" title="Paste handling">
-Pasting from Google Docs, Word, web pages, and most other rich text sources keeps the formatting the editor supports.
+Pasting from Google Docs, Microsoft Word, web pages, and most other editors
+automatically preserves supported formatting.
 </Callout>
 
-When you insert an image, choose the original or one of its named
-[variants](/docs/guides/media#image-variants).
+When you insert an image, you can choose the original file or any named
+[variant](/docs/guides/media#image-variants) you created in the media library.
 
 ### Media fields
 
-`media` fields pick one asset from the site's [media library](/docs/guides/media). The editor sets one asset per media field; fields with `multiple: true` accept several asset IDs through the [API](/docs/api/content-entries). The featured image field (the first `media` field whose key contains `image`) is shown as the cover above the title. The public API can return the original, thumbnail, and named variants of each media field, so your frontend chooses the size it needs.
+Media fields let you choose an image or file from the site's
+[media library](/docs/guides/media). In the editor, each media field holds one
+asset at a time; fields configured to allow multiple assets can store several
+files through the [API](/docs/api/content-entries).
 
-### Block list fields
+The featured image field (the first media field whose key contains `image`)
+appears as the cover image above the title. Your website can request the
+original image, a thumbnail, or any named variant from the public API so it
+always loads the right size.
 
-The `block_list` field type provides a repeatable list of structured content blocks. Each block contains its own set of nested fields. You can add and remove blocks, and choose the block variant for each row.
+### Blocks fields
+
+Blocks fields let you build repeatable sections of structured content. Each
+block has its own nested fields. You can add blocks, remove them, and pick the
+block style or variant for each row.
 
 ## Author and date
 
-A new entry is by the person who creates it, and a new translation is by the
-author of the original. In **Author and date** you can:
+New entries default to the person who created them, and new translations default
+to the author of the original entry. Under **Author and date**, you can:
 
-- Pick another **Author** among the people with access to the site, or **No
-  author**. The person who created the entry stays in its version history.
-- Turn off **Show author to readers** to keep the author internal for this
-  entry. The switch appears when the content type
+- Choose a different **Author** from anyone with access to the site, or select
+  **No author**. The original creator still stays recorded in the version
+  history.
+- Turn off **Show author to readers** to hide the byline on this specific entry.
+  This switch appears when the content type
   [shows bylines](/docs/guides/content-types#bylines).
-- Set the **Published date** readers see, for example when moving an older
-  article from another site. It cannot be in the future; to publish later, use
-  [Scheduling](/docs/guides/scheduling). Without one, readers see when the entry
-  was first published, and publishing an update never changes that date.
+- Set a custom **Published date** for readers, which is handy when migrating an
+  older article from another site. The date cannot be in the future; to publish
+  later, use [Scheduling](/docs/guides/scheduling). If you leave it blank,
+  readers see the date the entry was first published, and publishing updates
+  later never changes that date.
 
-These settings belong to the draft, like the text. On a published entry they
-take effect the next time you publish.
+These settings are saved with your draft just like the text. On an already
+published entry, changes take effect the next time you publish.
 
-## Slug editing
+## Editing the URL slug
 
-The **URL** section of the side panel holds the slug. Edit it by hand, or leave it empty to generate one from the title. On save, the slug is normalized, and if another entry of the same content type and language already uses it (as its current or published slug), a numeric suffix is appended. Translations can share a slug.
+The **URL** section in the side panel holds the entry's slug (the URL-friendly
+part of its web address). Type your own slug, or leave it blank to have
+WalnutCMS generate one from the title. When you save, WalnutCMS cleans up the
+formatting automatically. If another entry of the same content type and language
+already uses that slug, a number is added to the end to keep it unique.
+Translations of the same entry can share the same slug.
 
-After a published entry gets a new slug, its old one keeps working in the public API, so links to the old address can [redirect](/docs/api/public-content#old-slugs).
+If you change the slug of an already published entry, the old slug keeps working
+in the public API so your website can
+[redirect](/docs/api/public-content#old-slugs) visitors smoothly.
 
 ## AI assistance
 
-When the OpenAI plugin is enabled, people with `content:edit` can ask AI to
-rewrite, expand, shorten, or fix text, suggest titles, write summaries and SEO
-fields, suggest taxonomy terms, and draft from an outline. Nothing changes until
-you apply a suggestion, and nothing is saved until you save the draft. See
-[AI writing](/docs/guides/ai-writing).
+When the OpenAI plugin is enabled, anyone with permission to edit content can
+use AI to rewrite, expand, shorten, or polish text, brainstorm titles, write
+summaries and SEO descriptions, suggest categories or tags, and draft from an
+outline. Nothing changes until you click **Apply**, and nothing is saved until
+you save the draft. See [AI writing](/docs/guides/ai-writing).
 
 ## Languages
 
-On a translatable content type, the language switcher in the header lists the
-entry's translations with their workflow stage. Pick one to open it. For a
-missing language, copy another language's version or translate it with AI.
-**Retranslate with AI** on an existing translation shows the result field by
-field, so you apply only the fields you want.
+On a translatable content type, the language switcher in the top header lists
+all translations of the entry along with their workflow stage. Pick any language
+to switch to it. For languages that do not exist yet, you can copy another
+language's version or translate it with AI. On an existing translation,
+**Retranslate with AI** compares the new translation field by field so you only
+apply the parts you want.
 
-Fields marked **All languages** are the same in every translation: saving them
-here changes the drafts of the other languages too. When they changed in
-another language after this translation was published, a notice asks you to
-start a revision and publish it. See [Localization](/docs/guides/localization).
+Fields marked **All languages** stay identical across every translation: saving
+a change to one updates the drafts of the other languages too. If a shared field
+was updated in another language after this translation went live, a notice
+reminds you to start a revision and republish. See
+[Localization](/docs/guides/localization).
 
 ## Taxonomy selectors
 
-Taxonomy fields appear automatically based on the content type's taxonomy bindings:
+Taxonomy pickers appear in the side panel automatically based on which
+taxonomies are attached to the content type:
 
-- **Multiple-value bindings** (`is_multiple`) show the selected terms as chips you can remove, with an **Add** button that opens a searchable list.
-- **Single-value bindings** render as dropdowns.
+- **Multiple-value taxonomies** show selected terms as removable chips with an
+  **Add** button that opens a searchable list.
+- **Single-value taxonomies** appear as a simple dropdown menu.
 
 <Callout type="info" title="Required taxonomies">
-If a taxonomy binding has `is_required` set to `true`, the entry cannot be saved without at least one term selected.
+If a taxonomy is marked as required on the content type, you must select at
+least one term before you can save the entry.
 </Callout>
 
 ## Workflow actions
 
-The workflow's steps from the entry's current stage appear as one split button in the action bar. The button runs the step that moves the entry furthest towards going live (publish, then submit for review, then schedule); the menu beside it lists every other step with a line on what it does. A step your role may not run is refused when you choose it. Common transitions include:
+The workflow actions available from the entry's current stage appear in a single
+split button in the action bar. Clicking the main button runs the step that
+moves the entry closest to going live (publish, then submit for review, then
+schedule). The dropdown arrow beside it lists every other available step with a
+short note on what it does. If your role does not have permission for a step,
+WalnutCMS lets you know when you pick it.
 
-- **Submit for review** — Moves the entry to the `in_review` stage.
-- **Publish** — Makes the entry live if the content type is public.
-- **Schedule** — Publishes the entry at a future date and time.
-- **Request changes** — Sends the entry back to draft.
+Common workflow steps include:
+
+- **Submit for review:** moves the entry to the **In review** stage.
+- **Publish:** makes the entry live (for public content types).
+- **Schedule:** publishes the entry automatically at a future date and time.
+- **Request changes:** sends the entry back to draft.
 
 <Callout type="info" title="Save before publishing">
-Publishing and scheduling use the entry's saved draft version. For a new entry, save the draft first so the system has an entry ID and draft version to publish. For an existing entry, save any edits before publishing if those edits should go live.
+Publishing and scheduling always use your saved draft. For a brand-new entry,
+save the draft first before publishing. For an existing entry, save your latest
+edits first so those changes go live.
 </Callout>
 
-Authors can create drafts and submit entries for review, but the default workflow only allows `editor`, `admin`, and `super_admin` roles to publish or schedule content.
+By default, authors can create drafts and submit entries for review, while
+editors, admins, and super admins can publish or schedule content.
 
 ### Scheduling
 
-If a workflow step publishes at a set time, a **Publish at** picker appears in
-the side panel's **Publish** section. Set the time, save, then run the step. See
+When a workflow step publishes at a future time, a **Publish at** picker appears
+in the side panel's **Publish** section. Pick your date and time, save the
+draft, and then run the scheduling step. See
 [Scheduling](/docs/guides/scheduling).
 
 ## Version history
 
-Every save creates a version. Open **Versions** in the side panel to browse,
-compare, and restore them. See [Versions](/docs/guides/versions).
+Every time you save, WalnutCMS creates a new version. Open **Versions** in the
+side panel to browse past versions, compare changes, and restore an older copy.
+See [Versions](/docs/guides/versions).
 
 ## Archive and restore
 
-The **Lifecycle** section of the side panel includes an **Archive entry** button. Archived entries are hidden from the content list and public APIs and move to the Archive page, where they can be restored or permanently deleted (permanent deletion requires `content:delete`).
+The **Lifecycle** section of the side panel includes an **Archive entry**
+button. Archived entries are hidden from the content list and removed from your
+public website, moving to the **Archive** page where you can restore them or
+delete them permanently (permanent deletion requires delete permission).
 
-When other entries point at the one you archive or delete, the dashboard lists
-them first. You can go ahead; readers then no longer see it in those entries.
-Deleting an entry that is in use also needs the `content:delete_in_use`
-permission.
+If other entries link to the entry you are archiving or deleting, the dashboard
+lists them first so you know what will be affected. If you continue, those
+entries will simply stop showing the removed item. Deleting an entry that other
+entries still reference also requires the **Delete when in use** permission.

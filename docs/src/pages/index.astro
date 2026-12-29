@@ -8,25 +8,25 @@ import screenshots from '@/screenshots.json';
 const paths: { title: string; text: string; href: string; icon: LucideIcon }[] = [
   {
     title: 'Run it locally',
-    text: 'Install the prerequisites, start the API and dashboard, and claim your instance.',
+    text: 'Start WalnutCMS on your computer, create your owner account, and publish a test article.',
     href: '/docs/guides/quick-start',
     icon: Rocket,
   },
   {
     title: 'Write and publish',
-    text: 'Model your content, write in the editor, and move work through a workflow.',
+    text: 'Design your content fields, write in the editor, and move drafts through a review workflow.',
     href: '/docs/guides/content-types',
     icon: PenLine,
   },
   {
     title: 'Connect a frontend',
-    text: 'Read published content over REST or GraphQL from any website or app.',
+    text: 'Fetch published content from any website or app using REST or GraphQL.',
     href: '/docs/api/public-content',
     icon: Code,
   },
   {
-    title: 'Operate an instance',
-    text: 'Deploy to production, schedule backups, monitor health, and manage releases.',
+    title: 'Host it yourself',
+    text: 'Install on a server, schedule backups, monitor uptime, and run safe updates.',
     href: '/docs/self-hosting',
     icon: Server,
   },
@@ -34,38 +34,38 @@ const paths: { title: string; text: string; href: string; icon: LucideIcon }[] =
 
 const features: { title: string; text: string; href: string; icon: LucideIcon }[] = [
   {
-    title: 'Many sites, one instance',
-    text: 'Each site has its own content types, workflows, taxonomies, API keys, and storage bucket.',
+    title: 'Many sites, one installation',
+    text: 'Each site has its own content types, workflows, categories, API keys, and media storage.',
     href: '/docs/guides/sites',
     icon: Globe,
   },
   {
     title: 'Editorial workflows',
-    text: 'Role-based stages, scheduled publishing, and revisions that keep the live version online.',
+    text: 'Role-based review stages, scheduled publishing, and drafts that keep the live version online.',
     href: '/docs/guides/workflows',
     icon: GitBranch,
   },
   {
-    title: 'A single binary',
-    text: 'Go serves the API and the embedded dashboard. Production needs no Node.js runtime.',
-    href: '/docs/contributing/architecture',
+    title: 'Simple to deploy',
+    text: 'One self-contained app serves both the dashboard and API, with no Node.js server needed in production.',
+    href: '/docs/self-hosting',
     icon: Package,
   },
   {
     title: 'Access control',
-    text: 'Editable roles, per-site membership, audit logs, and device-bound sessions.',
+    text: 'Custom roles, per-site team permissions, audit logs, and extra-secure browser sessions.',
     href: '/docs/guides/users-and-roles',
     icon: ShieldCheck,
   },
   {
-    title: 'Signed webhooks',
-    text: 'Events leave through a transactional outbox, with retries and delivery evidence.',
+    title: 'Reliable webhooks',
+    text: 'Signed notifications when content changes, with automatic retries and delivery logs.',
     href: '/docs/guides/webhooks',
     icon: Webhook,
   },
   {
     title: 'Backups and recovery',
-    text: 'Scheduled archives, safe restores, and release rollback that keeps your data.',
+    text: 'Scheduled backups, safe restores, and updates you can roll back without losing data.',
     href: '/docs/self-hosting/backups',
     icon: Database,
   },
@@ -97,8 +97,9 @@ const schema = {
           A self-hosted headless CMS for running many sites
         </h1>
         <p class="mt-5 max-w-2xl text-lg leading-relaxed text-fd-muted-foreground">
-          WalnutCMS is one Go binary with the React dashboard embedded. Bring PostgreSQL and an R2
-          or S3 bucket, then model, review, and publish content for every site from one place.
+          Create, review, and publish content for all your websites and apps from one dashboard.
+          WalnutCMS runs as a single self-hosted app backed by PostgreSQL and your choice of media
+          storage.
         </p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
           <a

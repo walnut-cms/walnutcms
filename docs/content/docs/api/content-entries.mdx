@@ -6,7 +6,12 @@ icon: FileText
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-All content entry endpoints require JWT authentication. Base path:
+Content entries are the individual documents in your site, such as blog posts,
+pages, or product records. This API handles creating, editing, versioning,
+publishing, translating, archiving, and previewing entries.
+
+All content entry endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access. Base path:
 
 ```
 /api/admin/{site}/content/{typeKey}
@@ -23,19 +28,19 @@ GET /api/admin/{site}/content/{typeKey}
 | Parameter | Type   | Description                                                  |
 |-----------|--------|--------------------------------------------------------------|
 | `stage`   | string | Filter by workflow stage (e.g., `draft`, `published`)        |
-| `search`  | string | Case-insensitive `ILIKE` substring match on title/slug (not full-text search) |
+| `search`  | string | Case-insensitive substring match on title or slug (not full-text search) |
 | `author`  | uuid   | ID of the user the entry is by. Choices come from the [entry counts](#entry-counts) `authors` list. A non-UUID value returns `400`. |
 | `sort`    | string | `title`, `status`, `author`, or `updated`. A leading `-` sorts descending. Entries without an author sort last. |
-| `limit`   | int    | Page size; default 20, maximum 100. Invalid or excessive values use 20.                                   |
+| `limit`   | int    | Page size; default 20, maximum 100. Invalid or excessive values use 20. |
 | `offset`  | int    | Pagination offset                                            |
 | `locale`  | string | On a [translatable type](#translations), a locale code or `all`. Missing means the site's default locale. |
 
 Returns a paginated list of non-archived entries matching the filters, ordered by
-`sort`. A missing or unknown `sort` orders by most recently updated. The entry ID
-breaks ties, so pages stay stable. Each row has its `locale`, its `translation_group_id`, and
-`translations`: the other locales of the entry as `{entry_id, locale, stage_key,
-is_archived}`, loaded in one query per page. Archived entries are listed through the
-[archive endpoint](#list-archived-entries).
+`sort`. A missing or unknown `sort` orders by most recently updated, with the
+entry ID breaking ties so pages stay stable. Each row includes its `locale`,
+`translation_group_id`, and `translations` (the entry's other locales as
+`{entry_id, locale, stage_key, is_archived}`). Archived entries are listed
+through the [archive endpoint](#list-archived-entries).
 
 ## Create entry
 
@@ -121,12 +126,12 @@ The detail also has:
 PUT /api/admin/{site}/content/{typeKey}/{entryId}
 ```
 
-Ordinary updates are **stage-neutral**: they create a new draft version and preserve
-`current_stage_key`, published pointers, and scheduled pointers. They never emit
-workflow stage-change or unschedule events.
+Ordinary updates are **stage-neutral**: they create a new draft version while
+keeping `current_stage_key`, the live published version, and any scheduled
+publish unchanged. They never emit workflow stage-change or unschedule events.
 
-**Required body field:** `base_version_id` — UUID of the draft version the client
-loaded. It must match `draft_version_id` or the API returns `409` with
+**Required body field:** `base_version_id`, the UUID of the draft version the
+client loaded. It must match `draft_version_id`, or the API returns `409` with
 `content_version_conflict`.
 
 **Explicit rejects (also `409`):**
@@ -135,7 +140,7 @@ loaded. It must match `draft_version_id` or the API returns `409` with
 |------|------|---------|
 | `revision_required` | Entry is published | `{ "transition_key": "start_revision" }` |
 | `unschedule_required` | Entry is scheduled | Includes the configured unschedule transition key |
-| `entry_archived` | Entry is archived; restore it first. Transitions and version restores return it too | — |
+| `entry_archived` | Entry is archived; restore it first. Transitions and version restores return it too | None |
 | `workflow_changed` | The workflow was edited after the request loaded it, so its target stage moved | `{ "transition_key": "<requested transition>" }`. Reload and try again |
 
 Published content stays publicly available while a revision draft is edited. This
@@ -237,12 +242,12 @@ validation error.
 
 Moves published content back to the initial draft stage by copying the **published**
 version into a new draft. No `base_version_id` is needed. The existing published version stays live on public APIs.
-Requires content edit permission plus the transition's allowed roles — not
-`content:publish`.
+Requires content edit permission plus the transition's allowed roles (not
+`content:publish`).
 
 ### `unschedule`
 
-Clears schedule pointers and returns the entry to the configured draft stage.
+Cancels the scheduled publish and returns the entry to the configured draft stage.
 Requires `content:publish`. Does not change an already-published version.
 
 Transitions that schedule, publish, or unschedule require `content:publish` in
@@ -262,44 +267,9 @@ promoting unreviewed content.
 
 ## AI generation
 
-```
-POST /api/admin/{site}/ai/generate
-```
-
-Generates reviewable AI suggestions for a content entry. The OpenAI plugin must be enabled and configured globally.
-
-**Request Body:**
-
-```json
-{
-  "type_key": "article",
-  "entry_id": "optional-entry-id",
-  "operation": "metadata",
-  "field_key": "content",
-  "selected_text": "Optional selected text",
-  "document": {
-    "title": "My First Post",
-    "content": {
-      "type": "doc",
-      "content": []
-    }
-  },
-  "taxonomy_term_ids": {
-    "tags": ["6ba7b810-9dad-11d1-80b4-00c04fd430c8"]
-  },
-  "brief": "Optional outline or draft brief",
-  "tone": "professional",
-  "candidate_count": 3
-}
-```
-
-Supported `operation` values are `rewrite`, `expand`, `shorten`, `tone`, `grammar`, `metadata`, `title_suggestions`, `excerpt`, `seo`, `slug`, `outline`, and `draft_from_brief`.
-
-The response can include text suggestions, field updates, taxonomy term IDs, outline sections, or draft blocks. The endpoint does not save content; clients must apply the selected output locally and then call the create or update entry endpoint.
-
-<Callout type="info">
-Auto-tagging only returns existing taxonomy term IDs from taxonomies attached to the content type. It does not create new terms.
-</Callout>
+To generate reviewable writing suggestions, metadata, outlines, or translations
+for an entry via the OpenAI plugin, see the dedicated
+[AI generation API](/docs/api/ai-generation) guide.
 
 ## Versions
 
@@ -333,6 +303,17 @@ the entry's current stage. Shared fields keep the translation group's current
 values, and terms deleted since then are left out. Archived entries return
 `409 entry_archived`. Published entries return `409 revision_required` and
 scheduled entries return `409 unschedule_required`, just like ordinary updates.
+
+## Version history pagination
+
+`GET /api/admin/{site}/content/{typeKey}/{entryId}/versions` returns the standard
+`data` and `meta` pagination envelope. `limit` defaults to 20 and is capped at 100;
+`offset` defaults to zero. Results are ordered by descending version number.
+Each summary contains `id`, `version_number`, `transition_kind`, `stage_key`,
+`created_by` when available, `created_via` when an AI app made the version (its
+name), and `created_at`. Historical documents, taxonomy
+snapshots, and user objects are omitted. Use the version comparison endpoint
+to retrieve the two selected documents; restoring still uses a version ID.
 
 ## List archived entries
 
@@ -373,8 +354,8 @@ have.
 ### Shared fields
 
 A field with `shared: true` holds one value for the whole group. Saving an
-entry copies its shared values to the group and, in the same transaction, to
-every translation whose stage is editable. Those translations get a version with
+entry copies its shared values to the group. The same save also updates every
+translation that is in an editable stage. Those translations get a version with
 `transition_kind: "shared_sync"`. Published and scheduled translations are not
 changed; they report `shared_fields_stale: true` until a `start_revision` or
 `unschedule`, which brings in the group's values. Restoring an archived entry
@@ -410,29 +391,6 @@ the token's hash is stored, and the audit log never contains the token. See
 | `409` | `preview_requires_api_key` | The site has no active API key. |
 | `409` | `entry_archived` | Archived entries cannot be previewed. |
 
-## Permissions
-
-| Permission        | Description                   |
-|-------------------|-------------------------------|
-| `content:view`    | View entries                   |
-| `content:create`  | Create new entries             |
-| `content:edit`    | Update existing entries        |
-| `content:delete`  | Permanently delete archived entries |
-| `content:delete_in_use` | Additionally required when other entries point at the entry |
-| `content:publish` | Execute publish transitions    |
-| `content:archive` | Archive and restore entries    |
-
-## Version history pagination
-
-`GET /api/admin/{site}/content/{typeKey}/{entryId}/versions` returns the standard
-`data` and `meta` pagination envelope. `limit` defaults to 20 and is capped at 100;
-`offset` defaults to zero. Results are ordered by descending version number.
-Each summary contains `id`, `version_number`, `transition_kind`, `stage_key`,
-`created_by` when available, `created_via` when an AI app made the version (its
-name), and `created_at`. Historical documents, taxonomy
-snapshots, and user objects are omitted. Use the version comparison endpoint
-to retrieve the two selected documents; restoring still uses a version ID.
-
 ## List authors
 
 `GET /api/admin/{site}/authors` returns the people an entry may be by: active
@@ -451,3 +409,15 @@ stage key, including custom stages. Counts are independent of list search and pa
 On a translatable type, `?locale=` counts one locale or `all`, and a missing one
 means the site's default locale, as in the entry list. `archived` always counts
 every locale, as the archive lists them.
+
+## Permissions
+
+| Permission        | Description                   |
+|-------------------|-------------------------------|
+| `content:view`    | View entries                   |
+| `content:create`  | Create new entries             |
+| `content:edit`    | Update existing entries        |
+| `content:delete`  | Permanently delete archived entries |
+| `content:delete_in_use` | Additionally required when other entries point at the entry |
+| `content:publish` | Execute publish transitions    |
+| `content:archive` | Archive and restore entries    |

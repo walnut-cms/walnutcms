@@ -6,7 +6,13 @@ icon: ExternalLink
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-All admin form endpoints are scoped to a site and located at `/api/admin/{site}/forms`.
+Use the Forms API to build contact and feedback forms, configure email
+notifications and automatic replies, manage visitor responses, and export data
+to CSV. If you are building a public website and only want to submit form data,
+jump straight to [Public submission](#public-submission).
+
+Admin form endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access, scoped under `/api/admin/{site}/forms`.
 
 ## List forms
 
@@ -141,7 +147,7 @@ replaces the stored settings.
 | `notify.include_answers` | `false` sends only a link to the response |
 | `reply.field` | Key of the `email` field that holds the visitor's address |
 | `reply.reply_to` | Where the visitor's answer goes. Empty uses the sender's reply address |
-| `reply.body` | A TipTap document with paragraphs, line breaks, bullet and numbered lists, bold, italic, and links |
+| `reply.body` | A rich-text document (ProseMirror/TipTap JSON format) supporting paragraphs, line breaks, bullet and numbered lists, bold, italic, and links |
 
 `{field_key}` in a subject or in `reply.body` is replaced with the visitor's
 answer. It must name a field of the form that is not a `textarea` or `checkbox`.
@@ -309,13 +315,12 @@ by field name, and option labels by option value:
 
 `reply` is optional and holds the `subject` and `body` of the
 [automatic reply](#form-emails). Anything without a translation keeps its default
-text. The frontend
-reads the resolved labels with
+text. The frontend reads the resolved labels with
 [`GET /api/v1/{site}/form/{formId}?locale=`](/docs/api/public-content#get-a-form).
 
 ## Public submission
 
-Submit form responses from the frontend without authentication.
+Submit form responses from your website or app without authentication.
 
 ```http
 POST /api/v1/{site}/form/{formId}
@@ -344,7 +349,7 @@ Send a JSON object with the form fields:
 - The following metadata is captured automatically: `ip`, `user_agent`, `referer`, `origin`, `submitted_at`
 - Unknown fields and values that do not match the configured field type are rejected with `422 validation_error`, with `details.field` and a stable `details.reason` such as `required` or `invalid_email`
 - `?locale=` records the locale the visitor used, which must be one of the site's locales
-- If `settings.honeypot_field` is configured, that key is removed before schema validation. A non-empty value flags the saved response as `is_spam: true`
+- If `settings.honeypot_field` is configured (a hidden spam-trap input that real visitors leave blank), that key is removed before schema validation. A non-empty value flags the saved response as `is_spam: true`
 
 <Callout type="info">
 This public submission route is separate from the API-key-protected public content routes.

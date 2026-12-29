@@ -16,7 +16,7 @@ with a risk level:
 | `network:public` | Download from public internet addresses through the egress proxy. Private and internal addresses stay blocked | High |
 
 Approval is all or nothing: the admin approves the whole list or the plugin
-stays pending. The CMS records each granted permission, who approved it, and
+stays pending. The CMS records each approved permission, who approved it, and
 when.
 
 - **Updates.** A new version that asks for the same or fewer permissions keeps
@@ -29,12 +29,13 @@ when.
 - **No stale approvals.** The approval request repeats the exact permissions the
   admin saw. If the package changed while the dialog was open, the approval is
   refused and the admin sees the new list.
-- **Grant drift.** If a stored manifest ever asks for more than its approval
-  covers, the plugin is not run. It goes back to pending and is turned off,
-  and one security event is written to the audit log.
+- **Permission mismatch (grant drift).** If a stored manifest ever asks for
+  more permissions than its saved approval covers, the plugin is not run. It
+  goes back to pending and is turned off, and one security event is written to
+  the audit log.
 
 Approvals, revocations, and security events (such as a package that fails its
-checksum) are written to the audit log.
+SHA-256 checksum verification) are written to the audit log.
 
 ## Approve a plugin
 

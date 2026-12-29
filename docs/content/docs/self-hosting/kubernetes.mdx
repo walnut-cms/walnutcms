@@ -56,8 +56,10 @@ The bundled PostgreSQL is meant for evaluation. For production, use:
 - a secret manager for the runtime Secret;
 - an ingress controller;
 - a rate limiter at the edge when you run several API replicas (see [Rate limits](/docs/api/rate-limits));
-- a ReadWriteMany volume for plugin packages: `persistence.enabled=true` is
-  required, because API pods store sidecar packages and worker pods clean them up.
+- a `ReadWriteMany` volume (a shared network disk that multiple pods can mount
+  at once, unlike standard cloud block disks) for plugin packages:
+  `persistence.enabled=true` is required, because API pods store sidecar
+  packages and worker pods clean them up.
 
 See [Scaling](/docs/self-hosting/scaling) for process roles and caching, and
 [Plugin runner](/docs/plugins/runner#kubernetes-helm) for the plugin runner's

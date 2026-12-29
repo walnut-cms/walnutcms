@@ -1,54 +1,49 @@
 ---
 title: Scheduling
-description: Publish an entry automatically at a set time.
+description: Publish an entry automatically at a future date and time.
 icon: CalendarClock
 ---
 
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Transitions with `requires_schedule: true` require a `scheduled_at` timestamp and
-move the entry to `scheduled` immediately. `scheduled_at` is an absolute
-RFC 3339 instant; send it with a UTC `Z` or an explicit offset. A background worker checks for due entries
-every minute and publishes their scheduled versions when the time arrives.
-
-<Steps>
-<Step>
-### Configure scheduling [!toc]
-Set a transition to require scheduling in the workflow editor.
-</Step>
-<Step>
-### User selection [!toc]
-When users select that transition, a date/time picker appears. The picker uses
-the browser's time zone and shows it below the field, including its offset on the
-selected date, so daylight-saving changes are accounted for.
-</Step>
-<Step>
-### Scheduled stage [!toc]
-The entry stays in the `scheduled` stage until the scheduled time. Its scheduled version is frozen; unschedule it to make further edits.
-</Step>
-<Step>
-### Auto-execution [!toc]
-The worker publishes the saved scheduled version and moves the entry to `published`.
-</Step>
-</Steps>
+Scheduled publishing lets you finish an article ahead of time and have WalnutCMS publish it automatically at a date and time you choose. A background worker checks every minute and publishes any entries whose time has arrived.
 
 ## Schedule an entry in the editor
 
-1. Save the draft.
-2. In the side panel's **Publish** section, set **Publish at**.
-3. Save, then run the scheduling step (for example **Schedule**) from the action bar.
+<Steps>
+<Step>
+### Save your draft [!toc]
+Finish your edits and click **Save** so the latest changes are stored.
+</Step>
+<Step>
+### Pick a publish date and time [!toc]
+In the right-hand side panel under **Publish**, choose a date and time in **Publish at**. The picker uses your browser's local time zone and shows the time-zone offset for that date, so daylight-saving changes are handled automatically.
+</Step>
+<Step>
+### Run the Schedule action [!toc]
+Save your draft, then choose **Schedule** from the workflow action bar. The entry moves to the **Scheduled** stage right away.
+</Step>
+<Step>
+### Wait for automatic publishing [!toc]
+When the scheduled time arrives, WalnutCMS publishes the saved version and moves the entry to **Published**.
+</Step>
+</Steps>
 
-The entry moves to the `scheduled` stage right away and is published at that
-time. Scheduling needs the `content:publish` permission, which `editor`,
-`admin`, and `super_admin` have by default.
+Scheduling requires publish permission (`content:publish`), which Editors, Admins, and Super Admins have by default.
 
 ## Change or cancel a schedule
 
-A scheduled entry cannot be edited. Run **Unschedule and edit** to move it back to draft,
-make your changes, and schedule it again.
+While an entry is in the **Scheduled** stage, its saved version is locked so nothing changes accidentally before it goes live. To edit it or pick a different time:
+
+1. Open the entry and click **Unschedule and edit**.
+2. Make your changes in the draft.
+3. Set a new date and time and schedule it again (or publish it right away).
+
+## Using scheduling in custom workflows or the API
+
+If you build a custom workflow, mark any scheduling transition with **Requires schedule** (`requires_schedule: true`) pointing to the `scheduled` stage. When calling the API directly, pass `scheduled_at` as an ISO 8601 / RFC 3339 timestamp with a UTC `Z` or explicit offset (for example, `2026-06-01T14:00:00Z`).
 
 <Callout type="info">
-Scheduled publishing needs a running worker process. Single-process installs
-(`PROCESS_ROLE=all`) include one. See [Scaling](/docs/self-hosting/scaling).
+Scheduled publishing relies on the WalnutCMS background worker. Standard single-server installs include it automatically; if you run separate services in production, make sure a worker service is running. See [Scaling](/docs/self-hosting/scaling).
 </Callout>

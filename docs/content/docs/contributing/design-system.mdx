@@ -5,9 +5,9 @@ icon: Palette
 ---
 
 The WalnutCMS admin uses a compact neutral interface designed for content-heavy
-workflows. Shared tokens and primitives live under `web/src`, and reachable
-pages should compose those primitives instead of recreating page headers,
-panels, tables, or empty states locally.
+workflows. Design tokens live in `web/src/index.css` and shared UI primitives
+live in `web/src/components/`; reachable pages should compose those primitives
+instead of recreating page headers, panels, tables, or empty states locally.
 
 ## Themes
 
@@ -250,36 +250,35 @@ content-building APIs. `BackLink` is the one way back to a parent page.
 
 ## Responsive shell
 
-At desktop widths, the integrated sidebar is 260px wide and can collapse to a
-72px navigation rail. The content editor opens with it collapsed, and keeps its
-own collapsed state so expanding it there does not change other pages. The
-workspace is a separately rounded, bordered surface with an 8px outer gutter.
-Sidebar groups use spacing and labels, or a short rule on the collapsed rail. They
-run in order: Workspace, Content, Configuration, Administration. Below 1024px the sidebar becomes
-a modal drawer and the workspace returns to an edge-to-edge canvas below a
-compact top bar. Pages use 16px padding on mobile and expand to 24–32px on
-larger screens.
-
-Idle navigation labels use the foreground colour, the same as body text, and
-only their icons are muted. The current page is a grey chip with a hairline edge
-and an accent-coloured icon, so it is the strongest item in the list.
-
-Tables must remain inside an overflow-safe data frame. Rows are 44px for one
-line of content, and about 50px when a cell stacks a second line, such as a
-slug under a title. Cells use 6px vertical padding. In a checkbox
-matrix, such as role permissions, the whole cell is the click target. A list page puts its status tabs and its filter on one toolbar
-row, and the entry count in the table footer. A `StatCard` is a label
-and a value, with an optional icon, trend, meter, and caption. Toolbars and page headers
-wrap or stack on narrow screens, and essential actions must not depend on hover.
-
-A column of free text, such as a title, must not set the table's width. Give
-that cell `w-full min-w-28 max-w-0`, truncate its content, and give the `Table`
-`min-w-0` (its default `min-w-max` would let a full-width column stretch the
-table without limit). The cell then takes the width the other columns leave. Decide which columns a narrow screen keeps
-instead of letting the table scroll. The content list follows the width of its
-own container, not the window. It keeps the title and row actions when narrow and
-shows the status under the title, then adds Status at 448px, Updated at 576px,
-Author at 640px and the languages at 720px.
+- **Desktop layout**: the integrated sidebar is 260px wide and collapses to a
+  72px navigation rail. The content editor opens with it collapsed and keeps its
+  own collapsed state so expanding it there does not change other pages. The
+  workspace is a separately rounded, bordered surface with an 8px outer gutter.
+- **Sidebar navigation**: groups use spacing and labels (or a short rule on the
+  collapsed rail) in order: Workspace, Content, Configuration, Administration.
+  Idle navigation labels use the foreground colour (the same as body text) with
+  muted icons; the current page is a grey chip with a hairline edge and an
+  accent-coloured icon.
+- **Mobile layout**: below 1024px, the sidebar becomes a modal drawer and the
+  workspace returns to an edge-to-edge canvas below a compact top bar. Pages use
+  16px padding on mobile and expand to 24–32px on larger screens.
+- **Tables and toolbars**: tables stay inside an overflow-safe `DataTableFrame`,
+  with 44px rows for one line of content (about 50px when stacking a second
+  line, such as a slug under a title) and 6px vertical cell padding. In a
+  checkbox matrix (such as role permissions), the whole cell is the click
+  target. List pages place status tabs and filters on one toolbar row and put
+  the entry count in the table footer. A `StatCard` shows a label and value,
+  with an optional icon, trend, meter, and caption. Toolbars and page headers
+  wrap or stack on narrow screens, and essential actions never depend on hover.
+- **Fluid text columns and narrow breakpoints**: a free-text column (such as a
+  title) must not dictate table width. Give that cell `w-full min-w-28 max-w-0`,
+  truncate its content, and set `min-w-0` on `Table` (its default `min-w-max`
+  would let a full-width column stretch endlessly) so the cell fills whatever
+  space other columns leave. Decide which columns remain on narrow screens
+  instead of horizontal scrolling. For example, the content list responds to
+  its own container width: it keeps the title (with status underneath) and row
+  actions when narrow, then reveals Status at 448px, Updated at 576px, Author
+  at 640px, and languages at 720px.
 
 ## Icons
 

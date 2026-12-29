@@ -6,9 +6,13 @@ icon: GitBranch
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Workflows define the editorial lifecycle of content entries. Each workflow consists of stages and transitions that control how content moves from draft to publication.
+Workflows define the editorial lifecycle of content entries. Each workflow
+consists of stages (such as `draft`, `in_review`, `scheduled`, and `published`)
+and transitions that control which roles can move an entry from one stage to
+another.
 
-Base path:
+All workflow endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access. Base path:
 
 ```
 /api/admin/{site}/workflows
@@ -24,23 +28,24 @@ GET /api/admin/{site}/workflows
 
 Returns all workflows for the site, including their stages and transitions.
 
-### Upsert workflows
+### Create or update workflows
 
 ```
 PUT /api/admin/{site}/workflows
 ```
 
-Creates or updates the supplied workflows by key. For each supplied workflow,
-include its complete stages and transitions: those child lists are replaced.
-Workflows omitted from the array remain unchanged, and there is no delete
-endpoint. `is_system` is ignored on input; only bootstrap creates system
-workflows. Stage keys, stage positions, and transition keys must each be unique
-within a workflow. The response contains every workflow for the site.
+Creates new workflows or updates existing ones by `key`. For each workflow in
+the request array, include its complete `stages` and `transitions` lists, which
+replace the stored lists. Workflows omitted from the array remain unchanged, and
+there is no delete endpoint. `is_system` is ignored on input (only initial site
+setup creates system workflows). Stage keys, stage positions, and transition
+keys must each be unique within a workflow. The response contains every workflow
+for the site.
 
-A save that drops a stage still holding entries of a content type using the
-workflow, including archived entries, returns `409` and names each stage with its
-entry count, for example `legal_review (3)`. Move those entries to another stage,
-then save again.
+A save that removes a stage still holding entries of a content type using the
+workflow (including archived entries) returns `409` and names each stage with
+its entry count, for example `legal_review (3)`. Move those entries to another
+stage, then save again.
 
 **Request Body:**
 
@@ -125,9 +130,9 @@ then save again.
 
 Every site starts with the `editorial_default` workflow, which the system
 `article` content type uses. Administrators can edit it like any other workflow.
-Startup only creates it, and the system `categories` and `tags` taxonomies, when
-they are missing. It never rewrites an existing definition, so your stages,
-transitions, and taxonomy names survive restarts and upgrades.
+WalnutCMS creates `editorial_default` (and the system `categories` and `tags`
+taxonomies) only when they are missing, and never overwrites your customizations
+during restarts or upgrades.
 
 As created, the default workflow includes four stages and eight transitions.
 
@@ -189,8 +194,8 @@ Workflow validation requires exactly one initial stage and exactly one final sta
 <Callout type="info">
 Every transition request except `start_revision` requires the reviewed draft's
 `base_version_id`. When `requires_schedule` is `true`, the transition API also
-expects a `scheduled_at` field. The scheduler service auto-publishes scheduled
-content every minute.
+expects a `scheduled_at` field. Scheduled content is published automatically
+every minute once its publish time arrives.
 </Callout>
 
 ## Permissions

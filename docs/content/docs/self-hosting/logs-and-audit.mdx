@@ -6,54 +6,84 @@ icon: FileText
 
 ## Server logs
 
-The API and worker processes write structured logs to standard error. Each
-record has a level, a message, and named fields such as `plugin_id`,
+The API and worker processes write structured logs to standard error. Each log
+line includes a level, a message, and named fields such as `plugin_id`,
 `request_id`, and `error`. Every HTTP request is logged with its method, path,
-status, duration, and request ID. Use `LOG_FORMAT=json` when a collector parses
-the logs.
+status, duration, and request ID. Set `LOG_FORMAT=json` if you ship logs to a
+log collector or search tool.
 
-Records that operators alert on carry a stable `event` field, for example
-`event=audit_event_lost`. Match on `event` rather than on message text, which
-may change between releases.
+Log lines meant for monitoring and alerts include a stable `event` field, such
+as `event=audit_event_lost`. Build your alert filters on `event` rather than on
+the human-readable message text, which may be reworded between releases.
 
-When a request fails for a reason the client cannot fix, the API returns a
-generic message and logs the underlying error with the request ID. The response
-never includes database or driver details.
+When a request fails because of an internal server problem, the API returns a
+generic error message to the caller and logs the underlying error with the
+request ID. API responses never leak database or driver details.
 
 ## Audit log storage
 
 Administrative and authentication audit events are written to PostgreSQL first.
-If that write fails, the complete event is encrypted with `APP_ENCRYPTION_KEY`
-and synchronously committed to a local retry store. The detailed event suppresses
-the generic request audit only after one of these writes succeeds.
+If PostgreSQL is unreachable or the write fails, WalnutCMS encrypts the full
+event with `APP_ENCRYPTION_KEY` and writes it immediately to a local retry store
+on disk so the record is not lost. Once the detailed audit event is safely saved
+to either PostgreSQL or the local retry store, WalnutCMS skips writing a
+duplicate generic request entry.
 
-The default store is `PLUGIN_DIR/.audit/events.db`, within the persistent plugin
-volume used by the supplied deployments. `AUDIT_SPOOL_DIR` can select another
-private persistent directory. It must support filesystem locking and durable
-writes; do not use ephemeral pod storage. Startup checks that the store can be
-opened and logs an `audit_retry_storage_unavailable` event if it cannot, while the CMS
-continues serving. Database audit writes remain available; fallback writes and
-replay retry the store on later operations. Restore spool access promptly because
-an audit event cannot be saved if both PostgreSQL and the store fail. Keep the
-directory and encryption key through restarts and upgrades.
+### Where retry events are stored
 
-Every API and worker process retries up to 100 events every ten seconds, with a
-five-second batch deadline, pausing during restore maintenance. Stable event IDs
-prevent duplicate database entries after a crash or concurrent replay. Failed
-events remain queued, and the replay cursor advances so they do not block others.
-If a referenced user or site has since been deleted, the event keeps the original
-ID in `new_values._audit` and uses a null foreign key.
+By default, the local retry store lives at `PLUGIN_DIR/.audit/events.db`, inside
+the persistent plugin volume included in the standard deployments. You can move
+it to another private persistent directory by setting `AUDIT_SPOOL_DIR`.
 
-Pending encrypted payloads are capped at 64 MiB per store; the database file has
-additional indexing/free-page overhead. Successful replay frees queue capacity.
-Monitor log records whose `event` field is `audit_event_queued`, `audit_replay_failed`,
-`audit_replay_incomplete`, and especially `audit_event_lost` / `admin_mutation_audit_failed`.
-An `audit_event_lost` alarm means both PostgreSQL and retry storage failed (for
-example, disk exhaustion or a full queue). The already-completed operation is not
-rolled back, and its audit event cannot be guaranteed. Resolve the storage issue
-immediately. Audit recording is not atomic with every business mutation; a process
-crash between mutation commit and the audit call remains a separate failure window.
+That directory must live on persistent storage that supports file locking and
+reliably flushes writes to disk. Do not put it on temporary container or pod
+storage that disappears on restart, and keep both the directory and
+`APP_ENCRYPTION_KEY` intact across restarts and upgrades.
 
-GORM SQL logs retain placeholders for bound values, including failed statements
-and debug logging. Audit failure alarms include event IDs and safe error categories,
-not event payloads or database error details.
+At startup, WalnutCMS checks that it can open the retry store. If it cannot, it
+logs `event=audit_retry_storage_unavailable` and keeps the CMS running so normal
+PostgreSQL audit writes continue working. Fallback writes and replay will keep
+retrying the local store on later operations, but you should fix the storage
+problem promptly: if both PostgreSQL and the local retry store are unavailable
+at the same time, audit events cannot be saved.
+
+### How queued events are replayed
+
+Every API and worker process checks the local retry store every 10 seconds and
+replays up to 100 queued events per pass (with a 5-second deadline per batch),
+pausing automatically during restore maintenance:
+
+- Each event has a stable ID, so crashes or multiple processes replaying at once
+  never create duplicate rows in PostgreSQL.
+- If one event fails to replay, it stays queued while replay moves past it so
+  other events are not stuck behind it.
+- If the user or site referenced by an event was deleted before replay ran,
+  WalnutCMS keeps the original ID inside the event's metadata
+  (`new_values._audit`) and clears the database reference so the audit record
+  still saves cleanly.
+
+### Capacity and alerts
+
+Queued encrypted payloads are capped at 64 MiB per local retry store (the
+on-disk database file itself takes a little extra space for indexing and free
+pages). Space is freed automatically as events replay to PostgreSQL.
+
+Set up log alerts for these `event` values:
+
+- `audit_event_queued`
+- `audit_replay_failed`
+- `audit_replay_incomplete`
+- `audit_event_lost` and `admin_mutation_audit_failed` (highest priority)
+
+An `audit_event_lost` alert means both PostgreSQL and the local retry store
+failed (for example, the disk filled up or the 64 MiB queue reached capacity).
+The action that triggered the event has already finished and is not undone, so
+its audit record cannot be guaranteed. Free disk space or fix the storage issue
+right away. Because writing the audit record happens right after the change
+itself commits, a sudden server crash in that brief window between saving a
+change and recording its audit event can also leave an event unrecorded.
+
+Database query logs never print sensitive field values like passwords or tokens,
+even for failed queries or when debug logging is turned on. Audit failure alerts
+include event IDs and safe error categories, never event payloads or raw
+database error details.

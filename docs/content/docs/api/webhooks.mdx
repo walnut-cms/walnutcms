@@ -4,13 +4,22 @@ description: Webhook envelope, signatures, and administration API.
 icon: Webhook
 ---
 
-Webhook administration routes are site-scoped under:
+Receive HTTP POST notifications whenever content, assets, content types, or
+workflows change, for example to trigger a static site rebuild or sync an
+external search index. Use the endpoints below to register webhook URLs, rotate
+signing secrets, inspect delivery logs, and replay failed deliveries.
+
+Webhook administration routes require [admin device-bound authentication](/docs/api/authentication)
+and site access, scoped under:
 
 ```text
 /api/admin/{site}/webhooks
 ```
 
-They use the standard WalnutCMS authentication, site access, JSON response envelope, reauthentication, and audit behavior. API version `2026-07-01` is fixed for this release.
+They follow the standard WalnutCMS JSON response envelope,
+[recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action)
+(for webhook changes, secret rotation, tests, and replays), and audit logging.
+API version `2026-07-01` is fixed for this release.
 
 ## Event envelope
 
@@ -33,36 +42,55 @@ Actor types are `user` and `system`. Sources are `admin_api`, `mcp` (changes mad
 
 ## Signature
 
-Each attempt includes:
+Each delivery attempt includes:
 
 ```text
 Walnut-Timestamp: 1721918538
 Walnut-Signature: v1=<lowercase hexadecimal HMAC-SHA256>
 ```
 
-The signing input is the timestamp, a period, and the exact raw request body:
+To verify that a webhook came from WalnutCMS:
 
-```text
-<unix timestamp>.<raw request body>
-```
+1. Build the signing input by joining the `Walnut-Timestamp` header, a period
+   (`.`), and the exact raw request body bytes:
 
-Compute HMAC-SHA256 with the endpoint's `whsec_...` secret and compare in constant time. Reject timestamps outside five minutes. `Walnut-Event-ID` and `Idempotency-Key` contain the stable event ID; `Walnut-Event-Type` carries the event type; `Walnut-Delivery-ID` identifies one delivery generation and `Walnut-Attempt` identifies its current attempt.
+   ```text
+   <unix timestamp>.<raw request body>
+   ```
+
+2. Compute the HMAC-SHA256 digest using your endpoint's `whsec_...` secret.
+3. Compare the computed hex digest against the `v1=` value in `Walnut-Signature`
+   using a constant-time comparison (such as `crypto.timingSafeEqual` in Node.js
+   or `hmac.compare_digest` in Python) so response timing cannot leak secret
+   bytes.
+4. Reject timestamps older or newer than five minutes to block replay attacks.
+
+Additional headers sent on every delivery:
+
+- `Walnut-Event-ID` and `Idempotency-Key`: the stable event ID (use these to
+  deduplicate repeated deliveries).
+- `Walnut-Event-Type`: the event type (for example `content.entry.published`).
+- `Walnut-Delivery-ID`: identifies one delivery. The original send and each manual
+  replay get their own ID.
+- `Walnut-Attempt`: the attempt number within that delivery.
 
 ## Endpoint API
 
-```text
-GET    /metadata
-GET    /stats
-GET    /?search=&status=&health=&limit=&offset=
-POST   /
-GET    /{webhookId}
-PUT    /{webhookId}
-DELETE /{webhookId}
-POST   /{webhookId}/pause
-POST   /{webhookId}/resume
-POST   /{webhookId}/rotate-secret
-POST   /{webhookId}/test
-```
+Paths below are relative to `/api/admin/{site}/webhooks`:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/metadata` | Fetch the catalog of event groups, filters, mapping source paths, payload modes, limits, and retention choices |
+| `GET` | `/stats` | View aggregate webhook delivery statistics for the site |
+| `GET` | `/?search=&status=&health=&limit=&offset=` | List webhooks with optional search, status, and health filters |
+| `POST` | `/` | Create a new webhook endpoint (returns its `signing_secret` once) |
+| `GET` | `/{webhookId}` | Get a single webhook's configuration and status |
+| `PUT` | `/{webhookId}` | Update a webhook's URL, events, filters, payload mapping, or headers |
+| `DELETE` | `/{webhookId}` | Delete a webhook endpoint |
+| `POST` | `/{webhookId}/pause` | Pause deliveries for a webhook |
+| `POST` | `/{webhookId}/resume` | Resume a paused webhook |
+| `POST` | `/{webhookId}/rotate-secret` | Rotate the signing secret (returns `signing_secret`, `rotated_at`, and `previous_secret_valid_until`) |
+| `POST` | `/{webhookId}/test` | Send a signed test event to verify the receiving endpoint |
 
 Creation and update accept:
 
@@ -109,15 +137,16 @@ The metadata response is the authoritative catalog for event groups, filters, ma
 
 ## Deliveries
 
-```text
-GET  /{webhookId}/deliveries?status=&test=&limit=&offset=
-GET  /{webhookId}/deliveries/{deliveryId}
-POST /{webhookId}/deliveries/{deliveryId}/replay
-```
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/{webhookId}/deliveries?status=&test=&limit=&offset=` | List a webhook's deliveries |
+| `GET` | `/{webhookId}/deliveries/{deliveryId}` | Inspect one delivery and its attempt log |
+| `POST` | `/{webhookId}/deliveries/{deliveryId}/replay` | Re-send a previous delivery as a new delivery generation |
 
-Replay requires a trimmed 3–500 character `reason`. It creates a new generation from the exact snapshotted payload, target, headers, and signing secret; it does not modify the source delivery.
+Replay requires a trimmed 3–500 character `reason`. It creates a new delivery
+generation from the exact snapshotted payload, target, headers, and signing
+secret without modifying the original delivery record.
 
 Without `webhooks:view_payloads`, delivery detail sets `payload_redacted=true` and omits request/response bodies and headers. Reading payload detail is audited.
 
 Any `2xx` response succeeds. WalnutCMS retains bounded, redacted attempt evidence and never logs signing secrets, custom-header values, credential-bearing URLs, or payload bodies in audit entries.
-

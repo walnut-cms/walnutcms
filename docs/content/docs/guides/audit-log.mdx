@@ -4,35 +4,41 @@ description: See who changed what, and when.
 icon: ScrollText
 ---
 
-The audit log records administrative, authentication, and content events, with
-the actor, the target, the IP address, and the time.
+The audit log records administrative, sign-in, and content changes across your
+site, showing who made the change, what was affected, their IP address, and when
+it happened.
 
-<Screenshot name="audit-log" alt="The audit log table listing events with their actor, target, IP address, and time." />
+<Screenshot name="audit-log" alt="The audit log table listing events with who made the change, what was affected, IP address, and time." />
 
-Changing several assets or form responses at once is one event that lists the ID
-of each one changed. Searching the log for an ID finds these events too. Marking
-all of a form's responses read is logged without listing them. Exporting a form's
-responses is logged with the columns that were in the file.
+Updating several media files or form responses at once is recorded as a single
+event that lists each affected item's ID, so searching the log by ID still finds
+it. Marking all of a form's responses as read is logged as one event without
+listing every response. Exporting form responses logs which columns were
+included in the file.
 
 ## Who can see it
 
-| Permission | What you see |
-|---|---|
-| `audit:view_all` | Every event on the site |
-| `audit:view_own` | Only events you performed |
+What you see in the audit log depends on your role's permissions:
 
-By default `super_admin` and `admin` have both permissions, and `editor`,
-`author`, and `viewer` have only `audit:view_own`. Change this per role in
-**Roles & permissions**. See [Users and roles](/docs/guides/users-and-roles).
+| Role permission | What you can see |
+|---|---|
+| View all audit events (`audit:view_all`) | Every event on the site |
+| View own audit events (`audit:view_own`) | Only changes you made yourself |
+
+By default, Super Admins and Admins can view the entire site's audit log, while
+Editors, Authors, and Viewers see only their own activity. You can adjust this
+for any role in **Roles & permissions**. See
+[Users and roles](/docs/guides/users-and-roles).
 
 Changes made by [AI apps](/docs/guides/ai-apps) appear under the account of the
-person who connected the app, together with the app's name.
+person who connected the app, along with the app's name.
 
 ## Retention
 
-Audit events are kept for 365 days by default. Change this with **Audit log** in
-**Settings → Retention** (`audit_log_retention_days`): `0` keeps
-events forever, otherwise `30`–`3650` days.
+Audit events are kept for 365 days by default. Super Admins and Admins can change
+this under **Audit log** in **Settings → Retention**: enter `0` to keep events
+forever, or pick a length between 30 and 3,650 days. Other roles need permission
+to manage settings (`settings:manage`).
 
-For how audit events are stored when the database is unavailable, see
-[Logs and audit storage](/docs/self-hosting/logs-and-audit).
+For details on how audit events are preserved if the database is temporarily
+unavailable, see [Logs and audit storage](/docs/self-hosting/logs-and-audit).

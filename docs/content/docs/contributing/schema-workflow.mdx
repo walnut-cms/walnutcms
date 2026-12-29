@@ -13,8 +13,9 @@ applies the migrations already in the repository; it does not generate new ones.
 
 Define tables, indexes, unique constraints, checks, defaults, nullability, and
 foreign-key behavior in the GORM models under `internal/models/`. The loader at
-`cmd/schema-loader/main.go` selects the current models for Atlas. Retired models
-must not remain in that loader.
+`cmd/schema-loader/main.go` converts those active Go models into the SQL schema
+Atlas inspects and diffs against existing migrations. Retired models must not
+remain in that loader.
 
 Production uses `golang-migrate` to apply Atlas-generated SQL. It does not use
 GORM `AutoMigrate`.
@@ -54,16 +55,18 @@ that contains `CREATE EXTENSION`, so these statements are written by hand:
 
 To depend on another extension, add it to the list in `scripts/atlas_dev.sh`.
 Then add the same hand-written statements to the new migration that first needs
-it, and run `make schema-hash`. The CMS uses only `pg_trgm`, which
-PostgreSQL 13 and later trust: a role with `CREATE` on the database can install
-it without superuser rights.
+it, and run `make schema-hash` (which recalculates the migration checksums in
+`migrations/atlas.sum`). The CMS uses only `pg_trgm`, which PostgreSQL 13 and
+later trust: a role with `CREATE` on the database can install it without
+superuser rights.
 
 ### Rows that break a new rule
 
 Atlas generates schema changes, not data changes. When existing rows would make
 a generated constraint fail, add the statement that fixes or removes them above
-it, mark it `-- hand-written` with the reason, and run `make schema-hash`.
-Larger transformations belong in a registered data migration instead (see
+it, mark it `-- hand-written` with the reason, and run `make schema-hash` to
+update `migrations/atlas.sum`. Larger transformations belong in a registered
+data migration instead (see
 [Migration authoring](/docs/contributing/migration-authoring)).
 
 ### Restore working tables
@@ -119,5 +122,7 @@ The first two migrations are the baseline:
 | `20260822220207_initial_schema` | The application schema, applied before the migration ledger exists |
 | `20260930204152_release_compatibility` | The migration ledger tables (`SchemaCompatibilityState`, `MigrationReceipt`, `MigrationAttempt`, `DataMigrationProgress`, `TrustedReleaseManifest`) |
 
-The migration runner treats them as the ledger bootstrap and recovers them
-differently from later ones, so they must stay the first two, unchanged.
+The migration runner treats these first two migrations as the **ledger
+bootstrap** (they create the base schema and the ledger tables that track all
+subsequent migrations) and recovers them differently from later ones, so they
+must stay the first two, unchanged.

@@ -6,7 +6,10 @@ icon: Braces
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The public GraphQL API is available per site:
+Use the public GraphQL API to query published content, locales, previews, and
+forms (or submit form responses) from a single endpoint per site. Like the
+public REST API, GraphQL does **not** require an admin login; it follows your
+site's `public` or `api_key_required` access mode.
 
 ```http
 GET /api/v1/{site}/graphql
@@ -14,14 +17,45 @@ POST /api/v1/{site}/graphql
 ```
 
 <Callout type="info" title="{site} means site ID">
-`{site}` is the immutable site ID stored in `sites.id`, not the editable site name shown in the dashboard.
+`{site}` is the immutable site ID assigned when the site was created, not the editable display name shown in the dashboard.
 </Callout>
 
-GraphQL is disabled by default after migration because the global API mode starts as `rest`. Super admins can enable it globally or per site by setting API mode to `graphql` or `both`.
+GraphQL is disabled by default on new installs because the global API mode
+starts as `rest`. Super admins can enable it globally or per site by setting API
+mode to `graphql` or `both`.
 
 <Callout type="info">
 The REST API remains available when a site is in `rest` or `both` mode. GraphQL-only sites return `404 not_found` for REST public routes.
 </Callout>
+
+## Quick example
+
+Fetch the latest 5 published articles with a standard `POST` request (see the
+[full schema](#schema) below for every type, query, and mutation):
+
+```js
+const res = await fetch('https://cms.example.com/api/v1/my-site/graphql', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    operationName: 'RecentArticles',
+    query: `
+      query RecentArticles($limit: Int) {
+        publicContent(typeKey: "article", limit: $limit) {
+          items { id slug displayTitle fields publishedAt }
+          hasMore
+        }
+      }
+    `,
+    variables: { limit: 5 },
+  }),
+});
+const { data, errors } = await res.json();
+```
+
+Dynamic content fields are returned inside the `fields` JSON object (rich-text
+fields use the ProseMirror/TipTap `{"type": "doc", ...}` JSON format) rather
+than generated per-content-type GraphQL types.
 
 ## Schema
 
@@ -206,8 +240,6 @@ Counting every matching entry is the most expensive part of a large list. Select
 `total` only when you need it: without it, the server skips the count and works
 out `hasMore` by fetching one extra entry.
 
-Dynamic content fields are exposed through `JSON` instead of generated per-content-type object types.
-
 ## Public content query
 
 ```graphql
@@ -387,8 +419,8 @@ mutations are rate-limited per client IP in separate buckets:
   ignored, and the query counts as anonymous.
 - `submitForm` mutations are limited to 20 per minute, with or without a key.
 
-Requests above a limit are rejected with `429` before any resolver runs. See
-[Rate limits](/docs/api/rate-limits).
+Requests above a limit are rejected immediately with `429` before executing the
+query. See [Rate limits](/docs/api/rate-limits).
 Authenticated GraphQL responses use `Cache-Control: private, no-store` for
 browser and shared-proxy caching.
 

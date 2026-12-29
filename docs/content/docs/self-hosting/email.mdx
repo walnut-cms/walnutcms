@@ -129,7 +129,7 @@ again before you turn off the email plugin.
 6. Enable the SES account-level suppression list for both bounces and complaints.
 7. Configure SNS, EventBridge, or CloudWatch outside WalnutCMS when delivery-event alerting is required.
 
-WalnutCMS sends through the SES shared IP pool. Dedicated IPs are not recommended for this low-volume transactional workload. The CMS does not ingest or persist SES delivery, bounce, or complaint events.
+WalnutCMS sends through the SES shared IP pool. Dedicated IPs are not recommended for this low-volume transactional workload. The CMS does not receive or store SES delivery, bounce, or complaint events.
 
 <Callout type="warn">
 The plugin must be configured in the same AWS Region as the verified sending identity. Moving an SES account out of the sandbox is also Region-specific.
@@ -141,7 +141,7 @@ The plugin must be configured in the same AWS Region as the verified sending ide
 2. Wait until the domain is verified. `from_email` must use that domain.
 3. Create an API key with **Sending access**. WalnutCMS does not need full access.
 
-WalnutCMS does not ingest or persist Resend delivery, bounce, or complaint events.
+WalnutCMS does not receive or store Resend delivery, bounce, or complaint events.
 
 ## Delivery and retries
 

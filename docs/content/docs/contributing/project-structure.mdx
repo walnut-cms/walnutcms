@@ -33,16 +33,6 @@ walnutcms/
 
 ---
 
-## Migration sidecars (`sidecars/`)
-
-`sidecars/migration` owns the source-neutral contracts, CMS API client, import
-pipeline, checkpoint store, and shared CLI input utilities, including the `job`
-command a plugin runner starts for each import. Both `cmd/wp-migrator` and
-`cmd/ghost-migrator` use these packages directly. WordPress WXR parsing stays
-in `sidecars/wordpress/wxr`; Ghost export handling stays in `sidecars/ghost`.
-Each command retains its own checkpoint fingerprint format and author-key policy:
-WordPress keys are case-sensitive, while Ghost email keys are lowercased.
-
 ## Backend (`cmd/`, `internal/`)
 
 ### `cmd/server/main.go`
@@ -65,21 +55,18 @@ golang-migrate. Production does **not** use GORM `AutoMigrate`.
 
 ### `internal/models/`
 
-GORM model definitions covering all database entities:
+All GORM database models live in this single package so entities that reference
+each other never trigger circular imports. Major entity groups:
 
-| Package Path | Responsibility |
+| Domain | Entities |
 |---|---|
-| `internal/models/` | Content types, content entries, content versions, workflow definitions, stages, transitions |
-| `internal/models/` | Sites, users, user-site relationships |
-| `internal/models/` | Assets, taxonomies, taxonomy terms |
-| `internal/models/` | Forms, form responses |
-| `internal/models/` | Plugins, plugin configs, settings, API keys, audit logs |
+| Content and workflows | Content types, content entries, content versions, workflow definitions, stages, transitions |
+| Sites and users | Sites, users, user-site relationships, sessions, two-factor credentials |
+| Media and taxonomies | Assets, folders, image variants, taxonomies, taxonomy terms |
+| Forms | Forms, form responses, form email settings and recipients |
+| Platform | Plugins, plugin configs, jobs, runs, settings, API keys, webhooks, audit logs |
 
 All editorial content uses content types, entries, and versions.
-
-<Callout type="info" title="Single models package">
-All GORM models live under `internal/models/` rather than being split across packages. This avoids circular import issues since many entities reference each other.
-</Callout>
 
 ### `internal/handlers/admin/`
 
@@ -200,11 +187,6 @@ Business logic separated from HTTP handlers. Services are called by handlers and
 `internal/restic` runs the `restic` command for backups with a minimal
 environment, reads its JSON output, and maps its exit codes to errors.
 
-The content files remain in the same services package and share `ContentService`.
-Entry/version changes and webhook outbox records retain their existing transaction
-boundaries. Splitting files does not create independent service instances or
-additional queries.
-
 ### Shared request and monitoring infrastructure
 
 `internal/handlers/request` owns required, optional, and strict JSON decoding.
@@ -313,7 +295,7 @@ UI components are grouped by feature area:
 | `ui/` | shadcn/ui-based primitives (buttons, dialogs, tables) and shared page building blocks |
 
 <Callout type="info" title="Shadcn/ui components">
-All UI primitives come from shadcn/ui. Never install Radix UI directly — always use the shadcn CLI to add components. This ensures consistent versioning and theming.
+All UI primitives come from shadcn/ui. Never install Radix UI directly; always use the shadcn CLI to add components. This ensures consistent versioning and theming.
 </Callout>
 
 ### `web/src/hooks/`
@@ -351,75 +333,76 @@ React context providers:
 
 ---
 
+## Migration sidecars (`sidecars/`)
+
+`sidecars/migration` owns the source-neutral contracts, CMS API client, import
+pipeline, checkpoint store, and shared CLI input utilities, including the `job`
+command a plugin runner starts for each import. Both `cmd/wp-migrator` and
+`cmd/ghost-migrator` use these packages directly. WordPress WXR parsing stays
+in `sidecars/wordpress/wxr`, and Ghost export handling stays in `sidecars/ghost`.
+Each command keeps its own checkpoint fingerprint format and author-key policy:
+WordPress keys are case-sensitive, while Ghost email keys are lowercased.
+
+---
+
 ## Marketing website (`www/`)
 
-The Astro marketing website builds to static files in `www/dist/`, which
-Cloudflare Workers serves with the settings in `www/wrangler.jsonc`. The
-deployed website does not run a Node.js server.
+The Astro marketing website builds to static files in `www/dist/`, served by
+Cloudflare Workers using `www/wrangler.jsonc` (no Node.js server in production).
 
-The build also writes the sitemap, `llms.txt`, and `index.md`, a Markdown copy of the
-homepage. `www/src/llms.ts` builds both text files from the product tour in
-`www/src/tour.ts` and the questions in `www/src/faq.ts`.
+Key pieces:
 
-The homepage sections are separate components, listed in order in
-`www/src/pages/index.astro`. They and the product tour share the screens in
-`www/src/tour.ts`, which come from `docs/public/screenshots` in light and dark.
-To use another capture, add its name to the glob in that file, then add an entry
-to `screens`. The tour shows the entries in the order they are listed.
+- **Homepage and tour**: `www/src/pages/index.astro` composes the homepage
+  sections. Both the homepage and product tour pull light/dark captures from
+  `docs/public/screenshots` via `www/src/tour.ts`. To use another capture, add its
+  name to the glob in that file, then add an entry to `screens`. The tour shows
+  entries in the order they are listed.
+- **Text copies and sitemap**: `www/src/llms.ts` generates `llms.txt` and
+  `index.md` (a Markdown copy of the homepage) from `www/src/tour.ts` and
+  `www/src/faq.ts`. The `@astrojs/sitemap` plugin in `www/astro.config.mjs`
+  writes the sitemap.
+- **Cropped screenshots**: `Screen.astro` shows a screen in a frame and opens it
+  in the tour. Pass a `region`, in the capture's own pixels, to show only part of
+  it, and a tighter `mobile` region for phones. Check the regions after
+  refreshing the screenshots, because a dashboard layout change moves what they
+  point at.
+- **Dashboard recordings**: demo videos in `www/public/films` are generated
+  from a disposable Docker environment with `ffmpeg` via
+  `node scripts/screenshots/cli.mjs film` (from `docs/`), using chapters from
+  `docs/scripts/screenshots/film.mjs` and metadata in `www/src/films.json`. Add a
+  name, such as `film publish`, to record only that film. `Film.astro` plays a
+  film, and its `shots` choose which part of the recording fills the frame at each
+  moment.
+- **Hero background**: `www/src/field.ts` draws the field of small logo lobes with
+  WebGL. Add `Field.astro` to a `data-field-scene` section, then mark the element
+  in front with `data-field-front` and the words to keep clear with
+  `data-field-quiet`. With `logo`, the lobes form one large logo, and a
+  `field:turn` event on the section lights its next lobe. The field stops off
+  screen, holds still for visitors who prefer reduced motion, and is a plain
+  background without WebGL.
+- **Roles and AI animations**: `www/src/workflows.ts` and `www/src/requests.ts`
+  draw lobes moving along the tracks in `www/src/track.ts`. Violet marks what you
+  or an allowed app can do. Keep the scopes and tools listed in `AiApps.astro` the
+  same as `internal/agentauth/scopes.go` and `internal/mcpserver`.
+- **Developer section**: `rows` in `Developers.astro` holds the position of each
+  field in the content type screenshot, so pointing at a field highlights its line
+  in the response. Update it when that screenshot changes.
+- **Dark sections**: the closing section and footer use the `night-theme` class,
+  which applies the dark colors in both themes.
+- **Installer link**: the install command downloads from `get.walnutcms.com`,
+  updated by the [release workflow](/docs/contributing/publishing-releases)
+  without a website deployment.
 
-`Screen.astro` shows a screen in a frame and opens it in the tour. Pass a
-`region`, in the capture's own pixels, to show only part of it at a readable
-size, and a tighter `mobile` region for phones. Check the regions after
-refreshing the screenshots, because a layout change in the dashboard moves what
-they point at.
-
-The animations are built from one shape, a lobe of the logo. Violet marks what you
-or an allowed app can do, and the text colour marks everything else.
-
-The hero and closing section sit on a field of small lobes, drawn with WebGL in
-`www/src/field.ts`. Add `Field.astro` to a `data-field-scene` section, then mark
-the element that stands in front with `data-field-front` and the words the field
-stays clear of with `data-field-quiet`. With `logo`, the lobes form one large logo
-where there is room beside the words, and a `field:turn` event on the section
-lights its next lobe. The field stops when it is off screen, shows a still frame
-when the visitor prefers reduced motion, and lowers its resolution or holds still
-on a device that cannot keep up. Without WebGL the background is plain.
-
-The recordings in `www/public/films` show the real dashboard with the demo
-content from the docs. With Docker running and ffmpeg on `PATH`, record them
-again from `docs/`:
+To build locally or audit dependencies:
 
 ```bash
-node scripts/screenshots/cli.mjs film          # every film
-node scripts/screenshots/cli.mjs film publish  # one film
+pnpm --dir www install --frozen-lockfile
+pnpm --dir www build
+pnpm --dir www audit
 ```
 
-The script starts a disposable environment, records both themes, and removes it.
-The steps of each film, and the `chapter` marks the page can jump to, are in
-`docs/scripts/screenshots/film.mjs`. Durations and chapter times are written to
-`www/src/films.json`. `Film.astro` plays a film, and its `shots` choose which part
-of the recording fills the frame at each moment, on wide and narrow screens.
-
-In the developer section, `rows` in `Developers.astro` gives the position of each
-field in the content type screenshot, so that pointing at a field can highlight
-its line in the response.
-
-The roles and AI sections draw lobes moving along tracks on a canvas, in
-`www/src/workflows.ts` and `www/src/requests.ts`. Both use the tracks and the
-animation loop in `www/src/track.ts`. The AI section is measured from the switches
-and tool names in `AiApps.astro`. Keep that list the same as the
-scopes in `internal/agentauth/scopes.go` and the tools in `internal/mcpserver`.
-
-The closing section and footer use the `night-theme` class, which applies the
-dark colours in both themes. The install command downloads the script from
-`get.walnutcms.com`, which the [release workflow](/docs/contributing/publishing-releases)
-updates without a website deployment.
-
-Install build dependencies with `pnpm --dir www install --frozen-lockfile`, then
-run `pnpm --dir www build` and deploy the contents of `www/dist/`. The build
-environment must include development dependencies, including when building for
-production. Production dependency audits cover runtime dependencies; use
-`pnpm --dir www audit` to inspect the build tools as well.
+The build environment must include development dependencies (even for production
+builds); deploy the contents of `www/dist/`.
 
 ---
 

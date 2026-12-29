@@ -6,9 +6,13 @@ icon: Tags
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Taxonomies provide categorization and tagging for content entries. Each site can define multiple taxonomies in flat or hierarchical mode.
+Taxonomies let you organize content entries with categories and tags. Each site
+can define multiple taxonomies in either flat mode (like tags) or hierarchical
+mode (like nested categories), and translate term names and slugs into each site
+locale.
 
-Base path:
+All taxonomy endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access. Base path:
 
 ```
 /api/admin/{site}/taxonomies
@@ -80,8 +84,8 @@ Returns one page of the taxonomy's terms, ordered by name.
 |-----------|---------|---------|---------------------------------------------------------|
 | `limit`   | integer | `20`    | Page size, up to `100`. Other values use the default    |
 | `offset`  | integer | `0`     | Number of terms to skip                                 |
-| `search`  | string  | —       | Case-insensitive match against the name or slug         |
-| `ids`     | string  | —       | Comma-separated term IDs. Returns only these terms, and leaves out IDs that do not exist |
+| `search`  | string  | None    | Case-insensitive match against the name or slug         |
+| `ids`     | string  | None    | Comma-separated term IDs. Returns only these terms, and leaves out IDs that do not exist |
 
 The response's `meta` holds `total`, `limit`, `offset`, and `hasMore`.
 
@@ -156,7 +160,7 @@ locale, and `taxonomy[key]=slug` filters match translated or default slugs.
 
 ### Flat mode
 
-Flat taxonomies work like tags — terms exist as a flat list with no hierarchy. Use this for free-form tagging where any term can be applied independently.
+Flat taxonomies work like tags: terms exist as a flat list with no hierarchy. Use this for free-form tagging where any term can be applied independently.
 
 ```json
 {
@@ -168,7 +172,7 @@ Flat taxonomies work like tags — terms exist as a flat list with no hierarchy.
 
 ### Hierarchical mode
 
-Hierarchical taxonomies work like categories — terms can have parent-child relationships, forming a tree structure.
+Hierarchical taxonomies work like categories: terms can have parent-child relationships, forming a tree structure.
 
 ```json
 {

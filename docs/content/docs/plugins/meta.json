@@ -1,6 +1,6 @@
 {
   "title": "Plugins",
-  "description": "Built-in and sidecar plugins",
+  "description": "Built-in features and isolated sidecar plugins",
   "icon": "Puzzle",
   "root": true,
   "pages": [

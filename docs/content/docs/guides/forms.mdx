@@ -7,80 +7,55 @@ icon: FileInput
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Forms are site-specific data collection tools with flexible schemas. Use them for contact forms, surveys, registrations, or any custom data collection — without building separate endpoints.
+Forms let you collect submissions from visitors on your website (such as contact messages, newsletter sign-ups, surveys, or event registrations) and manage all the responses directly inside WalnutCMS, without building custom form backends.
 
-## Creating forms
+## Create a form
 
-Create forms on the **Forms** page in the dashboard or through the API.
+Open **Forms** in the dashboard and click **New form** (or create one through the API).
 
 <Screenshot name="form-editor" alt="The form editor with the details card collapsed to a summary of name, endpoint and status, and the list of fields with their type and whether each is required." />
 
-| Field | Description |
-|---|---|
-| `name` | Display name in the dashboard |
-| `slug` | URL-friendly identifier (used in the public endpoint). Generated from the name when left blank |
-| `description` | Optional internal notes for editors |
-| `is_active` | Whether the endpoint accepts submissions |
-| `schema` | Required field schema used to validate submissions |
-| `settings` | Optional JSON object for behavior like honeypot detection |
+Each form has:
+
+- **Name:** The display name shown in the dashboard.
+- **Slug:** The URL-friendly identifier used in the form's public submission address (generated automatically from the name if left blank).
+- **Description:** Optional internal notes for your team.
+- **Active:** Turns submissions on or off.
+- **Fields:** The questions your form asks visitors. Every form needs at least one field.
+- **Settings:** Optional behavior such as a hidden [spam trap field](#spam-detection), set through the API.
 
 <Callout type="info">
-The dashboard editor includes a field builder for adding, removing, reordering, and configuring form fields. The details section and each field collapse to a one-line summary, so a long form stays easy to scan. Settings such as the honeypot field can also be managed through the API.
+In the dashboard form builder, you can add, remove, reorder, and configure fields without writing code. The details card and each field collapse to a one-line summary so long forms stay easy to scan.
 </Callout>
 
-## Form schema
+## Form fields
 
-The schema is the canonical definition of the fields a form accepts. WalnutCMS normalizes it when an administrator saves the form and validates every public submission against it. A form must have at least one field.
+Supported field types:
+
+| Field type | What visitors submit |
+|---|---|
+| **Short answer** (`text`) | Short text, up to 1,000 characters |
+| **Paragraph** (`textarea`) | Longer multi-line text, up to 64 KB |
+| **Email** (`email`) | A valid email address |
+| **Phone** (`phone`) | A phone number (international formats supported) |
+| **Number** (`number`) | Any number. A number sent as text, such as `"42"`, is saved as a number |
+| **Dropdown** (`select`) | One choice from a list of 1 to 100 options, each with a different value |
+| **Checkbox** (`checkbox`) | Checked or unchecked (a required checkbox must be checked) |
+| **Date** (`date`) | A calendar date in `YYYY-MM-DD` format |
+
+A form can have up to 50 fields. Field keys must be unique, up to 64 characters long, and use only lowercase letters, numbers, and underscores. Empty answers on optional fields are ignored, and submissions with missing required answers, unknown fields, or invalid formats are rejected (`422 Unprocessable Entity`).
+
+If you are creating forms via the API, here is what a simple contact form schema looks like:
 
 ```json
 {
   "fields": [
-    {
-      "key": "name",
-      "label": "Full Name",
-      "type": "text",
-      "required": true
-    },
-    {
-      "key": "email",
-      "label": "Email Address",
-      "type": "email",
-      "required": true
-    },
-    {
-      "key": "message",
-      "label": "Your Message",
-      "type": "textarea",
-      "required": true
-    }
+    { "key": "name", "label": "Full Name", "type": "text", "required": true },
+    { "key": "email", "label": "Email Address", "type": "email", "required": true },
+    { "key": "message", "label": "Your Message", "type": "textarea", "required": true }
   ]
 }
 ```
-
-Supported field types:
-
-| Type | Accepted submission value |
-|---|---|
-| `text` | String up to 1,000 characters |
-| `textarea` | String up to 64 KiB |
-| `email` | Valid email address |
-| `phone` | International-friendly phone string |
-| `number` | JSON number or numeric string |
-| `select` | One configured option value |
-| `checkbox` | JSON boolean; a required checkbox must be `true` |
-| `date` | String in `YYYY-MM-DD` format |
-
-Keys must be unique, at most 64 characters, and contain only lowercase letters, numbers, and underscores. A form can define at most 50 fields. Dropdown fields require between 1 and 100 `{ "label", "value" }` options with unique values; other field types must not define options. Empty optional values are dropped, and numeric strings submitted to `number` fields are stored as numbers.
-
-<Callout type="warn">
-Submissions with missing required fields, unknown keys, or invalid values are rejected with `422 Unprocessable Entity`.
-</Callout>
-
-## Form settings
-
-| Setting | Description |
-|---|---|
-| `honeypot_field` | Field name used for spam detection (hidden from users) |
 
 ## Emails
 
@@ -160,67 +135,53 @@ The frontend reads the labels in a visitor's language with
 `GET /api/v1/{site}/form/{formId}?locale=fr`, which walks the language's
 fallback chain. See [Public content](/docs/api/public-content#get-a-form).
 
-## Public submission
+## Connect your website (for developers)
 
 <FormSubmissionDiagram />
 
-Submit forms via the public endpoint:
+Your website submits answers to the form's public endpoint:
 
 ```
 POST /api/v1/{site}/form/{formId}
 ```
 
-The `{formId}` can be either the form's **UUID** or its **slug**. The request body should be a single JSON object matching your form schema. Add `?locale=` with the visitor's language to record it on the response. A field that fails validation returns `422` with the field name and a stable reason, such as `required` or `invalid_email`, for the frontend to show in the visitor's language. A successful submission returns `201 Created` with the response `id` and `submitted_at`; an inactive form returns `403 Forbidden`. The route is rate-limited to 20 requests per minute per client IP.
+`{formId}` can be either the form's ID or its slug. Send a JSON object matching the form's field keys, and optionally add `?locale=` to record the visitor's language.
+
+- A valid submission returns `201 Created` with the response `id` and `submitted_at`.
+- Missing or invalid fields return `422` with the field key and a short reason code (such as `required` or `invalid_email`) so your site can display a friendly message in the visitor's language.
+- Inactive forms return `403 Forbidden`.
+- Each submission can be up to **1 MB** (larger requests return `413 Payload Too Large`), and visitors are rate-limited to 20 submissions per minute per IP address.
 
 <Callout type="info">
-The public REST form submission route is open and is not wrapped by the site API
-key middleware used by public content endpoints. It still requires the site to be
-active and its API mode to allow REST. GraphQL `submitForm` follows the GraphQL
-endpoint's API-key policy instead.
-</Callout>
-
-<Callout type="warn">
-Each submission is limited to **1 MB** of payload data. Requests exceeding this limit will be rejected with a `413 Payload Too Large` response.
+Public REST form submissions do not require a site API key (the site just needs to be active with REST enabled), so browser forms can submit directly. If you submit forms through GraphQL (`submitForm`), it follows your site's GraphQL API-key policy instead.
 </Callout>
 
 ## Spam detection
 
-WalnutCMS uses a **honeypot field** for spam detection:
+WalnutCMS catches automated spam using a **honeypot field**, which is an invisible trap input that real visitors never see or fill in, while spam bots fill it automatically.
 
 <Steps>
 <Step>
-### Set honeypot [!toc]
-Set `honeypot_field` in the form settings (e.g., `website_url`).
+### Choose a honeypot field name [!toc]
+Set `honeypot_field` in the form's `settings` through the [Forms API](/docs/api/forms#update-form); the dashboard has no control for it. Pick a name that none of your real fields use (for example, `website_url`).
 </Step>
 <Step>
-### Hide field [!toc]
-Your frontend should render this field but hide it with CSS (e.g., `display: none`).
+### Hide it on your website [!toc]
+Include that input in your website's HTML form, but hide it visually with CSS (for example, `display: none`) so human visitors skip it.
 </Step>
 <Step>
-### Bot detection [!toc]
-Bots fill in hidden fields; humans skip them.
-</Step>
-<Step>
-### Spam marking [!toc]
-If a submission contains a value in the honeypot field, it is saved with `is_spam: true`.
+### Automatic spam filtering [!toc]
+If a submission arrives with any text in that hidden field, WalnutCMS automatically flags it as spam (`is_spam: true`) and skips email notifications. The trap field is removed before the other answers are checked, so sending it empty never causes an error.
 </Step>
 </Steps>
 
 <Callout type="info">
-The honeypot key must be separate from all schema field keys. It is removed before schema validation, including when a legitimate submission sends it as an empty string. Submissions marked as spam are still saved for review. Spam responses are deleted after **7 days**; legitimate responses are never deleted by retention cleanup.
+Submissions flagged as spam are still saved in the dashboard for **7 days** so you can review them in case anything was caught by mistake, then removed automatically. Normal (non-spam) responses are never deleted automatically.
 </Callout>
 
-## Response metadata
+## Captured details
 
-Each submission automatically captures metadata:
-
-| Field | Description |
-|---|---|
-| `ip` | Submitter's IP address |
-| `user_agent` | Browser/client user agent string |
-| `referer` | Page that referred the submission |
-| `origin` | Request origin header |
-| `submitted_at` | Timestamp of submission |
+Alongside the visitor's answers, WalnutCMS automatically saves basic context for each submission: the visitor's IP address (`ip`), browser and device info (`user_agent`), the page they came from (`referer`), the website origin (`origin`), and the submission time (`submitted_at`).
 
 ## Response management
 

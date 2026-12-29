@@ -6,8 +6,9 @@ icon: Gauge
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-WalnutCMS limits how often a client can call sensitive or expensive endpoints.
-Limits are counted per client IP address unless noted, in fixed windows.
+WalnutCMS rate-limits sensitive and resource-intensive endpoints to protect your
+instance from abuse. Unless noted otherwise, limits are counted per client IP
+address in fixed time windows.
 
 | Endpoint | Limit |
 |---|---|
@@ -47,11 +48,12 @@ The API answers `429 Too Many Requests`. Responses can include:
 
 Wait for `Retry-After` before sending the request again.
 
-<Callout type="warn" title="Behind a reverse proxy or with several replicas">
-- Client IP addresses come from proxy headers only when
+<Callout type="warn" title="Behind a reverse proxy or multiple API servers">
+- Client IP addresses are read from proxy headers only when
   [`TRUSTED_PROXY_HOPS` or `TRUSTED_PROXY_CIDRS`](/docs/self-hosting/environment#secrets-and-proxies)
-  is set. Otherwise every request counts against the proxy's address.
-- Each API process counts on its own, so the effective limit grows with the
-  number of API replicas. Put a rate limiter at the edge in front of scaled
-  deployments. See [Scaling](/docs/self-hosting/scaling).
+  is configured. Otherwise every request counts against the proxy's address.
+- Each API server tracks rate limits in its own memory, so the effective limit
+  scales with the number of running servers. Put a rate limiter at your edge or
+  reverse proxy in front of multi-server deployments. See
+  [Scaling](/docs/self-hosting/scaling).
 </Callout>

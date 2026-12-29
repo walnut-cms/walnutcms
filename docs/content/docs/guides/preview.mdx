@@ -1,99 +1,99 @@
 ---
 title: Preview
-description: Open a saved draft on the site's own frontend before it is published.
+description: See how a saved draft looks on your live website design before publishing it.
 icon: Eye
 ---
 
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-**Preview** opens an entry's saved draft on the site's frontend, in a new tab, styled exactly as it will be published. It is for CMS users only: a preview link works for ten minutes and cannot be shared with people outside the CMS.
+**Preview** opens a saved draft on your real website in a new browser tab, styled exactly as visitors will see it once published. Only signed-in editors can create a preview link, and it stops working after ten minutes. Until then, anyone who has the link can see the draft, so share it with care.
 
-## How it stays private
+## Open a preview (for editors)
 
-The public API never serves a draft for a preview token alone. A read needs **both**:
+Click **Preview** next to **Save** in the entry editor. Any unsaved changes are saved first; if saving fails, the preview will not open. Your website then opens in a new tab showing the saved draft. After making further edits, save again and refresh the preview tab (as long as the ten-minute link has not expired).
 
-- a short-lived **preview token** (`cmsp_…`), minted when a signed-in editor clicks **Preview**, and
-- one of the site's **API keys**, which only the frontend server holds.
+If preview has not been set up yet, clicking **Preview** tells you what is missing (such as a preview URL, an API key, or a preview path) and links straight to the setting. Archived entries cannot be previewed. If nothing opens when you click **Preview**, check that your browser allows pop-ups for the dashboard.
 
-The token travels in the `X-Preview-Token` header. Browsers cannot send that header cross-origin, so draft reads always happen on the frontend server, next to the API key. A leaked preview URL is useless without the key, and the token expires after ten minutes either way.
+A preview always shows the entry's newest version (the draft, or the scheduled version if there is no newer draft, or the published version). Author and publish date come from that version too; an entry that has never been published has no date until you set one manually. Only the entry you are previewing shows draft changes. Lists, referenced entries, and other items on the page continue to show published content.
 
-The CMS also checks, on every preview read, that the entry is not archived, that its content type is still public, and that the editor who opened the preview may still view the site's content. Preview responses are never cached.
+## How drafts stay private
 
-## Set up preview
+WalnutCMS never exposes drafts to the public internet. Reading a draft requires **two secrets together**:
+
+- A temporary **preview token** (`cmsp_…`), created for ten minutes when a signed-in editor clicks **Preview**.
+- One of the site's **API keys**, stored safely on your website's server (never in browser code).
+
+The token cannot be used to read drafts straight from the CMS without the API key. Your website adds that key for whoever opens the link, though, so treat a preview link like the draft itself: anyone you send it to can see the draft until the ten minutes are up. On every preview load, WalnutCMS also verifies that the entry is not archived, its content type is public, and the editor who opened the preview still has access to the site. Preview pages are never cached.
+
+## Set up preview (for admins and developers)
 
 <Steps>
 <Step>
-### Create an API key [!toc]
-Preview needs an active API key, even on a public site. Create one in the site's **API keys** section and give it to the frontend server, for example as `CMS_API_KEY`. See [API access](/docs/guides/api-access#api-keys).
+### Create a site API key [!toc]
+Preview requires an active API key, even if your site's published content is public. Create one in the site's **API keys** section and store it on your website server (for example as `CMS_API_KEY`). See [Public API access](/docs/guides/api-access#api-keys).
 </Step>
 <Step>
-### Add the preview route to the frontend [!toc]
-The frontend needs a route that receives the token and starts a preview session. The [site templates](#frontend-route) include one at `/api/preview`.
+### Add a preview endpoint to your website [!toc]
+Your website needs a small server route (such as `/api/preview`) that receives the preview token and turns on preview mode. The included [starter templates](#for-developers-frontend-setup) already have this built in.
 </Step>
 <Step>
-### Set the preview URL [!toc]
-In the site's settings, open **Preview** and enter the full URL of that route, such as `https://example.com/api/preview`. It must use `https`; plain `http` works only for `localhost`, `127.0.0.1`, and `::1`. The URL cannot hold credentials, a fragment, or its own `token` parameter, because the CMS adds that. Leave it empty to turn preview off.
+### Enter the Preview URL in WalnutCMS [!toc]
+In your site's settings, open **Preview** and paste the full URL of that route (for example, `https://example.com/api/preview`). It must use `https://` (plain `http://` is allowed only for local testing on `localhost`, `127.0.0.1`, or `::1`). Do not include a password, `#` fragment, or `token` query parameter, because WalnutCMS adds `?token=...` automatically. Leave the field empty to turn preview off.
 </Step>
 <Step>
-### Set a preview path per content type [!toc]
-In the content type editor, under **Languages and preview**, set **Preview path** to where the frontend shows an entry, such as `/articles/{slug}`. Types without a page, such as authors, leave it empty.
+### Set a Preview path on each content type [!toc]
+In the content type editor under **Languages and preview**, enter **Preview path** to tell WalnutCMS where entries of that type live on your site (for example, `/articles/{slug}`). Leave it blank for content types that do not have their own web page (such as author bios or footer snippets).
 </Step>
 </Steps>
 
-A preview path starts with `/`, holds a path only, and can use these placeholders. Each value is URL-escaped.
+A preview path must start with `/` and can include these placeholders (each value is automatically URL-encoded):
 
-| Placeholder | Value |
+| Placeholder | Replaced with |
 |---|---|
-| `{slug}` | The entry's draft slug |
+| `{slug}` | The entry's draft URL slug |
 | `{id}` | The entry ID |
-| `{locale}` | The entry's locale, such as `fr` |
+| `{locale}` | The entry's language code, such as `fr` |
 | `{type}` | The content type key |
 
 For example, `/{locale}/events/{slug}` sends a French event draft to `/fr/events/summer-fair`.
 
-## Open a preview
+## For developers: frontend setup
 
-Click **Preview** next to **Save** in the editor. Unsaved changes are saved first; if the save fails, the preview does not open. The frontend then opens in a new tab showing the saved draft. Refresh the tab after another save to see the new draft, until the link expires.
-
-When preview is not set up, the button opens a note that names what is missing (a preview URL, an API key, a preview path, or public access for the content type) with a link to the setting. Archived entries have no **Preview** button. If nothing opens, allow pop-ups for the dashboard in your browser.
-
-A preview shows the entry's newest version: the draft, else the scheduled version, else the published one. Its author and published date come from that version too; an entry that was never published has no date until one is set by hand. Only the previewed entry is a draft. Lists, references, and media on the page show published content.
-
-## Frontend route
-
-The frontend exchanges the token for the page to show, then reads the draft with the token and its API key.
+When an editor clicks **Preview**, your website's preview route exchanges the token for the page path, saves the token in a secure server cookie, and redirects the browser to that page.
 
 ```text
 Editor clicks Preview
-  → CMS mints token T (10 minutes)
-  → browser opens  {preview URL}?token=T
-Frontend /api/preview
-  → GET /api/v1/{site}/preview          X-API-Key + X-Preview-Token: T
-  ← { entry_id, type_key, locale, slug, path, expires_at }
-  → turn on draft mode, store T in an httpOnly cookie until expires_at
-  → redirect to path
-Frontend page
-  → GET /api/v1/{site}/content/{type}/{slug}   X-API-Key + X-Preview-Token: T
-  ← the draft, with a preview block, never cached
+  → CMS creates temporary token T (valid for 10 minutes)
+  → Browser opens {preview URL}?token=T
+
+Website /api/preview route
+  → Calls GET /api/v1/{site}/preview with X-API-Key + X-Preview-Token: T
+  ← Receives { entry_id, type_key, locale, slug, path, expires_at }
+  → Enables draft mode, stores T in an httpOnly cookie until expires_at
+  → Redirects browser to path
+
+Website page render (on server)
+  → Calls GET /api/v1/{site}/content/{type}/{slug} with X-API-Key + X-Preview-Token: T
+  ← Receives the draft entry (with a preview object, never cached)
 ```
 
-Redirect only to the `path` the CMS returns, and only on your own origin. Never redirect to a path from the query string.
+Always redirect only to the `path` returned by WalnutCMS on your own domain, never to a path passed in the query string.
 
-The `rest-news` and `graphql-news` templates in `site-template/` implement this with Next.js Draft Mode:
+The `rest-news` and `graphql-news` starter templates in `site-template/` implement this using Next.js Draft Mode:
 
-- `src/app/api/preview/route.ts` starts the session.
-- `src/lib/cms.ts` sends `X-Preview-Token` from the `cms_preview` cookie while Draft Mode is on.
-- A banner offers **Exit preview**, which turns Draft Mode off and clears the cookie.
-- When a token expires mid-session, the CMS answers `401 preview_token_invalid`, and the template drops back to the published page.
+- `src/app/api/preview/route.ts` verifies the token and starts Draft Mode.
+- `src/lib/cms.ts` forwards `X-Preview-Token` from the `cms_preview` cookie while Draft Mode is active.
+- A banner lets editors click **Exit preview** to leave Draft Mode and clear the cookie.
+- If the token expires mid-session, WalnutCMS returns `401 preview_token_invalid` and the template falls back to the published page.
 
 <Callout type="warn">
-Keep the API key on the server. A frontend that reads the CMS from the browser cannot show previews, because the browser can send neither the key safely nor the `X-Preview-Token` header.
+Keep the site API key on your server. A purely browser-side site cannot render previews, because browsers cannot safely hold the API key or send `X-Preview-Token` cross-origin.
 </Callout>
 
-## What a preview response looks like
+### Preview response shape
 
-A content read that served a draft carries a `preview` block, which normal reads never have:
+When the public API returns a draft, it adds a `preview` object that normal published responses do not include:
 
 ```json
 {
@@ -111,15 +111,15 @@ A content read that served a draft carries a `preview` block, which normal reads
 }
 ```
 
-A slug that is neither the entry's draft slug nor its published slug gets normal published content, so links inside a preview session keep working. So does a read of another language that has its own published translation. See [Public content](/docs/api/public-content#preview) for the full rules.
+Requests for other slugs or other published translations during a preview session return normal published content so navigation links keep working. See [Public content](/docs/api/public-content#preview) for full API details.
 
-## Errors
+### Common error codes
 
-| Code | Where | Meaning |
+| Code | Where it appears | Meaning |
 |---|---|---|
-| `preview_not_configured` | Editor | The site has no preview URL, or the type has no preview path. |
-| `preview_requires_api_key` | Editor, public API | The site has no active API key, or the frontend sent none. |
+| `preview_not_configured` | Editor | The site has no preview URL, or this content type has no preview path. |
+| `preview_requires_api_key` | Editor or Public API | The site has no active API key, or the website did not send one. |
 | `entry_archived` | Editor | Archived entries cannot be previewed. |
-| `preview_token_invalid` | Public API | The token is unknown, expired, from another site, for an archived entry or a type that is no longer public, or its editor may no longer view the site's content. |
+| `preview_token_invalid` | Public API | The token is expired, invalid, from another site, for an archived entry or private type, or the editor lost access. |
 
-Opening a preview is limited to 30 links per minute per user and is recorded in the audit log with the entry, its locale, and the expiry time. The token itself is never logged.
+Editors can open up to 30 preview links per minute. Every preview is recorded in the audit log with the entry, language, and expiry time (the token itself is never logged).

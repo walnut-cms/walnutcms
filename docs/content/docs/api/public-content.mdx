@@ -6,10 +6,14 @@ icon: Share2
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The public content API provides read-only REST access to published content. A site's
-explicit access mode determines whether a key is required: `public` allows
-unauthenticated reads; `api_key_required` requires a valid active site key even if
-all previously issued keys have been revoked. GraphQL is available separately at
+Use the public content API to fetch published entries, locales, and forms from
+any website, mobile app, or static site generator over REST. You do **not** need
+an admin login or device-proof session to call these routes.
+
+A site's access mode controls whether a site API key is needed: `public` allows
+unauthenticated reads, while `api_key_required` requires a valid active site key
+(`X-API-Key` or `Authorization: Bearer <key>`) even if all previously issued
+keys have been revoked. GraphQL is available separately at
 `/api/v1/{site}/graphql`.
 
 Base path:
@@ -18,12 +22,26 @@ Base path:
 /api/v1/{site}/content/{typeKey}
 ```
 
+### Quick example
+
+Fetch the latest 10 published articles from a public site:
+
+```js
+const res = await fetch(
+  'https://cms.example.com/api/v1/my-site/content/article?limit=10&include=taxonomies'
+);
+const { data, meta } = await res.json();
+```
+
+If your site is in `api_key_required` mode, add the `X-API-Key: cmsk_...` (or
+`Authorization: Bearer cmsk_...`) header.
+
 <Callout type="info" title="{site} means site ID">
-`{site}` is the immutable site ID stored in `sites.id`, not the editable site name shown in the dashboard.
+`{site}` is the immutable site ID assigned when the site was created, not the editable display name shown in the dashboard.
 </Callout>
 
 <Callout type="info" title="Active sites only">
-Public routes load the site with `is_active = true` before protocol selection, API-key auth, caching, REST, GraphQL, or form submission. Inactive and nonexistent sites both return identical `404 not_found` (`Site not found`). Admin and plugin APIs can still access inactive sites.
+Public routes require the site to be active before protocol selection, API-key authentication, caching, REST, GraphQL, or form submission. Inactive and nonexistent sites both return identical `404 not_found` (`Site not found`). Admin and plugin APIs can still access inactive sites.
 </Callout>
 
 <Callout type="info" title="API mode">
@@ -81,7 +99,7 @@ GET /api/v1/{site}/content/{typeKey}?fields=title,excerpt,cover_image
 ```
 
 A list page rarely needs whole article bodies, so selecting fields can make its
-response many times smaller. The other fields are never read from the database.
+response many times smaller because unselected fields are skipped.
 Each item's `id`, `slug`, `display_title`, dates, and locale are always returned,
 unknown field keys are ignored, and related data is only expanded for the fields
 you select. A request can name up to 100 fields.
@@ -95,8 +113,8 @@ GET /api/v1/{site}/content/{typeKey}?include=taxonomies,media,references,localiz
 ```
 
 `localizations` lists each item's published translations as `{locale, slug}`,
-for `hreflang` links and language switchers. It costs one extra query, so it is
-off by default.
+for `hreflang` links and language switchers. Because it requires extra lookup
+work, it is off by default.
 
 `author` adds the byline as `{id, name, avatar_url, bio}`. It is left out when
 the content type does not [show bylines](/docs/guides/content-types#bylines),
@@ -145,6 +163,11 @@ GraphQL JSON content fields inherit the same enriched resolved value.
   }
 }
 ```
+
+Rich-text fields (like `fields.content` above) are returned as structured JSON
+in ProseMirror/TipTap document format (`{"type": "doc", "content": [...]}`),
+which you can render to HTML or components with any TipTap or ProseMirror
+renderer.
 
 ## Get single entry
 
@@ -395,13 +418,13 @@ A field that fails validation returns `422 validation_error` with
 `unknown_field`, `field_name_too_long`, or `too_many_fields`.
 
 <Callout type="info" title="Spam protection">
-Form submissions support honeypot spam detection. If the configured honeypot field is filled in, the response is marked as spam and still stored. Spam responses are retained for 7 days, then deleted by the elected worker. Legitimate responses are never deleted by that cleanup.
+Form submissions support honeypot spam detection: a hidden form field that real visitors leave blank and automated spam bots tend to fill in. If the configured honeypot field is filled in, the response is marked as spam and still stored. Spam responses are retained for 7 days and then deleted automatically in the background. Legitimate responses are never deleted by that cleanup.
 </Callout>
 
 ## Response format
 
 Paginated content lists return a `data` and `meta` envelope. Zero-valued metadata
-fields are omitted by the response helper, so an empty first page can look like:
+fields are omitted from the JSON response, so an empty first page can look like:
 
 ```json
 {

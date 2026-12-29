@@ -7,127 +7,166 @@ icon: Download
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The Ghost importer is a [sidecar plugin](/docs/plugins) that imports a Ghost
-content JSON export or a full Ghost backup ZIP. Imports are safe to repeat:
-running one again updates or skips what is already there instead of creating
-duplicates.
+If you are moving a blog from Ghost to WalnutCMS, the Ghost importer brings over
+your posts, public tags, authors, and images from a Ghost export file or full
+backup. It runs as a separate, isolated import plugin (a
+[sidecar plugin](/docs/plugins)), so it never needs access to your Ghost admin
+account.
 
-A backup can supply bundled `content/images` files. With JSON-only exports, or
-when a referenced image is absent from the backup, the migrator can download
-media from the old publication through the plugin egress proxy.
+Imports are safe to repeat: WalnutCMS keeps track of what has already been
+imported, so running an import again updates or skips existing items instead of
+creating duplicates.
+
+A full Ghost backup ZIP already includes your `content/images` folder. If you
+upload a JSON-only export instead, or if a post links to an image that is not in
+the backup, the importer can download those images from your old site using the
+CMS's outgoing internet access for plugins (the plugin egress proxy).
 
 <Callout type="warn">
 Member-only, paid, tier-restricted, and email-only posts are imported as drafts
-with warnings. The CMS cannot preserve Ghost access policies, so these entries
-are never published automatically.
+with warnings. Because WalnutCMS does not recreate Ghost membership tiers, these
+posts are never published automatically.
 </Callout>
 
-## Migrated content
+## What gets migrated
 
 - Regular published, draft, and scheduled posts.
-- Public tags and post assignments.
-- The primary Ghost author, mapped to an existing CMS user by email.
-- Title, slug, custom excerpt, meta description, publication date, rich content,
-  featured image, and inline images.
-- Modern Lexical plus legacy HTML and Mobiledoc content on a best-effort basis.
+- Public tags and which posts they belong to.
+- The primary Ghost author, matched to an existing WalnutCMS user by email.
+- Title, URL slug, custom excerpt, meta description, publication date, rich
+  content, featured image, and inline images.
+- Content written in Ghost's modern Lexical editor, as well as legacy HTML and
+  older Mobiledoc posts, converted on a best-effort basis.
 
 Pages, members, subscriptions, tiers, newsletters, comments, routes, redirects,
 themes, internal `#tags`, and secondary authors are not migrated. Featured-post
-flags, custom templates, canonical URLs, and separate SEO titles are omitted
-because the target article schema has no equivalent fields.
+flags, custom templates, canonical URLs, and separate SEO titles are also
+skipped because the default WalnutCMS article layout does not have matching
+fields for them.
 
-## Prepare an export
+## Export your content from Ghost
 
-Use Ghost Admin's content export action to download a `.json` file. For an
-offline migration with media, run `ghost backup` and keep its `.zip` intact.
-The migrator accepts direct Ghost JSON and the optional `db` wrapper. ZIP files
-are inspected without extracting them.
+In Ghost Admin, use the content export option to download a `.json` file. If you
+want an offline migration that bundles your images, ask your site administrator
+to run `ghost backup` on your Ghost server and keep the resulting `.zip` file
+intact.
 
-## Run the migration
+The importer accepts standard Ghost JSON files (with or without the optional
+`db` wrapper) and reads `.zip` backups directly, so you do not need to unzip
+anything.
+
+## Run the migration in the dashboard
+
+Before you begin, a super admin or developer needs to build and install the
+Ghost Migrator plugin package once. If it is already installed on your site,
+jump straight to **Start the import**.
 
 <Steps>
 
 <Step>
-### Build and install [!toc]
+### Install the plugin package (one-time setup) [!toc]
 
-Run `make ghost-migrator-package`. In **Plugins → Sidecar**, install
-`build/ghost-migrator.cms-plugin.zip` and select the target site.
+A super admin or developer builds the package with
+`make ghost-migrator-package`, then goes to **Plugins → Sidecar**, uploads
+`build/ghost-migrator.cms-plugin.zip`, and selects the target site.
 </Step>
 
 <Step>
-### Approve and enable it [!toc]
+### Approve permissions and enable it [!toc]
 
-Click **Review permissions** on **Ghost Migrator** and approve what it asks
-for: `content:import`, `media:import`, and `network:public` for media downloads.
-Then enable it. Each import starts the migrator with its own short-lived,
-site-scoped token; admins do not copy or manage plugin credentials.
+Open **Ghost Migrator** and click **Review permissions**. Approve the three
+permissions it requests: importing content (`content:import`), uploading media
+(`media:import`), and downloading images from public websites
+(`network:public`). Then turn the plugin on.
+
+Each import runs with its own temporary, site-specific token created
+automatically by WalnutCMS, so you do not need to copy or manage credentials.
 </Step>
 
 <Step>
-### Queue the import [!toc]
+### Start the import [!toc]
 
-Choose **New import**, select the Ghost `.json` or `.zip`, configure author and
-media options, and start. The Plugins screen shows progress and final totals.
+Click **New import**, upload your Ghost `.json` export or `.zip` backup, fill in
+the author and media options below, and start the job. The **Plugins** page
+shows live progress and the final counts when it finishes.
 </Step>
 
 <Step>
-### Review [!toc]
+### Review the results [!toc]
 
-Review restricted drafts, conversion warnings, missing media, and author
-fallbacks before publishing. The run log under **Run history** ends with every
-entry that needs review, with each warning, and every media file that could
-not be imported, with the reason. Queue the same source again to retry safely.
+Check any restricted drafts, formatting warnings, missing images, or author
+fallbacks before publishing. Open **Run history** to read the log: the bottom of
+the log lists every post that needs attention (along with its warnings) and
+every media file that could not be imported (along with why).
+
+If you fix an issue (such as updating the author map or media URL), you can run
+an import with the same file again safely.
 </Step>
 
 </Steps>
 
-## Options
+## Import options
 
-| Option | Description |
+| Option | What it does |
 |---|---|
-| Ghost export or backup | Native content `.json` or full backup `.zip`. |
-| Media base URL | Resolves the publication's own media (relative and `__GHOST_URL__` URLs) that a backup does not contain. Images on other hosts are downloaded from their own URLs. |
-| Default author email | Existing CMS user used when no mapping matches, or when the mapped user is not an active user with access to the site. |
-| Author map | Comma-separated `ghost@email=cms@email` mappings. |
+| **Ghost export or backup** | The Ghost `.json` export or full `.zip` backup file to import. |
+| **Media base URL** | Where to download images belonging to your publication (relative links and `__GHOST_URL__` links) if they are not inside a backup ZIP. Images hosted on other websites are downloaded from their own addresses. |
+| **Default author email** | An existing WalnutCMS user to assign as the author whenever no author mapping matches, or when a mapped user is inactive or does not have access to the site. |
+| **Author map** | Pairs of Ghost and WalnutCMS emails separated by commas, like `ghost@email=cms@email`. |
 
-The admin who started the import is the final author fallback. Users are never
-created. Running the import again with a corrected author map reassigns the
-entries it created. For multiple-author posts, only the first author by Ghost
-sort order is kept.
+If no author matches and no default author is set, the person who started the
+import is assigned as the author. The importer never creates new user accounts.
+If you want to fix author assignments later, simply run the import again with an
+updated author map. For posts with multiple authors in Ghost, only the first
+author is kept.
 
-## Content and status mapping
+## How content and statuses carry over
 
-Lexical is preferred, followed by HTML, Mobiledoc, and plain text. Text,
-headings, lists, quotes, code, links, images and galleries (with alt text and
-captions), bookmarks, buttons, callouts, toggles, header and product cards, and
-HTML and Markdown cards receive a safe editor-compatible representation. The
-editor has no embed, audio, video, or file block, so those cards become links
-with a warning. The paywall marker is dropped; signup and email-only cards are
-removed with a warning. Other unsupported cards preserve readable text or URLs
-when possible and create a warning. Links to the publication itself
-(`__GHOST_URL__/...`) become root-relative links. Scripts and unsafe URLs are
-not retained.
+When a post contains more than one saved format, the importer prefers Ghost's
+modern Lexical format first, then HTML, then older Mobiledoc content, and
+finally plain text.
 
-| Ghost status | CMS result |
+Standard formatting (paragraphs, headings, lists, quotes, code, links, images
+and galleries with alt text and captions, bookmarks, buttons, callouts, toggles,
+header and product cards, and HTML or Markdown cards) is converted into clean,
+editable content. Because the WalnutCMS editor does not have embed, audio,
+video, or file blocks, those cards are turned into links with a warning. Paywall
+markers are removed, and signup or email-only cards are removed with a warning.
+Other unsupported cards keep their readable text or links when possible and add
+a warning. Links pointing back to your publication (`__GHOST_URL__/...`) become
+root-relative links, and scripts or unsafe URLs are stripped out.
+
+| Ghost status | Result in WalnutCMS |
 |---|---|
-| Public `published` | Published with its original date |
-| Public `draft` | Draft |
-| Public `scheduled` with a date | Scheduled |
-| Scheduled without a valid date | Draft with warning |
-| Restricted or email-only | Draft with warning |
-| Unknown | Draft with warning |
+| Public published post | Published with its original publish date |
+| Public draft | Draft |
+| Public scheduled post (with a date) | Scheduled |
+| Scheduled post without a valid date | Draft with a warning |
+| Restricted or email-only post | Draft with a warning |
+| Unknown status | Draft with a warning |
 | Page | Skipped |
 
-## Media, retry, and removal
+## Media, retrying, and removing the plugin
 
-The migrator recognizes absolute URLs, `/content/images/...`, and
-`__GHOST_URL__/content/images/...`. It checks a backup first and then the media
-base URL. Normal asset MIME and size rules remain authoritative. Failed media
-keeps its safe original URL and produces a warning.
+The importer looks for images referenced as full URLs, `/content/images/...`,
+and `__GHOST_URL__/content/images/...`. It checks inside your backup ZIP first,
+and falls back to the **Media base URL** if needed. Standard media rules for
+allowed file types and file sizes still apply. If an image cannot be downloaded,
+the post keeps the original safe URL and logs a warning so you can fix it later.
 
-Imports are namespaced under `ghost`, separately from WordPress. The CLI offers
-`job`, `run`, `retry-failed`, `status`, and `verify`. The plugin runner starts
-`job` for each queued import. Running `run` by hand needs a run token in
-`CMS_TOKEN`, so use `--dry-run` to test a file locally. Uninstalling the sidecar
-stops its runs, revokes their tokens, and removes the package while preserving
-imported content and the server-side ledger.
+When you are finished migrating, you can uninstall the Ghost Migrator plugin
+from the **Plugins** page. Uninstalling stops any active runs, revokes their
+temporary tokens, and removes the plugin package. Your imported posts, media,
+and WalnutCMS's record of what has already been imported are all kept, so you
+can reinstall and resume later without creating duplicates.
+
+## For developers: CLI usage
+
+Ghost imports are tracked under their own `ghost` namespace, separate from
+WordPress imports. The plugin runner runs the `job` command automatically for
+each import started from the dashboard.
+
+If you want to run or test the importer from the command line, the binary
+provides `job`, `run`, `retry-failed`, `status`, and `verify` commands. Running
+`run` manually requires a run token in `CMS_TOKEN`. To test an export file
+locally without sending anything to the CMS, pass `--dry-run`.

@@ -4,52 +4,73 @@ description: Download the OpenAPI 3.1 contract and generate API clients.
 icon: Braces
 ---
 
-[Download the OpenAPI 3.1 contract](/openapi.yaml) and use any OpenAPI 3.1
-generator to build clients for the public, admin, authentication, setup, and
-plugin APIs. The contract is published with these docs; the CMS itself does not
-serve it.
+WalnutCMS publishes a machine-readable OpenAPI 3.1 specification covering its
+public, admin, authentication, setup, and plugin REST APIs.
+
+[Download the OpenAPI 3.1 contract](/openapi.yaml) directly from this
+documentation site (the CMS binary itself does not serve `/openapi.yaml`).
+
+## Generating an API client
+
+You can pass `/openapi.yaml` to any standard OpenAPI 3.1-compatible client
+generator or type generator for your language (such as TypeScript, Python, or
+Go), or import it into API tools like Postman, Insomnia, or Bruno.
+
+- For **public content reads**, generated clients work out of the box. If your
+  site uses `api_key_required` mode, configure the client to send `X-API-Key` or
+  `Authorization: Bearer <key>`.
+- For **admin endpoints**, remember that generated HTTP clients do not
+  automatically sign `X-CMS-Device-Proof` headers. You will need a request
+  interceptor or middleware that implements the
+  [device-bound authentication protocol](/docs/api/authentication).
 
 ## Browsing and trying endpoints
 
 Every endpoint in the [API reference](/docs/reference) is generated from this
 contract.
 
-The browser playground calls the CMS directly. See the
-[reference introduction](/docs/reference#try-a-request) for choosing the server,
-CORS requirements, and the limitations of interactive admin requests with device-bound authentication.
+The interactive browser playground calls your CMS directly. See the
+[reference introduction](/docs/reference#try-a-request) for choosing a server
+URL, CORS requirements, and why admin endpoints cannot be invoked from the
+browser playground alone.
 
-## Request formats
+## Notes when generating clients or using playgrounds
 
-Uploads use `multipart/form-data`. Asset uploads use the `file` field, while sidecar
-installation uses `package` together with `site_id`. Plugin asset imports also need
-`source` and `external_id`; a matching checksum can return an existing asset without
-reading a file.
+Keep a few contract details in mind when generating typed clients or testing
+endpoints in a generic HTTP playground:
 
-Plugin import jobs use the installed plugin's `import_job` declaration. Fetch the
-plugin details, use `import_job.file.field` for the file part, and send its declared
-option keys. The WordPress importer uses `wxr`. The contract describes the dynamic
-fields, but a generic playground cannot infer another plugin's manifest.
-
-Bulk asset and form-response deletion require a JSON body containing `ids` even
-though their method is `DELETE`. Asset metadata uses `alt_text` and `caption`.
-
-Content documents, settings, form submissions, plugin options, and GraphQL selections
-have fields determined at runtime. Their schemas identify those boundaries explicitly;
-the surrounding request and response structures remain typed.
-
-## Public authentication and filters
-
-Public content and GraphQL operations permit anonymous access on sites in `public`
-mode. Sites in `api_key_required` mode still require a valid key, sent as `X-API-Key`
-or `Authorization: Bearer <key>`. Optional security in this shared specification
-describes both site configurations; it does not bypass the site's access policy.
-
-Public REST content lists support `limit`, `offset`, `sort`, `order`, and comma-separated
-`include` expansions. Filter document fields with `filter[field_key]=value` for exact
-equality, and taxonomies with `taxonomy[taxonomy_key]=slug1,slug2`. Public lists do not
-have a general `search` parameter. Admin content and asset searches are documented
-on their respective operations.
-
-GraphQL is described in the contract only as the HTTP endpoint
-`POST /api/v1/{site}/graphql`. Its queries and mutations are documented in
-[GraphQL](/docs/api/graphql).
+- **Dynamic runtime schemas**: Content documents, settings, form submissions,
+  plugin options, and GraphQL selections have fields defined by your site's
+  configuration at runtime. The OpenAPI schemas mark those boundaries as dynamic
+  objects while keeping the surrounding request and response envelopes strictly
+  typed.
+- **File uploads (`multipart/form-data`)**:
+  - Asset uploads send the file in the `file` field, and asset metadata uses
+    `alt_text` and `caption`.
+  - Sidecar plugin installation sends `package` together with `site_id`.
+  - Plugin asset imports also require `source` and `external_id`; if a matching
+    checksum already exists, the server can return the existing asset without
+    reading the file.
+  - Plugin import jobs use the field names declared in each plugin's
+    `import_job` manifest. Fetch the plugin details first, send the file under
+    `import_job.file.field` (for example `wxr` for the WordPress importer), and
+    include its declared option keys. A generic playground cannot automatically
+    infer fields from a plugin's manifest.
+- **`DELETE` requests with a JSON body**: Bulk asset deletion and bulk
+  form-response deletion use the `DELETE` method with a JSON body containing an
+  `ids` array. Make sure your HTTP client is configured to send bodies with
+  `DELETE` requests.
+- **Public security declarations**: Public content and GraphQL routes declare
+  optional security in the shared OpenAPI file so both `public` and
+  `api_key_required` site modes are represented. That does not bypass a site's
+  access policy: sites in `api_key_required` mode still reject requests without
+  a valid `X-API-Key` or `Authorization: Bearer <key>` header.
+- **Public content query parameters**: Public REST content lists support
+  `limit`, `offset`, `sort`, `order`, and comma-separated `include` expansions.
+  Filter document fields with `filter[field_key]=value` for exact equality, and
+  filter taxonomies with `taxonomy[taxonomy_key]=slug1,slug2`. Public lists do
+  not have a general `search` parameter; admin content and asset search
+  parameters are documented on their respective admin routes.
+- **GraphQL**: The OpenAPI contract describes only the HTTP transport endpoint
+  (`POST /api/v1/{site}/graphql`). For queries, mutations, and the full GraphQL
+  SDL schema, see [GraphQL](/docs/api/graphql).

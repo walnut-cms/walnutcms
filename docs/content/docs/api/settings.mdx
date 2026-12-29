@@ -6,7 +6,14 @@ icon: Settings2
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-Settings endpoints are located at `/api/admin/settings`.
+Use the Settings API to configure instance-wide options such as user
+registration, upload size limits, allowed browser origins (CORS), default public
+API modes, and server cache policies.
+
+Admin settings endpoints live under `/api/admin/settings` and require
+[admin device-bound authentication](/docs/api/authentication). A small subset of
+registration and instance-name settings is also available publicly at
+`GET /api/settings/public`.
 
 ## Get all settings
 
@@ -56,7 +63,8 @@ PUT /api/admin/settings/{key}
 
 **Permissions:** `settings:manage`
 
-Both write endpoints require recent reauthentication.
+Both write endpoints require
+[recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action).
 
 ---
 
@@ -94,7 +102,7 @@ The public endpoint only returns the four settings listed above, as a plain JSON
 | `require_admin_approval`     | bool   | `true`        | Require admin approval before login                      |
 | `site_name`                  | string | `"WalnutCMS"` | Instance name shown in the UI, account emails and authenticator apps, 1–80 characters |
 | `default_user_role`          | string | `"author"`    | Role assigned to new registrations                       |
-| `allowed_origins`            | string[] | `[]`       | Origins allowed by the CORS middleware, at most 50; empty denies cross-origin browser access outside development. Applies without a restart |
+| `allowed_origins`            | string[] | `[]`       | Origins allowed for cross-origin browser requests (CORS), at most 50; empty denies cross-origin browser access outside development. Applies without a restart |
 | `max_upload_size_mb`         | int    | `50`          | Maximum size of one asset upload, `1`–`10240`, enforced for dashboard uploads and sidecar asset imports |
 | `restrict_users_to_single_site` | bool | `false`      | Limit users without a global `admin` or `super_admin` role to one site. New assignments past the limit return `409 single_site_limit`; existing memberships are kept. See [Sites](/docs/guides/sites#one-site-per-person) |
 | `audit_log_retention_days`   | int    | `365`         | Audit log retention in days. `0` keeps forever; otherwise `30`–`3650` |
@@ -105,20 +113,22 @@ The public endpoint only returns the four settings listed above, as a plain JSON
 | `agent_access_enabled`       | bool   | `false`       | Let people connect AI apps over MCP; see [AI apps (MCP)](/docs/guides/ai-apps) |
 | `api_default_mode`           | string | `"rest"`      | Global default public API mode: `rest`, `graphql`, `both`, or `disabled` |
 
-Settings are stored as JSONB, but the write API accepts only its allowlisted keys
-and validates every value's type and range. Unknown keys and invalid values
-return `422 validation_error`. The registration role must be `viewer`,
-`author`, or `editor`. Origins are normalized to the form browsers send
-(lowercase scheme and host, no trailing slash or default port) and
-de-duplicated before they are stored. If a stored value is out of range, the
-server applies the default instead.
-Manage `api_default_mode` through the API Behavior endpoint below, not the generic
-settings write endpoint.
+### Validation rules
 
-Turning on `require_email_verification` or `require_admin_approval` returns
-`422 validation_error` when it would leave no super admin who can sign in.
-Verify and approve a super admin account first. Installs with no usable super
-admin yet, such as before first-owner setup, are not blocked.
+- The write API accepts only the allowlisted keys above and validates each
+  value's type and range; unknown keys or invalid values return
+  `422 validation_error`.
+- `default_user_role` must be `viewer`, `author`, or `editor`.
+- `allowed_origins` entries are normalized to the format browsers send
+  (lowercase scheme and host, no trailing slash or default port) and
+  deduplicated automatically.
+- If a stored value is out of range, the server applies the default instead.
+- Manage `api_default_mode` through the [API behavior](#api-behavior) endpoint
+  below rather than the generic settings write endpoint.
+- Turning on `require_email_verification` or `require_admin_approval` returns
+  `422 validation_error` if it would lock out every super admin. Verify and
+  approve a super admin account first. Installs with no usable super admin yet
+  (such as before first-owner setup) are not blocked.
 
 <Callout type="info">
 Turning on `require_email_verification` also returns `422 validation_error` until the [email plugin](/docs/self-hosting/email) is configured and running.
