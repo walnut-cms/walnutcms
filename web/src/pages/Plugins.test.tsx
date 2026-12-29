@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { toast } from 'sonner';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { Plugins } from './Plugins';
@@ -473,6 +473,79 @@ describe('Plugins page', () => {
       screen.queryByRole('button', { name: 'Turn on' }),
     ).not.toBeInTheDocument();
   });
+
+  it('checks a runner that stays offline only now and then', async () => {
+    let requests = 0;
+    server.use(
+      http.get('/api/admin/plugins/runner', () => {
+        requests++;
+        return HttpResponse.json({
+          mode: 'external',
+          configured: true,
+          online: false,
+          runners: [],
+          warnings: [{ code: 'runner_offline', message: 'No runner.' }],
+          services: { enabled: true },
+        });
+      }),
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderWithProviders(<Plugins />, { route: '/plugins' });
+      await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+      expect(await screen.findByText('No runner.')).toBeInTheDocument();
+
+      const before = requests;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(requests).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['off here', { enabled: false }],
+    [
+      'off on the server',
+      { enabled: false, command: 'sudo bash install.sh plugins on' },
+    ],
+    ['on', { enabled: true }],
+  ])(
+    'says that a setting blocks sidecars that are %s',
+    async (_name, services) => {
+      server.use(
+        http.get('/api/admin/plugins/runner', () =>
+          HttpResponse.json({
+            mode: 'disabled',
+            configured: false,
+            online: false,
+            runners: [],
+            warnings: [
+              {
+                code: 'runner_disabled',
+                message: 'A setting blocks sidecars.',
+              },
+            ],
+            services,
+          }),
+        ),
+      );
+
+      const user = userEvent.setup();
+      renderWithProviders(<Plugins />, { route: '/plugins' });
+      await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+
+      expect(
+        await screen.findByText('A setting blocks sidecars.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Sidecar plugins are off/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
+      expect(
+        screen.queryAllByRole('button', { name: 'Turn off' }),
+      ).toHaveLength(services.enabled ? 1 : 0);
+    },
+  );
 
   it.each([
     [

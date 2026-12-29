@@ -1503,4 +1503,10 @@ func TestPasswordResetLinkFromTheServer(t *testing.T) {
 	if _, _, err := services.CreatePasswordResetLink(fixtures.DisabledUser.Email, "https://cms.example.com"); err == nil || !strings.Contains(err.Error(), "deactivated") {
 		t.Fatalf("a deactivated account: %v", err)
 	}
+	if err := env.DB.Model(&models.User{}).Where("role = ?", models.RoleSuperAdmin).Update("is_active", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := services.CreatePasswordResetLink("nobody@example.com", "https://cms.example.com"); err == nil || !strings.Contains(err.Error(), "no active super admin") {
+		t.Fatalf("an unknown address without a super admin: %v", err)
+	}
 }

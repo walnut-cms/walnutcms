@@ -247,7 +247,8 @@ stops running sidecar plugins and jobs.
 
 Returns `409 update_in_progress` while an update or the installer is running, and
 `422 plugin_services_unsupported` on installations that manage these services in
-another way, such as Helm.
+another way, such as Helm. A `502 plugin_services_failed` means that the services
+could not be started or stopped. Services that did not start are turned off again.
 
 **Permissions:** `super_admin`, with recent reauthentication
 

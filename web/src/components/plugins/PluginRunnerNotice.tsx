@@ -17,14 +17,12 @@ import { Button } from '@/components/ui/button';
 import { CopyField } from '@/components/ui/copy-field';
 import { Notice } from '@/components/ui/notice';
 import {
+  RUNNER_STARTUP_MS,
   usePluginRunnerStatus,
   useSetPluginServices,
 } from '@/hooks/usePlugins';
 import { formatList } from '@/lib/format';
 import { errorMessage } from '@/lib/utils';
-
-/** A runner that was just turned on needs a moment to connect. */
-const STARTUP_MS = 60_000;
 
 /**
  * Whether sidecar plugins can run here and are isolated. Where the services
@@ -37,8 +35,9 @@ export function PluginRunnerNotice({
   activePlugins: string[];
 }) {
   const { t } = useTranslation(['plugins', 'common']);
-  const { data: status, dataUpdatedAt } = usePluginRunnerStatus();
   const setServices = useSetPluginServices();
+  const startedAt = setServices.variables ? setServices.submittedAt : 0;
+  const { data: status, dataUpdatedAt } = usePluginRunnerStatus(startedAt);
   const [confirmingOff, setConfirmingOff] = useState(false);
   if (!status) return null;
 
@@ -48,7 +47,8 @@ export function PluginRunnerNotice({
       onError: (error: Error) => toast.error(errorMessage(error)),
     });
 
-  if (services && !services.enabled) {
+  // Turning the services on does not help while a setting blocks sidecars.
+  if (services && !services.enabled && status.configured) {
     return (
       <Notice className="items-center [&>svg]:mt-0">
         <PlugsConnected />
@@ -70,7 +70,7 @@ export function PluginRunnerNotice({
     );
   }
 
-  const turnOff = services && !services.command && (
+  const turnOff = services?.enabled && !services.command && (
     <Button
       variant="outline"
       size="sm"
@@ -83,10 +83,9 @@ export function PluginRunnerNotice({
     </Button>
   );
   const starting =
-    services?.enabled &&
+    status.configured &&
     !status.online &&
-    setServices.variables === true &&
-    dataUpdatedAt - setServices.submittedAt < STARTUP_MS;
+    dataUpdatedAt - startedAt < RUNNER_STARTUP_MS;
   const runners = status.runners ?? [];
   const warnings = status.warnings ?? [];
 

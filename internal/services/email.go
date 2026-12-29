@@ -175,6 +175,9 @@ func CreatePasswordResetLink(email, appURL string) (string, time.Time, error) {
 			Order("email").Pluck("email", &admins).Error; err != nil {
 			return "", time.Time{}, err
 		}
+		if len(admins) == 0 {
+			return "", time.Time{}, fmt.Errorf("no account uses %q, and there is no active super admin", email)
+		}
 		return "", time.Time{}, fmt.Errorf("no account uses %q; the super admins are: %s", email, strings.Join(admins, ", "))
 	}
 	if err != nil {

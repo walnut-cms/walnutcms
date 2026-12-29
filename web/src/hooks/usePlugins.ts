@@ -66,15 +66,20 @@ export function usePluginDetail(pluginId: string | null) {
   });
 }
 
-export function usePluginRunnerStatus() {
+/** A runner that was just turned on needs a moment to connect. */
+export const RUNNER_STARTUP_MS = 60_000;
+
+/** `startedAt` is when the services were turned on here, if they were. */
+export function usePluginRunnerStatus(startedAt = 0) {
   const canManage = useCanManagePlugins();
   return useQuery({
     queryKey: queryKeys.pluginRunner,
     queryFn: () => api.get<PluginRunnerStatus>('/admin/plugins/runner'),
     enabled: canManage,
-    // A runner that was just turned on connects within seconds.
     refetchInterval: ({ state: { data } }) =>
-      data?.services?.enabled && !data.online ? 3_000 : 30_000,
+      !data?.online && Date.now() - startedAt < RUNNER_STARTUP_MS
+        ? 3_000
+        : 30_000,
   });
 }
 

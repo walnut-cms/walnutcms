@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -139,8 +138,11 @@ func (h *Handler) SetPluginServices(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Enabled *bool `json:"enabled"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Enabled == nil {
-		response.Error(w, http.StatusBadRequest, "invalid_request", "Choose whether plugins are on or off")
+	if !httprequest.DecodeJSON(w, r, &input) {
+		return
+	}
+	if input.Enabled == nil {
+		response.BadRequest(w, "Choose whether plugins are on or off")
 		return
 	}
 	if _, err := systemupdate.ApplicationClient().SetPluginServices(r.Context(), *input.Enabled); err != nil {

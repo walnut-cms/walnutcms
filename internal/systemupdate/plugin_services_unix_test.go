@@ -4,6 +4,7 @@ package systemupdate
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -45,5 +46,11 @@ func TestPluginServicesOverTheSocket(t *testing.T) {
 	}
 	if len(log.commands) != commands {
 		t.Fatalf("commands = %v", log.commands)
+	}
+
+	agent.config.InstallerLockPath = filepath.Join(t.TempDir(), "missing", "install.lock")
+	var failure *ClientError
+	if _, err := client.SetPluginServices(t.Context(), false); !errors.As(err, &failure) || failure.Code != "plugin_services_failed" {
+		t.Fatalf("a lock file that cannot be opened: %v", err)
 	}
 }

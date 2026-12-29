@@ -10,6 +10,8 @@ export WALNUTCMS_CONFIG_DIR="$test_root/config"
 export WALNUTCMS_STATE_DIR="$test_root/state"
 export WALNUTCMS_VERSION="v9.8.7"
 export WALNUTCMS_INSTALL_LOCK_PATH="$test_root/install.lock"
+export WALNUTCMS_SWAP_FILE="$test_root/swapfile"
+export WALNUTCMS_FSTAB_PATH="$test_root/fstab"
 
 # The installer path is resolved from this script at runtime.
 # shellcheck disable=SC1091
@@ -130,8 +132,10 @@ offer_swap() {
     prepare_server_memory
   ) > "$test_root/swap-output" 2>&1 || die "preparing the server's memory failed"
 }
-offer_swap 983 0 20000 /dev/tty yes
-grep -q '^created$' "$swap_calls" || die "an accepted swap file was not created"
+for reply in yes Yes y Y; do
+  offer_swap 983 0 20000 /dev/tty "$reply"
+  grep -q '^created$' "$swap_calls" || die "a swap file accepted with $reply was not created"
+done
 while read -r description arguments; do
   read -r -a arguments <<<"$arguments"
   [[ "${arguments[3]}" != none ]] || arguments[3]=""
@@ -146,6 +150,23 @@ no-terminal 983 0 20000 none yes
 EOF
 offer_swap 460 1024 20000 /dev/tty yes
 grep -q 'needs at least 1 GB' "$test_root/swap-output" || die "a server that is too small got no warning"
+
+# Every start mounts the swap file, once, also when an earlier one was deleted
+# and its entry stayed.
+for fstab_before in '/dev/vda1 / ext4 defaults 0 1' "$SWAP_FILE swap swap defaults 0 0"; do
+  printf '%s\n' "$fstab_before" > "$FSTAB_PATH"
+  (
+    # shellcheck disable=SC2317,SC2329
+    dd() { : > "$SWAP_FILE"; }
+    # shellcheck disable=SC2317,SC2329
+    mkswap() { :; }
+    # shellcheck disable=SC2317,SC2329
+    swapon() { :; }
+    create_swap_file
+  ) || die "creating a swap file failed"
+  [[ "$(grep -c "^$SWAP_FILE " "$FSTAB_PATH")" == 1 ]] || die "the swap file is not listed once: $(cat "$FSTAB_PATH")"
+  rm -f -- "$SWAP_FILE"
+done
 
 # New installations choose plugins themselves. Installations from releases
 # whose plugin services always ran keep them.
@@ -195,6 +216,28 @@ switch_compose_plugins off
 [[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail ]] || die "turning plugins off was not recorded"
 grep -q '^plugins rm --stop --force plugin-egress plugin-runner$' "$plugin_switch_calls" || die "the plugin services were not stopped"
 if (plugins_command maybe) >/dev/null 2>&1; then die "an unknown plugin state was accepted"; fi
+
+# Compose ignores spaces around the names of profiles.
+set_compose_env_value COMPOSE_PROFILES 'mail, plugins'
+[[ "$(plugins_state compose)" == on ]] || die "a profile after a space was not recognized"
+switch_compose_plugins off
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail ]] || die "a profile after a space was not turned off"
+
+# Services that do not start are off again, and services that were on stay on.
+while read -r profiles_before removed; do
+  set_compose_env_value COMPOSE_PROFILES "$profiles_before"
+  : > "$plugin_switch_calls"
+  if (
+    # shellcheck disable=SC2317,SC2329
+    compose() { printf '%s\n' "$*" >> "$plugin_switch_calls"; [[ "$1" != up ]]; }
+    plugins_command on
+  ) >/dev/null 2>&1; then die "plugin services that did not start were reported as on"; fi
+  [[ "$(read_compose_env_value COMPOSE_PROFILES)" == "$profiles_before" ]] || die "a failed start changed the profiles"
+  [[ "$(grep -c '^rm ' "$plugin_switch_calls" || true)" == "$removed" ]] || die "wrong cleanup after a failed start"
+done <<'EOF'
+mail 1
+mail,plugins 0
+EOF
 
 (
   # shellcheck disable=SC2317,SC2329

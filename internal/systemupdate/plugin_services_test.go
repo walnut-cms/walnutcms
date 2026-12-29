@@ -36,14 +36,35 @@ func TestComposePluginServicesFollowTheProfile(t *testing.T) {
 	}
 }
 
-func TestComposePluginServicesThatDoNotStartStayOff(t *testing.T) {
-	agent, log := composeInstallation(t, "COMPOSE_PROFILES=''\n", "v1.1.0")
-	log.failures = []string{"compose up"}
-	if err := agent.setPluginServices(t.Context(), true); err == nil {
-		t.Fatal("the failure was not reported")
+func TestComposePluginServicesThatDoNotStart(t *testing.T) {
+	for before, want := range map[string]struct {
+		profiles string
+		removed  bool
+	}{
+		"mail":          {"mail", true},
+		"mail, plugins": {"mail,plugins", false},
+	} {
+		agent, log := composeInstallation(t, "COMPOSE_PROFILES='"+before+"'\n", "v1.1.0")
+		log.failures = []string{"compose up"}
+		if err := agent.setPluginServices(t.Context(), true); err == nil {
+			t.Fatalf("%q: the failure was not reported", before)
+		}
+		if got := environmentValue(t, agent, "COMPOSE_PROFILES"); got != want.profiles {
+			t.Errorf("%q: COMPOSE_PROFILES = %q", before, got)
+		}
+		if removed := log.index("compose rm --stop --force plugin-egress plugin-runner") >= 0; removed != want.removed {
+			t.Errorf("%q: removed = %v: %v", before, removed, log.commands)
+		}
 	}
-	if got := environmentValue(t, agent, "COMPOSE_PROFILES"); got != "" {
-		t.Fatalf("COMPOSE_PROFILES = %q", got)
+}
+
+// Compose separates profiles with commas and ignores the spaces around them.
+func TestComposeProfilesAreReadLikeCompose(t *testing.T) {
+	for value, want := range map[string]bool{"mail, plugins": true, " plugins ,mail": true, "mail plugins": false, "": false} {
+		agent, _ := composeInstallation(t, "COMPOSE_PROFILES='"+value+"'\n", "v1.1.0")
+		if enabled, err := agent.pluginServicesEnabled(t.Context()); err != nil || enabled != want {
+			t.Errorf("%q: enabled = %v, %v", value, enabled, err)
+		}
 	}
 }
 

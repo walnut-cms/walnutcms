@@ -19,7 +19,8 @@ const (
 	composeProfilesKey   = "COMPOSE_PROFILES"
 	composePluginProfile = "plugins"
 	// pluginServicesTimeout leaves the client time to receive the answer.
-	pluginServicesTimeout = 55 * time.Second
+	pluginServicesTimeout        = 55 * time.Second
+	pluginServicesCleanupTimeout = 30 * time.Second
 )
 
 var composePluginServices = []string{"plugin-egress", "plugin-runner"}
@@ -59,6 +60,10 @@ func (a *Agent) handleSetPluginServices(w http.ResponseWriter, r *http.Request) 
 	lockCtx, cancelLock := context.WithTimeout(ctx, 2*time.Second)
 	defer cancelLock()
 	lock, err := acquireInstallerLock(lockCtx, a.config.InstallerLockPath)
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		writePluginServices(w, false, err)
+		return
+	}
 	if err != nil {
 		writeAgentError(w, http.StatusConflict, "update_in_progress", "An update is running on this server. Try again when it has finished")
 		return
@@ -107,29 +112,44 @@ func (a *Agent) setPluginServices(ctx context.Context, enabled bool) error {
 
 func (a *Agent) setComposePluginServices(ctx context.Context, enabled bool) error {
 	previous := a.composeProfiles()
-	profiles := slices.DeleteFunc(slices.Clone(previous), func(name string) bool { return name == composePluginProfile })
+	others := slices.DeleteFunc(slices.Clone(previous), func(name string) bool { return name == composePluginProfile })
 	if !enabled {
-		// Compose sees the services only while their profile is active.
-		if _, err := a.compose(ctx, []string{composeProfilesKey + "=" + composePluginProfile},
-			append([]string{"rm", "--stop", "--force"}, composePluginServices...)...); err != nil {
+		if err := a.removeComposePluginServices(ctx); err != nil {
 			return err
 		}
-		return a.setComposeProfiles(profiles)
+		return a.setComposeProfiles(others)
 	}
-	if err := a.setComposeProfiles(append(profiles, composePluginProfile)); err != nil {
+	if err := a.setComposeProfiles(append(others, composePluginProfile)); err != nil {
 		return err
 	}
-	if _, err := a.compose(ctx, nil, append([]string{"up", "--detach", "--no-deps"}, composePluginServices...)...); err != nil {
-		return errors.Join(err, a.setComposeProfiles(previous))
+	_, err := a.compose(ctx, nil, append([]string{"up", "--detach", "--no-deps"}, composePluginServices...)...)
+	if err == nil || slices.Contains(previous, composePluginProfile) {
+		return err
 	}
-	return nil
+	// One of the two may be running, and the change may have used up its time.
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginServicesCleanupTimeout)
+	defer cancel()
+	return errors.Join(err, a.removeComposePluginServices(cleanup), a.setComposeProfiles(others))
+}
+
+func (a *Agent) removeComposePluginServices(ctx context.Context) error {
+	// Compose sees the services only while their profile is active.
+	_, err := a.compose(ctx, []string{composeProfilesKey + "=" + composePluginProfile},
+		append([]string{"rm", "--stop", "--force"}, composePluginServices...)...)
+	return err
 }
 
 // composeProfiles lists the active profiles. An operator can have added their
 // own for services in their own manifests.
 func (a *Agent) composeProfiles() []string {
 	value, _ := readEnvironmentValue(a.config.Deployment.ComposeEnvFile, composeProfilesKey)
-	return strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' })
+	var profiles []string
+	for _, name := range strings.Split(value, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			profiles = append(profiles, name)
+		}
+	}
+	return profiles
 }
 
 func (a *Agent) setComposeProfiles(profiles []string) error {

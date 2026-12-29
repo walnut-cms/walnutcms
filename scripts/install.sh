@@ -221,7 +221,7 @@ prepare_server_memory() {
     return 0
   fi
   prompt "This server has $memory MB of memory and no swap. Add a 1 GB swap file, so that it survives short peaks" "yes"
-  [[ "$answer" == yes || "$answer" == y ]] || return 0
+  [[ "${answer,,}" == yes || "${answer,,}" == y ]] || return 0
   if create_swap_file; then
     log "Added a 1 GB swap file at $SWAP_FILE"
   else
@@ -234,7 +234,9 @@ create_swap_file() {
     && chmod 0600 "$SWAP_FILE" \
     && mkswap "$SWAP_FILE" >/dev/null \
     && swapon "$SWAP_FILE" 2>/dev/null; then
-    if printf '\n%s none swap sw 0 0\n' "$SWAP_FILE" >> "$FSTAB_PATH"; then
+    # The entry of a swap file that was deleted works for the new one.
+    if grep -qs "^${SWAP_FILE}[[:space:]]" "$FSTAB_PATH" \
+      || printf '\n%s none swap sw 0 0\n' "$SWAP_FILE" >> "$FSTAB_PATH"; then
       return 0
     fi
     swapoff "$SWAP_FILE"
@@ -1416,7 +1418,7 @@ keep_compose_plugins_on() {
   grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml" && return 0
   if ! profiles="$(read_compose_env_value COMPOSE_PROFILES)"; then
     set_compose_env_value COMPOSE_PROFILES plugins
-  elif [[ -n "$profiles" && ",$profiles," != *,plugins,* ]]; then
+  elif [[ -n "$profiles" ]] && ! compose_plugin_profile_active; then
     set_compose_env_value COMPOSE_PROFILES "$profiles,plugins"
   fi
 }
@@ -1497,13 +1499,26 @@ restart_native_plugin_services() {
   fi
 }
 
+# Lists the active profiles, one per line. Compose ignores spaces around them.
+compose_profiles() {
+  { read_compose_env_value COMPOSE_PROFILES || true; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d'
+}
+
+compose_plugin_profile_active() {
+  [[ $'\n'"$(compose_profiles)"$'\n' == *$'\nplugins\n'* ]]
+}
+
 compose_profiles_without_plugins() {
-  { read_compose_env_value COMPOSE_PROFILES || true; } | tr ',' '\n' | awk 'NF && $0 != "plugins"' | paste -sd, -
+  compose_profiles | awk '$0 != "plugins"' | paste -sd, -
+}
+
+remove_compose_plugins() {
+  COMPOSE_PROFILES=plugins compose rm --stop --force plugin-egress plugin-runner
 }
 
 # The updater does the same for the Plugins page (plugin_services.go).
 plugins_command() {
-  local state="$1" mode profiles
+  local state="$1" mode profiles previous
   [[ "$state" == on || "$state" == off ]] || { usage; die "choose plugins on or plugins off"; }
   mode="$(detect_existing_mode || true)"
   case "$mode" in
@@ -1511,12 +1526,19 @@ plugins_command() {
       grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml" \
         || die "the installed release always runs its plugin services; upgrade it first"
       profiles="$(compose_profiles_without_plugins)"
+      previous="$(plugins_state compose)"
       if [[ "$state" == on ]]; then
         set_compose_env_value COMPOSE_PROFILES "${profiles:+$profiles,}plugins" || die "could not change $INSTALL_DIR/.env"
-        compose up -d --no-deps plugin-egress plugin-runner || die "the plugin services did not start"
+        if ! compose up -d --no-deps plugin-egress plugin-runner; then
+          if [[ "$previous" == off ]]; then
+            # One of the two may be running.
+            remove_compose_plugins || true
+            set_compose_env_value COMPOSE_PROFILES "$profiles" || true
+          fi
+          die "the plugin services did not start"
+        fi
       else
-        COMPOSE_PROFILES=plugins compose rm --stop --force plugin-egress plugin-runner \
-          || die "the plugin services did not stop"
+        remove_compose_plugins || die "the plugin services did not stop"
         set_compose_env_value COMPOSE_PROFILES "$profiles" || die "could not change $INSTALL_DIR/.env"
       fi
       ;;
@@ -2138,7 +2160,7 @@ memory_limit() {
 plugins_state() {
   if [[ "$1" == native ]]; then
     systemctl is-enabled --quiet walnutcms-plugin-runner.service && printf on || printf off
-  elif [[ ",$(read_compose_env_value COMPOSE_PROFILES || true)," == *,plugins,* ]] \
+  elif compose_plugin_profile_active \
     || ! grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml"; then
     printf on
   else
