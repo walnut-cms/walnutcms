@@ -63,6 +63,6 @@ If a destination times out, disconnects, or replies with a temporary error (`408
 
 ## Permissions
 
-Super Admins have full webhook access. Other roles need explicit webhook permissions to view endpoints (`webhooks:view`), create or edit them (`webhooks:manage`), inspect delivery payloads (`webhooks:view_payloads`), replay failed deliveries (`webhooks:replay`), or rotate signing secrets (`webhooks:rotate_secret`). Sensitive changes ask you to confirm your password, though pausing an endpoint does not since it only stops outgoing calls.
+Super Admins have full webhook access. Other roles need explicit webhook permissions to view endpoints (`webhooks:view`), create or edit them (`webhooks:manage`), inspect delivery payloads (`webhooks:view_payloads`), replay failed deliveries (`webhooks:replay`), or rotate signing secrets (`webhooks:rotate_secret`). Sensitive changes ask you to confirm your password, or an authenticator code if you use two-factor authentication, though pausing an endpoint does not since it only stops outgoing calls.
 
 For developers implementing a webhook receiver, see the [Webhooks API](/docs/api/webhooks) for payload formats and signature verification. To tune background delivery workers, see [Scaling](/docs/self-hosting/scaling#webhook-delivery).

@@ -4,6 +4,8 @@ description: Set up the independent controller that applies updates, rollbacks, 
 icon: ShieldCheck
 ---
 
+import { Callout } from 'fumadocs-ui/components/callout';
+
 The release controller is a separate service that applies updates, rollbacks,
 and recovery point restores. Because it runs outside the CMS, it keeps working
 even while the CMS is stopped, and it is the only component that holds
@@ -220,8 +222,9 @@ Each recovery point archive stores:
 
 ### Verification and storage hygiene
 
-Before an update or rollback activates the new release, the controller checks
-the recovery point end to end:
+The controller pauses writes and stops the API and worker, then creates the
+recovery point. Before it activates the selected release, it checks the recovery
+point end to end:
 
 - Test-restores the database dump into the isolated scratch database and checks
   migration metadata.
@@ -232,9 +235,20 @@ the recovery point end to end:
   storage.
 
 If verification fails, required tools are missing, or storage fills up, the
-controller blocks the update before touching the running release. On rollback,
-any local media files deleted since the recovery point are put back while newer
-files are preserved.
+controller stops before it changes the database or activates the selected
+release. The CMS is already stopped by then, so the site stays in maintenance
+until you [resume or cancel the operation](/docs/self-hosting/recovery#operator-recovery).
+
+On rollback, any local media files deleted since the recovery point are put back
+while newer files are preserved.
+
+<Callout type="warn" title="Staging files are not encrypted">
+While it builds a recovery point, the controller keeps an unencrypted database
+dump and a copy of your settings file, including its secrets, in its state
+directory. It deletes them once the encrypted archive is verified, but a failed
+attempt can leave them behind. Use an encrypted disk, and limit who can access
+the server.
+</Callout>
 
 Leave enough local disk space to hold temporary staging files, the database
 dump, container images, and the encrypted archive at the same time. Protect

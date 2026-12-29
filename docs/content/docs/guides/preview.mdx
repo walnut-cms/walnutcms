@@ -13,13 +13,13 @@ import { Callout } from 'fumadocs-ui/components/callout';
 
 Click **Preview** next to **Save** in the entry editor. Any unsaved changes are saved first; if saving fails, the preview will not open. Your website then opens in a new tab showing the saved draft. After making further edits, save again and refresh the preview tab (as long as the ten-minute link has not expired).
 
-If preview has not been set up yet, clicking **Preview** tells you what is missing (such as a preview URL, an API key, or a preview path) and links straight to the setting. Archived entries cannot be previewed. If nothing opens when you click **Preview**, check that your browser allows pop-ups for the dashboard.
+If preview has not been set up yet, clicking **Preview** tells you what is missing (such as a preview URL, an API key, or a preview path) and links straight to the setting. The content type must also be [public](/docs/guides/content-types#public-vs-private-content). Archived entries cannot be previewed. If nothing opens when you click **Preview**, check that your browser allows pop-ups for the dashboard.
 
 A preview always shows the entry's newest version (the draft, or the scheduled version if there is no newer draft, or the published version). Author and publish date come from that version too; an entry that has never been published has no date until you set one manually. Only the entry you are previewing shows draft changes. Lists, referenced entries, and other items on the page continue to show published content.
 
 ## How drafts stay private
 
-WalnutCMS never exposes drafts to the public internet. Reading a draft requires **two secrets together**:
+The public API does not return drafts to ordinary visitors. Reading a draft requires **two secrets together**:
 
 - A temporary **preview token** (`cmsp_…`), created for ten minutes when a signed-in editor clicks **Preview**.
 - One of the site's **API keys**, stored safely on your website's server (never in browser code).
@@ -117,7 +117,7 @@ Requests for other slugs or other published translations during a preview sessio
 
 | Code | Where it appears | Meaning |
 |---|---|---|
-| `preview_not_configured` | Editor | The site has no preview URL, or this content type has no preview path. |
+| `preview_not_configured` | Editor | The site has no preview URL, or this content type is private or has no preview path. |
 | `preview_requires_api_key` | Editor or Public API | The site has no active API key, or the website did not send one. |
 | `entry_archived` | Editor | Archived entries cannot be previewed. |
 | `preview_token_invalid` | Public API | The token is expired, invalid, from another site, for an archived entry or private type, or the editor lost access. |
