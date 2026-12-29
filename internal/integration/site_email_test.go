@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -156,7 +157,7 @@ func TestBrokenSiteEmailDoesNotAffectAnythingElse(t *testing.T) {
 	if _, err := services.DeliverQueuedEmails(context.Background(), env.DB, "test-worker"); err != nil {
 		t.Fatal(err)
 	}
-	var queued models.EmailOutboxMessage
+	var queued models.SiteEmailOutboxMessage
 	if err := env.DB.First(&queued, "site_id = ?", "site-1").Error; err != nil {
 		t.Fatal(err)
 	}
@@ -204,31 +205,74 @@ func TestBrokenSiteEmailDoesNotAffectAnythingElse(t *testing.T) {
 	}
 }
 
-func TestAccountEmailIsNotDelayedByFormEmail(t *testing.T) {
+func TestASiteWithAHangingProviderDelaysNobodyElse(t *testing.T) {
 	env, fixtures := setupSeed(t)
-	for range 30 {
-		if err := services.QueueEmail(env.DB, services.QueuedEmail{
-			Kind: models.EmailKindFormReply, SiteID: "site-1", FormID: &fixtures.Form.ID, Recipient: "ada@visitor.example",
-			Subject: "Thanks", HTML: "<p>Thanks</p>", ExpiresAt: time.Now().Add(time.Hour),
-		}); err != nil {
-			t.Fatal(err)
+	hang := make(chan struct{})
+	release := sync.OnceFunc(func() { close(hang) })
+	var mu sync.Mutex
+	started := map[string]int{}
+	restore := services.SetEmailTransportForTests(func(_ context.Context, message plugins.EmailMessage) error {
+		mu.Lock()
+		started[message.SiteID]++
+		mu.Unlock()
+		if message.SiteID == "site-1" {
+			<-hang
+		}
+		return nil
+	})
+	defer restore()
+
+	queueForSite := func(siteID string, count int) {
+		t.Helper()
+		for range count {
+			if err := services.QueueSiteEmail(env.DB, services.QueuedSiteEmail{
+				Kind: models.EmailKindFormReply, SiteID: siteID, To: []string{"ada@visitor.example"},
+				Subject: "Thanks", HTML: "<p>Thanks</p>", ExpiresAt: time.Now().Add(time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	queueForSite("site-1", 12)
+
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		services.RunEmailOutbox(ctx)
+	}()
+	defer func() {
+		release()
+		stop()
+		<-stopped
+	}()
+	expect := func(want map[string]int) {
+		t.Helper()
+		var got map[string]int
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			mu.Lock()
+			got = maps.Clone(started)
+			mu.Unlock()
+			if maps.Equal(got, want) {
+				return
+			}
+		}
+		t.Errorf("sends by site = %v, want %v", got, want)
+	}
+
+	// The key without a site counts account email.
+	expect(map[string]int{"site-1": 1})
+	queueForSite("site-2", 7)
 	if err := services.QueueEmail(env.DB, services.QueuedEmail{
 		Kind: models.EmailKindPasswordReset, UserID: fixtures.Author.ID, Recipient: fixtures.Author.Email,
 		Subject: "Reset", HTML: "<p>Reset</p>", ExpiresAt: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	reset := 0
-	for _, message := range deliverQueuedEmails(t, env) {
-		if message.Subject == "Reset" {
-			reset++
-		}
-	}
-	if reset != 1 {
-		t.Fatal("expected the password reset in the first round, ahead of older form email")
-	}
+	expect(map[string]int{"site-1": 1, "site-2": 7, "": 1})
+
+	release()
+	expect(map[string]int{"site-1": 12, "site-2": 7, "": 1})
 }
 
 func TestDeletingASiteRemovesItsEmailSetup(t *testing.T) {

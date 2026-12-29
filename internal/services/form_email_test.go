@@ -139,3 +139,18 @@ func TestEmailSubjectIsOneSafeLine(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestVisitorInboxTreatsSpellingsOfOneAddressAlike(t *testing.T) {
+	for address, want := range map[string]string{
+		"Ada@Visitor.example":         "ada@visitor.example",
+		"ada+news@visitor.example":    "ada@visitor.example",
+		"a.da@visitor.example":        "a.da@visitor.example",
+		"J.Doe@gmail.com":             "jdoe@gmail.com",
+		"jd.oe+shop@googlemail.com":   "jdoe@gmail.com",
+		"j.doe@gmail.com.example.com": "j.doe@gmail.com.example.com",
+	} {
+		if got := visitorInbox(address); got != want {
+			t.Errorf("visitorInbox(%q) = %q, want %q", address, got, want)
+		}
+	}
+}

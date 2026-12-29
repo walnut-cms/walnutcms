@@ -197,10 +197,22 @@ GET /api/admin/{site}/forms/{formId}/responses/export
 
 Downloads every matching response as a UTF-8 CSV file, newest first, with field labels as headings. Takes the `search`, `status`, `locale`, and `filter[field_key]` parameters of the list. Responses marked as spam are always left out.
 
+The name and email of everyone who ticked the `newsletter` checkbox, with the time they submitted:
+
+```http
+GET /api/admin/{site}/forms/{formId}/responses/export?filter[newsletter]=true&fields=name,email&include=submitted_at
+```
+
+```csv
+Submitted (UTC),Name,Email
+2026-12-28 14:48:03,Amara Bello,amara.bello@example.com
+2026-12-26 02:22:41,Hana Sato,hana.sato@example.com
+```
+
 | Parameter | Type   | Description                       |
 | --------- | ------ | --------------------------------- |
-| `fields`  | string | Comma-separated field keys to include. Omit for every field. Columns follow the form's field order |
-| `include` | string | Comma-separated extra columns: `submitted_at` (UTC) and `locale` |
+| `fields`  | string | Comma-separated field keys to include. Omit for every field. Columns follow the form's field order. A key the form does not have returns `400` |
+| `include` | string | Comma-separated extra columns, placed first: `submitted_at` (UTC) and `locale` |
 
 Each download is recorded in the audit log. If the export fails partway, the connection is cut, so a complete download always has every response. See [Export to CSV](/docs/guides/forms#export-to-csv) for how answers are written.
 

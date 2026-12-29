@@ -42,8 +42,7 @@ or hand-write migrations unless a documented tool limitation requires it.
 ### PostgreSQL extensions
 
 GORM cannot declare extensions, and Atlas Community rejects a desired schema
-that contains `CREATE EXTENSION`. This is the only tool limitation that puts
-hand-written SQL in a migration:
+that contains `CREATE EXTENSION`, so these statements are written by hand:
 
 - `scripts/atlas_dev.sh` installs the extensions the models use in the dev
   database before Atlas connects. Indexes that depend on them, such as the
@@ -58,6 +57,15 @@ Then add the same hand-written statements to the new migration that first needs
 it, and run `make schema-hash`. The CMS uses only `pg_trgm`, which
 PostgreSQL 13 and later trust: a role with `CREATE` on the database can install
 it without superuser rights.
+
+### Rows that break a new rule
+
+Atlas generates schema changes, not data changes. When existing rows would make
+a generated constraint fail, add the statement that fixes or removes them above
+it, mark it `-- hand-written` with the reason, and run `make schema-hash`.
+`20261229123506_site_email_outbox` does this. Larger transformations belong in a
+registered data migration instead (see
+[Migration authoring](/docs/contributing/migration-authoring)).
 
 ### Restore working tables
 

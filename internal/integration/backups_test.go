@@ -732,7 +732,11 @@ func TestRestoreOntoANewServerStaysPausedUntilActivated(t *testing.T) {
 		if err := db.Create(&models.UserSession{ID: sessionID, UserID: users[0].ID, ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
 			return err
 		}
-		return db.Create(&models.EmailOutboxMessage{UserID: &users[0].ID, Kind: models.EmailKindPasswordReset,
+		if err := db.Create(&models.SiteEmailOutboxMessage{SiteID: fixtures.Site.ID, Kind: models.EmailKindFormReply,
+			Recipients: []string{"visitor@example.com"}, Subject: "Thanks", ExpiresAt: now.Add(time.Hour)}).Error; err != nil {
+			return err
+		}
+		return db.Create(&models.EmailOutboxMessage{UserID: users[0].ID, Kind: models.EmailKindPasswordReset,
 			Recipient: "queued@example.com", Subject: "Reset", ExpiresAt: now.Add(time.Hour)}).Error
 	}
 	if err := coordinator.RestoreOntoNewServer(context.Background(), repository, stored[0], func(string) {}); err != nil {
@@ -748,6 +752,10 @@ func TestRestoreOntoANewServerStaysPausedUntilActivated(t *testing.T) {
 	var message models.EmailOutboxMessage
 	if err := env.DB.First(&message, "recipient = ?", "queued@example.com").Error; err != nil || message.Status != models.EmailOutboxStatusFailed {
 		t.Fatalf("queued email = %+v, %v", message, err)
+	}
+	var siteMessage models.SiteEmailOutboxMessage
+	if err := env.DB.First(&siteMessage).Error; err != nil || siteMessage.Status != models.EmailOutboxStatusFailed {
+		t.Fatalf("queued site email = %+v, %v", siteMessage, err)
 	}
 	var run models.BackupRun
 	if err := env.DB.First(&run, "id = ?", backup.ID).Error; err != nil || run.Status != models.BackupStatusSucceeded || run.SnapshotID != backup.SnapshotID {

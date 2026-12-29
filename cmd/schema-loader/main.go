@@ -37,6 +37,7 @@ func main() {
 		&models.PasswordResetToken{},
 		&models.EmailVerificationToken{},
 		&models.EmailOutboxMessage{},
+		&models.SiteEmailOutboxMessage{},
 		&models.Setting{},
 		&models.AuditLog{},
 		&models.Plugin{},

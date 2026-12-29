@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func submitContact(t *testing.T, env *testsupport.TestEnv, query string, payload
 func queuedFormEmails(t *testing.T, env *testsupport.TestEnv) int64 {
 	t.Helper()
 	var count int64
-	if err := env.DB.Model(&models.EmailOutboxMessage{}).Where("site_id IS NOT NULL").Count(&count).Error; err != nil {
+	if err := env.DB.Model(&models.SiteEmailOutboxMessage{}).Count(&count).Error; err != nil {
 		t.Fatal(err)
 	}
 	return count
@@ -133,11 +134,11 @@ func TestFormSubmissionNotifiesTheTeam(t *testing.T) {
 		t.Fatalf("link = %q", link)
 	}
 
-	var stored models.EmailOutboxMessage
+	var stored models.SiteEmailOutboxMessage
 	if err := env.DB.First(&stored, "site_id = ?", "site-1").Error; err != nil {
 		t.Fatal(err)
 	}
-	if stored.UserID != nil || stored.Body != "" || stored.Status != models.EmailOutboxStatusSent {
+	if stored.Body != "" || stored.Status != models.EmailOutboxStatusSent {
 		t.Fatalf("expected a finished site message without its body, got %#v", stored)
 	}
 }
@@ -225,13 +226,27 @@ func TestFormAutoReplyLimits(t *testing.T) {
 		t.Fatalf("expected three replies a day for one inbox, got %d", queued)
 	}
 
+	// Submissions arriving together do not slip past the limit.
+	var submissions sync.WaitGroup
+	for range 10 {
+		submissions.Go(func() {
+			if rr := env.Request(t, http.MethodPost, contactFormPath, map[string]any{"name": "Ada", "email": "same@visitor.example"}, nil); rr.Code != http.StatusCreated {
+				t.Errorf("submit: %d %s", rr.Code, rr.Body.String())
+			}
+		})
+	}
+	submissions.Wait()
+	if queued := queuedFormEmails(t, env); queued != 6 {
+		t.Fatalf("expected three more replies, got %d", queued-3)
+	}
+
 	// Earlier replies leave the window, and the form's hourly limit takes over.
 	now := time.Now()
-	if err := env.DB.Exec("DELETE FROM email_outbox_messages").Error; err != nil {
+	if err := env.DB.Exec("DELETE FROM site_email_outbox_messages").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := env.DB.Exec(`INSERT INTO email_outbox_messages (site_id, form_id, kind, recipient, subject, body, status, next_attempt_at, expires_at, created_at, updated_at)
-		SELECT 'site-1', ?, ?, 'visitor' || n || '@visitor.example', 'Thanks', '', ?, ?, ?, ?, ? FROM generate_series(1, 200) AS n`,
+	if err := env.DB.Exec(`INSERT INTO site_email_outbox_messages (site_id, form_id, kind, recipients, visitor_inbox, subject, body, status, next_attempt_at, expires_at, created_at, updated_at)
+		SELECT 'site-1', ?, ?, jsonb_build_array('visitor' || n || '@visitor.example'), 'visitor' || n || '@visitor.example', 'Thanks', '', ?, ?, ?, ?, ? FROM generate_series(1, 200) AS n`,
 		fixtures.Form.ID, models.EmailKindFormReply, models.EmailOutboxStatusSent, now, now, now, now).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +254,7 @@ func TestFormAutoReplyLimits(t *testing.T) {
 	if queued := queuedFormEmails(t, env); queued != 200 {
 		t.Fatalf("expected the hourly limit to hold, got %d", queued)
 	}
-	if err := env.DB.Exec("UPDATE email_outbox_messages SET created_at = ?", now.Add(-2*time.Hour)).Error; err != nil {
+	if err := env.DB.Exec("UPDATE site_email_outbox_messages SET created_at = ?", now.Add(-2*time.Hour)).Error; err != nil {
 		t.Fatal(err)
 	}
 	submitContact(t, env, "", map[string]any{"name": "Ada", "email": "new@visitor.example"})
@@ -247,7 +262,7 @@ func TestFormAutoReplyLimits(t *testing.T) {
 		t.Fatalf("expected replies to resume after an hour, got %d", queued)
 	}
 	var responses int64
-	if err := env.DB.Model(&models.FormResponse{}).Count(&responses).Error; err != nil || responses != 7 {
+	if err := env.DB.Model(&models.FormResponse{}).Count(&responses).Error; err != nil || responses != 17 {
 		t.Fatalf("expected every response to be stored, got %d, %v", responses, err)
 	}
 }
@@ -279,11 +294,11 @@ func TestFormEmailProblemNeverLosesTheResponse(t *testing.T) {
 	both := replyOnly("Thanks", "We got it.")
 	both["notify"] = notifyOnly(map[string]any{"to": []any{emailTarget("role", "editor")}})["notify"]
 	mustSaveFormEmail(t, env, fixtures, both)
-	if err := env.DB.Exec(`ALTER TABLE email_outbox_messages ADD CONSTRAINT refuse_notifications CHECK (kind <> 'form_notification')`).Error; err != nil {
+	if err := env.DB.Exec(`ALTER TABLE site_email_outbox_messages ADD CONSTRAINT refuse_notifications CHECK (kind <> 'form_notification')`).Error; err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := env.DB.Exec(`ALTER TABLE email_outbox_messages DROP CONSTRAINT refuse_notifications`).Error; err != nil {
+		if err := env.DB.Exec(`ALTER TABLE site_email_outbox_messages DROP CONSTRAINT refuse_notifications`).Error; err != nil {
 			t.Error(err)
 		}
 	})

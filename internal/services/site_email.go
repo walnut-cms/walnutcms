@@ -47,7 +47,7 @@ func LoadSiteEmailSettings(db *gorm.DB, manager *plugins.Manager, siteID string)
 		Scan(&settings.AutoReplies).Error; err != nil {
 		return nil, err
 	}
-	var latest models.EmailOutboxMessage
+	var latest models.SiteEmailOutboxMessage
 	err = db.Select("last_error, updated_at").
 		Where("site_id = ? AND attempts > 0 AND status <> ?", siteID, models.EmailOutboxStatusSending).
 		Order("updated_at DESC").First(&latest).Error

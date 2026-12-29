@@ -27,7 +27,9 @@ const (
 
 	// Anyone can submit a public form, so these limits keep a flood out of the
 	// team's inboxes and stop the automatic reply from being used to email
-	// strangers. The response itself is always stored.
+	// strangers. The response itself is always stored. Submissions arriving at
+	// the same moment can pass the hourly limit together, which keeps them from
+	// waiting for each other.
 	maxFormEmailsPerHour   = 200
 	maxFormRepliesPerDay   = 3
 	maxFormAnswerChars     = 2000
@@ -66,11 +68,6 @@ func loadSubmissionEmail(db *gorm.DB, form *models.Form) (*FormEmail, error) {
 func queueSubmissionEmails(tx *gorm.DB, form *models.Form, email *FormEmail, response *models.FormResponse) {
 	attempt := func(what string, queue func(*gorm.DB, *formEmailContext) error) {
 		if err := tx.Transaction(func(savepoint *gorm.DB) error {
-			// Submissions of one site take turns here, so concurrent ones
-			// cannot all pass a limit that only one of them should.
-			if err := savepoint.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "form_email:"+form.SiteID).Error; err != nil {
-				return err
-			}
 			submission, err := newFormEmailContext(savepoint, form, response.Payload, response.LocaleCode)
 			if err != nil {
 				return err
@@ -126,9 +123,9 @@ func (c *formEmailContext) queueNotification(tx *gorm.DB, notify *FormEmailNotif
 		return err
 	}
 	for _, message := range messages {
-		if err := QueueEmail(tx, QueuedEmail{
+		if err := QueueSiteEmail(tx, QueuedSiteEmail{
 			Kind: models.EmailKindFormNotification, SiteID: c.site.ID, FormID: &c.form.ID,
-			Recipient: message.To[0], MoreRecipients: message.To[1:], Cc: message.Cc, Bcc: message.Bcc,
+			To: message.To, Cc: message.Cc, Bcc: message.Bcc,
 			ReplyTo: visitor, Subject: subject, HTML: html, ExpiresAt: time.Now().Add(formEmailTTL),
 		}); err != nil {
 			return err
@@ -145,32 +142,63 @@ func (c *formEmailContext) queueReply(tx *gorm.DB, reply *FormEmailReply, respon
 	if limited, err := c.overHourlyLimit(tx, models.EmailKindFormReply); err != nil || limited {
 		return err
 	}
-	// "name+tag@" reaches the same inbox as "name@", so tags do not count as
-	// different people.
-	var recent int64
-	if err := tx.Model(&models.EmailOutboxMessage{}).
-		Where("site_id = ? AND kind = ? AND created_at >= ?", c.site.ID, models.EmailKindFormReply, time.Now().Add(-24*time.Hour)).
-		Where(`regexp_replace(lower(recipient), '\+[^@]*@', '@') = regexp_replace(lower(?), '\+[^@]*@', '@')`, address).
-		Count(&recent).Error; err != nil {
+	inbox := visitorInbox(address)
+	if limited, err := c.overDailyReplyLimit(tx, inbox); err != nil || limited {
 		return err
 	}
-	if recent >= maxFormRepliesPerDay {
-		slog.Info("Skipped an automatic reply: the address had its replies for today", "form_id", c.form.ID)
-		return nil
+	// Submissions with the same address take turns from here, so concurrent
+	// ones cannot all pass the limit. Checking before as well keeps a flood
+	// that is already over it from queuing up for the lock.
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "form_reply:"+c.site.ID+":"+inbox).Error; err != nil {
+		return err
+	}
+	if limited, err := c.overDailyReplyLimit(tx, inbox); err != nil || limited {
+		return err
 	}
 	subject, html, err := c.renderReply(tx, reply, address)
 	if err != nil {
 		return err
 	}
-	return QueueEmail(tx, QueuedEmail{
-		Kind: models.EmailKindFormReply, SiteID: c.site.ID, FormID: &c.form.ID, Recipient: address,
+	return QueueSiteEmail(tx, QueuedSiteEmail{
+		Kind: models.EmailKindFormReply, SiteID: c.site.ID, FormID: &c.form.ID, To: []string{address}, VisitorInbox: inbox,
 		ReplyTo: reply.ReplyTo, Subject: subject, HTML: html, ExpiresAt: time.Now().Add(formEmailTTL),
 	})
 }
 
+// visitorInbox names the inbox address reaches, so that other spellings of it
+// do not count as other people: mail to "name+tag@" arrives at "name@", and
+// Gmail ignores dots too.
+func visitorInbox(address string) string {
+	address = strings.ToLower(address)
+	at := strings.LastIndex(address, "@")
+	if at < 0 {
+		return address
+	}
+	name, _, _ := strings.Cut(address[:at], "+")
+	domain := address[at+1:]
+	if domain == "gmail.com" || domain == "googlemail.com" {
+		name, domain = strings.ReplaceAll(name, ".", ""), "gmail.com"
+	}
+	return name + "@" + domain
+}
+
+func (c *formEmailContext) overDailyReplyLimit(tx *gorm.DB, inbox string) (bool, error) {
+	var recent int64
+	if err := tx.Model(&models.SiteEmailOutboxMessage{}).
+		Where("site_id = ? AND kind = ? AND created_at >= ? AND visitor_inbox = ?", c.site.ID, models.EmailKindFormReply, time.Now().Add(-24*time.Hour), inbox).
+		Count(&recent).Error; err != nil {
+		return false, err
+	}
+	if recent < maxFormRepliesPerDay {
+		return false, nil
+	}
+	slog.Info("Skipped an automatic reply: the address had its replies for today", "form_id", c.form.ID)
+	return true, nil
+}
+
 func (c *formEmailContext) overHourlyLimit(tx *gorm.DB, kind string) (bool, error) {
 	var recent int64
-	if err := tx.Model(&models.EmailOutboxMessage{}).
+	if err := tx.Model(&models.SiteEmailOutboxMessage{}).
 		Where("site_id = ? AND kind = ? AND created_at >= ? AND form_id = ?", c.site.ID, kind, time.Now().Add(-time.Hour), c.form.ID).
 		Count(&recent).Error; err != nil {
 		return false, err
