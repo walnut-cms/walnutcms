@@ -6,9 +6,10 @@ icon: Container
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The Compose deployment runs migration, API, worker, reverse proxy, plugin runner,
-and (optionally) PostgreSQL as separate services. An optional updater service
-adds updates from the dashboard. The
+The Compose deployment runs migration, API, worker, reverse proxy (Caddy, a web
+server in front of WalnutCMS that handles HTTPS), plugin runner, and
+(optionally) PostgreSQL as separate services. An optional updater service adds
+updates from the dashboard. The
 [install script](/docs/self-hosting/install-script) can set all of this up for
 you; this page covers doing it by hand.
 

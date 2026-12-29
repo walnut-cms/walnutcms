@@ -6,64 +6,73 @@ icon: ChartBar
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-The **Analytics** page summarizes one site over the last 7, 30, or 90 days:
+The **Analytics** page gives you a quick, at-a-glance look at how active your
+site is: how much content your team has published, how many forms and files are
+coming in, and how much traffic your site's public API is handling.
 
-| Section | Source |
+Choose a 7-, 30-, or 90-day window to review a site's activity:
+
+| Section | What it measures |
 |---|---|
-| API requests, errors, cache hit rate, average response time | Hourly public API usage rollup |
-| Top content types, API keys, REST vs GraphQL | Hourly public API usage rollup |
-| Publishing | Entries whose latest publication falls in the window |
-| Form submissions | Non-spam responses; spam is counted separately |
-| Asset uploads and storage | Live assets and ready image variants |
-| Webhook success | Deliveries in the last 24 hours (same as the Webhooks page) |
+| **API requests, errors, cache hit rate, average response time** | Public API traffic summarized every hour |
+| **Top content types, API keys, REST vs GraphQL** | Public API traffic summarized every hour |
+| **Publishing** | Entries whose most recent publish happened in the selected window |
+| **Form submissions** | Legitimate form responses (spam is counted separately) |
+| **Asset uploads and storage** | Live media files and ready image variants |
+| **Webhook success** | Deliveries over the last 24 hours (matching the Webhooks page) |
 
-The date range applies to the publishing, upload, submission, and API charts.
-The **Webhook success** card at the top always covers the last 24 hours.
-**Webhook health** shows active endpoints, deliveries in the last 24 hours,
-and pending deliveries.
+The date range picker updates the publishing, upload, form submission, and API
+charts. The **Webhook success** card at the top always shows the last 24 hours,
+and **Webhook health** lists active endpoints, deliveries over the last 24
+hours, and pending deliveries.
 
-Days use the browser's timezone. The CMS is headless, so it does not track
-website visitors or page views.
+Daily totals follow your browser's time zone. Because WalnutCMS is a headless
+CMS, it tracks content and API activity rather than website visitors or page
+views.
 
 <Screenshot name="analytics" alt="The Analytics page with totals, a daily chart of public API requests, top content types, API keys, protocols, and charts for publishing, form submissions, and uploads." caption="The figures shown come from generated demo data." />
 
-## Access
+## Who can view analytics
 
-Viewing analytics requires the `analytics:view` permission in the effective site
-role. Super Admin and Admin receive it by default. Grant it to other roles from
-**Roles & permissions**. Analytics shows only counts, never content, form
-payloads, or webhook evidence.
+Seeing the **Analytics** page requires permission to view site analytics
+(`analytics:view`) in your role on that site. Super Admins and Admins have it by
+default, and you can grant it to other roles in **Roles & permissions**.
+Analytics shows summary numbers only, never entry text, form answers, or webhook
+payloads.
 
 ## How API usage is counted
 
 <AnalyticsPipelineDiagram />
 
-Public REST content reads and GraphQL requests are counted per hour. New
-requests appear within about a minute.
+Public REST content requests and GraphQL requests are tallied every hour, and
+new traffic usually shows up within about a minute.
 
-- Requests for unknown or inactive sites are not counted.
-- The content type is recorded only for successful REST reads. Failed requests
-  are grouped without a type.
-- The API key is recorded when a request uses one. Deleted keys appear as
-  **Deleted key**.
-- Form submissions are not counted as API traffic; they have their own chart.
+- Requests for unknown or inactive sites are ignored.
+- Content types are counted only for successful REST requests; failed requests
+  are grouped without a content type.
+- When a request uses an API key, that key is tracked. Keys that have since been
+  deleted appear as **Deleted key**.
+- Form submissions are tracked in their own chart rather than counted as API
+  traffic.
 
-<Callout type="info" title="Origin traffic only">
-Responses served by a CDN or caching proxy never reach the CMS and are not
-counted. Treat the figures as load on your instance, not total traffic.
+<Callout type="info" title="Direct CMS traffic only">
+Responses served by a CDN or caching proxy never reach WalnutCMS and are not
+included here. Treat these numbers as load hitting your WalnutCMS server rather
+than total visitor traffic.
 </Callout>
 
-If a process stops without shutting down cleanly, up to its last minute of
-counts is lost. In time zones with offsets that are not whole hours, day totals
-can be off by up to that offset.
+If the server restarts unexpectedly, up to the last minute of API counts may be
+lost. In time zones with half-hour or quarter-hour offsets, daily totals can
+shift slightly by that offset.
 
-## Retention
+## How long data is kept
 
-Hourly usage is kept for 90 days by default. Change it with **API usage
-history** in **Settings → Retention** (`api_usage_retention_days`, at least 90
-days so every range has data).
+Hourly API usage history is kept for 90 days by default. Super Admins and Admins
+can extend this under **API usage history** in **Settings → Retention** (minimum
+90 days so the 90-day view always has full data). Other roles need permission to
+manage settings (`settings:manage`).
 
-The figures on the page refresh at most once a minute.
+Numbers on the page refresh at most once per minute.
 
-For the endpoint, see `GET /api/admin/{site}/analytics` in the
-[API reference](/docs/reference).
+For developers who want to read these stats programmatically, see
+`GET /api/admin/{site}/analytics` in the [API reference](/docs/reference).

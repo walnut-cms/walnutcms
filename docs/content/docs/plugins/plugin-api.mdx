@@ -4,9 +4,13 @@ description: The API a running sidecar plugin uses to read its job and import co
 icon: Code
 ---
 
-A running plugin calls `/api/plugin/v1` with `Authorization: Bearer
-$CMS_TOKEN`. Each route needs the listed permission, requests are rate limited
-per run, and a `429` carries `Retry-After`.
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A running plugin calls `$CMS_URL/api/plugin/v1` with `Authorization: Bearer
+$CMS_TOKEN` (both variables are provided in the plugin's
+[run environment](/docs/plugins/build#run-environment)). Each route needs the
+listed permission, requests are rate limited per run, and a `429` carries
+`Retry-After`.
 
 ## Routes
 
@@ -14,9 +18,9 @@ per run, and a `429` carries `Retry-After`.
 |---|---|---|
 | `GET /run` | any | Run ID, plugin, site, approved permissions, and the job of a job run |
 | `POST /heartbeat` | any | Report `{"progress": {...}, "message": "..."}` for the admin UI |
-| `GET /jobs/{jobId}/file` | any | Stream the staged source file (supports `Range`) |
+| `GET /jobs/{jobId}/file` | any | Stream the staged source file (the uploaded import file held temporarily by the CMS; supports HTTP `Range` for partial reads or resumes) |
 | `POST /jobs/{jobId}/status` | any | Claim (`running`) and finish (`completed`, `failed`) a job |
-| `GET /{site}/limits`, `GET /{site}/import/refs` | `content:import` or `media:import` | Upload limit and import ledger |
+| `GET /{site}/limits`, `GET /{site}/import/refs` | `content:import` or `media:import` | Upload limit and import ledger (the record of previously imported source references so re-runs avoid duplicates) |
 | `POST /{site}/import/terms:batch`, `entries:batch` | `content:import` | Import taxonomy terms and entries |
 | `POST /{site}/import/assets` | `media:import` | Import one media file |
 | `POST /egress/authorize` | `network:public` | Used by the egress proxy, not by plugins |
@@ -31,16 +35,22 @@ pending job. A job run only ever sees its own job.
 2. Claim it with `POST /jobs/{jobId}/status` and `{"status": "running"}`. The
    claim binds the job to the claiming run; other runs get `404` for it. A
    second claim, or a claim of a canceled job, gets `409`.
-3. Stream the staged file from `GET /jobs/{jobId}/file`.
+3. Stream the staged source file from `GET /jobs/{jobId}/file`.
 4. Import through `/{site}/import/*`.
 5. Report `{"status": "completed"}` or `{"status": "failed"}` with a message.
 
-Terminal statuses delete the staged file. If a job's run is lost or stopped
-before it claims the job (its runner went away or shut down, the plugin was
-updated, the runner was full), the job is retried with a new run, up to three
-attempts. A run that ends while a job it claimed is still running fails the job
-with the reason, for job and service plugins alike. Only an active run can
-claim or finish a job: a claim from a run that is ending gets `409`.
+Status and retry rules:
+
+- **Staged file cleanup**: reporting a terminal status (`completed` or
+  `failed`) deletes the staged source file.
+- **Lost runs before claim**: if a job's run is lost or stopped before it
+  claims the job (the runner went away, shut down, or was full, or the plugin
+  was updated), the job is retried with a new run, up to three attempts.
+- **Lost runs after claim**: if a run ends while a job it already claimed is
+  still running, the job fails with the reason (for job and service plugins
+  alike).
+- **Active runs only**: only an active run can claim or finish a job; a claim
+  from a run that is already ending receives `409`.
 
 ## Upload limit
 
@@ -54,6 +64,11 @@ per-asset upload limit derived from the `max_upload_size_mb` setting. Importers
 must honor this value instead of guessing CMS settings.
 
 ## Runner API
+
+<Callout type="info">
+This section documents the internal protocol between WalnutCMS and the plugin
+runner service. Plugin authors do not need to call or implement these routes.
+</Callout>
 
 Plugin runners use `/api/runner/v1` with `Authorization: Bearer
 $PLUGIN_RUNNER_SECRET` and an `X-Walnut-Runner-ID` header. The API answers

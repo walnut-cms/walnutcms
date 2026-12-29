@@ -6,9 +6,14 @@ icon: Database
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-All backup endpoints require the `super_admin` role. Updating the configuration,
-starting a manual backup, deleting a backup, starting a restore, and activating
-a restored server also require recent reauthentication.
+Use the Backups API to configure automated off-site backups to S3 or R2, trigger
+manual backups, monitor run progress, restore your instance from a previous
+backup, and activate a copy restored onto a new server.
+
+All backup endpoints require [admin device-bound authentication](/docs/api/authentication)
+and the `super_admin` role. Updating the configuration, starting a manual
+backup, deleting a backup, starting a restore, and activating a restored server
+also require [recent reauthentication](/docs/api/two-factor#confirm-a-sensitive-action).
 
 - Configuration endpoints are located at `/api/admin/backups/config`
 - Run and restore endpoints are located at `/api/admin/backups`

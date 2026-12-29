@@ -4,6 +4,11 @@ description: Liveness and readiness endpoints for load balancers and orchestrato
 icon: HeartPulse
 ---
 
+Health check endpoints tell your load balancer or container platform two things:
+whether the process is still running (**liveness**, used to decide when to
+restart a stuck process) and whether it is ready to serve traffic
+(**readiness**, used to decide when to route requests to it).
+
 | Endpoint | Meaning |
 |---|---|
 | `/livez` | Process is alive |
@@ -20,4 +25,3 @@ Worker-only processes serve `/livez` and `/readyz` on `WORKER_HEALTH_PORT`
 
 A failing plugin never makes the CMS unready. For metrics and alerts, see
 [Monitoring](/docs/self-hosting/monitoring).
-

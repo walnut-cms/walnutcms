@@ -29,13 +29,14 @@ per dashboard area:
 | `sites`, `settings`, `users` | Site and instance settings, users and roles |
 | `dashboard`, `plugins`, `webhooks`, `workflows`, `audit`, `ai` | Their pages |
 
-The English `common`, `errors`, and `auth` catalogs are part of the app's own
-code, because the first screen needs them. Every other catalog is a separate
-chunk. A page names the ones it shows in its `lazyPage` entry in
-`web/src/App.tsx`, so they download alongside the page. A catalog missing from
-that list still loads, but only once the page asks for it. A namespace is
-registered in three places: `NAMESPACES` in `web/src/i18n/index.ts`, the type
-map in `web/src/i18n/i18next.d.ts`, and the English file itself.
+The English `common`, `errors`, and `auth` catalogs are bundled in the app's
+main code, because the first screen needs them. Every other catalog is loaded
+on demand as a separate JavaScript bundle chunk. A page names the ones it shows
+in its `lazyPage` entry in `web/src/App.tsx`, so they download alongside the
+page. A catalog missing from that list still loads, but only once the page asks
+for it. A namespace is registered in three places: `NAMESPACES` in
+`web/src/i18n/index.ts`, the type map in `web/src/i18n/i18next.d.ts`, and the
+English file itself.
 
 Keys are typed against the English catalogs, so a typo or a key missing from
 English fails `tsc` instead of rendering the raw key.
@@ -73,9 +74,10 @@ export const FIELD_TYPES = FIELD_TYPE_VALUES.map((value) => ({
 }));
 ```
 
-Template-literal keys type-check when the varying part is a closed union, as
-above. Don't build keys from free-form server strings: map them first, or fall
-back to `sentenceCase` for values the dashboard does not know.
+Template-literal keys type-check when the varying part is a closed union (a
+fixed TypeScript string union type rather than plain `string`), as above. Don't
+build keys from free-form server strings: map them first, or fall back to
+`sentenceCase` for values the dashboard does not know.
 
 ### Plurals
 

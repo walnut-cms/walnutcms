@@ -6,12 +6,28 @@ icon: Key
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-WalnutCMS uses server-side, independently revocable proof-of-possession device
-sessions. The signed JWT in `cms_auth_token` identifies the session. Every
-authenticated request must also carry a short-lived request proof signed by the
-P-256 private key enrolled for that browser. The browser stores this key as a
-non-exportable `CryptoKey` in IndexedDB; the server stores only its public key.
-A copied JWT or cookie therefore does not authenticate in another browser.
+This page covers authentication for **admin and editorial API calls**
+(`/api/admin/*` and authenticated `/api/auth/*` routes). If you are building a
+public website or app that only reads published content, you do **not** need
+this protocol: use [Public REST content](/docs/api/public-content) or
+[GraphQL](/docs/api/graphql) instead, with an optional site API key.
+
+## How device-bound sessions work
+
+Admin sessions in WalnutCMS are tied to the specific browser or client that
+signed in:
+
+1. Before signing in, the client generates an elliptic-curve (P-256) key pair
+   and sends only the **public key** to `POST /api/auth/login`. (In a browser,
+   the private key is stored as a non-exportable `CryptoKey` in IndexedDB.)
+2. The server creates a revocable session and returns a signed JWT in the
+   `cms_auth_token` cookie (or in the JSON body for non-browser clients).
+3. On every subsequent admin request, the client sends that session token
+   **plus** a short-lived signature (`X-CMS-Device-Proof`) signed with its
+   private key.
+
+Because the private key never leaves the device, a copied cookie or JWT cannot
+be replayed from another browser or machine.
 
 <DeviceAuthDiagram />
 
@@ -44,8 +60,8 @@ The default `cookie` response mode sets the HttpOnly `cms_auth_token` cookie.
 Non-browser clients may request `response_mode: "token"` to receive the JWT in
 the response instead. Both modes require a signed proof on subsequent requests.
 
-If the account has TOTP enabled, valid credentials return `202 Accepted`
-without creating a session or setting a cookie:
+If the account has two-factor authentication (TOTP) enabled, valid credentials
+return `202 Accepted` without creating a session or setting a cookie:
 
 ```json
 {
@@ -76,18 +92,50 @@ cookie or token.
 
 ## Device request proof
 
-Authenticated requests send a compact ES256 JWS in:
+Every authenticated request must include a compact ES256 JWS (a JSON Web
+Signature signed with the session's P-256 private key) in the
+`X-CMS-Device-Proof` header:
 
 ```http
-X-CMS-Device-Proof: eyJ0eXAiOiJjbXMtZGV2aWNlLXByb29mK2p3dCIs...
+X-CMS-Device-Proof: eyJhbGciOiJFUzI1NiIsInR5cCI6ImNtcy1kZXZpY2UtcHJvb2Yrand0Ii...
 ```
 
-The proof header sets `typ` to `cms-device-proof+jwt` and `kid` to the session's
-key thumbprint. Its claims bind the session (`sid`), a unique proof ID (`jti`),
-the issuance time (`iat`), the method (`m`), and the escaped path with its raw
-query (`u`). Token-mode clients must also send `ath`, the base64url-encoded
-SHA-256 hash of the access token. Proofs older than 60 seconds, request-target
-mismatches, and repeated proof IDs are rejected.
+Decoded header:
+
+```json
+{
+  "alg": "ES256",
+  "typ": "cms-device-proof+jwt",
+  "kid": "<session-key-thumbprint>"
+}
+```
+
+Decoded payload:
+
+```json
+{
+  "sid": "<session-id>",
+  "jti": "<unique-proof-id>",
+  "iat": 1721918538,
+  "m": "GET",
+  "u": "/api/admin/my-site/content/article?limit=20",
+  "ath": "<base64url-sha256-of-jwt-in-token-mode>"
+}
+```
+
+Claim rules:
+
+- `typ` must be `cms-device-proof+jwt`, and `kid` must match the session's key
+  thumbprint.
+- `sid` identifies the session, `jti` is a unique ID generated fresh for each
+  request, and `iat` is the Unix timestamp when the proof was created.
+- `m` is the HTTP method (for example `GET` or `POST`), and `u` is the escaped
+  request path plus its raw query string.
+- `ath` is required only in `token` mode and holds the base64url-encoded SHA-256
+  hash of the access token.
+
+Proofs older than 60 seconds, proofs whose method or path does not match the
+request, and reused `jti` values are rejected.
 
 ## Logout
 
@@ -125,11 +173,10 @@ In development mode (`ENV=development` or `ENV=dev`), the `Secure` flag is not s
 </Callout>
 
 <Callout type="info">
-Sessions are validated against the database on every authenticated request.
+Sessions, roles, and account status are checked on every authenticated request.
 Logout revokes only the current session. Password reset revokes all existing
 sessions; a normal password change refreshes the current session and revokes the
-user's other sessions. Role and
-account-state checks are also refreshed on every request.
+user's other sessions.
 </Callout>
 
 <Callout type="warn" title="TOTP limitations">
@@ -139,9 +186,8 @@ synchronized.
 </Callout>
 
 <Callout type="info">
-Device-proof identifiers are recorded atomically in PostgreSQL for the proof
-validity window. Replay protection therefore applies across all API replicas;
-sticky routing is not required.
+Used proof IDs are tracked centrally for the 60-second validity window, so
+replay protection works across multiple API servers without sticky sessions.
 </Callout>
 
 ## Related

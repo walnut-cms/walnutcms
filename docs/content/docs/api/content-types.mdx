@@ -6,7 +6,12 @@ icon: Boxes
 
 import { Callout } from 'fumadocs-ui/components/callout';
 
-All content type endpoints require JWT authentication and site access. Base path:
+Content types define the structure of your content, such as blog posts, landing
+pages, or products, including their fields, workflows, localization settings,
+and attached taxonomies.
+
+All content type endpoints require [admin device-bound authentication](/docs/api/authentication)
+and site access. Base path:
 
 ```
 /api/admin/{site}/content-types
@@ -104,7 +109,7 @@ Returns the full content type definition including schema and taxonomy bindings.
 PUT /api/admin/{site}/content-types/{typeKey}
 ```
 
-Accepts the same body as the create endpoint; the `key` comes from the URL. Partial updates are not supported — the entire content type must be provided, and its taxonomy bindings are replaced by the submitted list.
+Accepts the same body as the create endpoint; the `key` comes from the URL. Partial updates are not supported: provide the entire content type definition, and its taxonomy bindings are replaced by the submitted list.
 
 ### Update byline, translation, and preview settings
 
@@ -136,7 +141,7 @@ DELETE /api/admin/{site}/content-types/{typeKey}
 ```
 
 <Callout type="warn">
-A content type can only be deleted if it has no existing entries. Otherwise the request fails with `409 content_type_has_entries`; the database foreign key enforces the same rule, so an entry created during deletion is never removed with its type. System content types (such as the bootstrapped `article` type) are protected and cannot be updated or deleted through the API.
+A content type can only be deleted if it has no existing entries. Otherwise the request fails with `409 content_type_has_entries`, and deletion is checked atomically so an entry created at the same time is never removed with its type. System content types (such as the built-in `article` type) are protected and cannot be updated or deleted through the API.
 </Callout>
 
 ## Schema structure
@@ -149,7 +154,7 @@ The `schema.fields` array defines the content structure. Each field requires a `
 |-------------|-----------------------------------------------|
 | `text`      | Single-line text input                        |
 | `textarea`  | Multi-line text input                         |
-| `rich_text` | WYSIWYG editor with formatting                |
+| `rich_text` | WYSIWYG editor with formatting (ProseMirror/TipTap JSON) |
 | `number`    | Numeric value                                 |
 | `boolean`   | Toggle / checkbox                             |
 | `date`      | Date string in `YYYY-MM-DD` format            |
@@ -176,10 +181,10 @@ The `schema.fields` array defines the content structure. Each field requires a `
 | `default_value`| any       | Value a new entry takes when created without the field   |
 | `min`, `max`   | number    | Inclusive bounds for `number` fields                     |
 | `min_length`, `max_length` | integer | Character length bounds for `text` and `textarea` fields |
-| `pattern`      | string    | RE2 regular expression for `text` and `textarea` fields  |
+| `pattern`      | string    | Regular expression in RE2 syntax (standard regex without backtracking) for `text` and `textarea` fields |
 | `shared`       | boolean   | On a translatable type, one value for every translation of an entry. Top-level fields only, and not the title or slug field. |
 
-See [field constraints](/docs/guides/content-types#field-constraints) for how these are validated.
+See [field options and validation](/docs/guides/content-types#field-options-validation-and-defaults) for how these are validated.
 
 <Callout type="info">
 `workflow_key` selects the workflow for the content type. When it is omitted, the type uses `editorial_default`; an unknown key is rejected. Switching an existing type to a workflow that lacks a stage its entries are in returns `409` naming those stages; move the entries first. `title_field` defaults to `title`, and `slug_field` defaults to the title field.

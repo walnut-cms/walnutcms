@@ -4,10 +4,12 @@ description: Claim a new instance with a one-time setup token.
 icon: UserRoundCheck
 ---
 
-A new instance has no accounts. An operator creates a one-time token on the
-server with `walnutcms setup token create`, and the owner claims the instance
-with it. Public registration can never create the first account. For the
-operator's side, see [Claim the instance](/docs/self-hosting/first-owner).
+Use these setup endpoints when initializing a brand-new WalnutCMS installation
+for the first time. A fresh instance starts with no user accounts: an operator
+creates a one-time setup token on the server with `walnutcms setup token create`,
+and the first owner uses it here to claim the instance. Public registration can
+never create the first account. For the server operator's steps, see
+[Claim the instance](/docs/self-hosting/first-owner).
 
 ## Setup status
 
@@ -25,12 +27,12 @@ token prefix. Responses use `Cache-Control: no-store`.
 POST /api/setup/token/verify
 ```
 
-Checks that `token` could claim the instance right now, without consuming it,
-so the setup screen can reject a mistyped or expired token before it asks for
-account details. A usable token returns `200` with `{"valid": true}`; an invalid
-or expired token returns `401 invalid_or_expired_setup_token`; an initialized
-instance returns `409 already_initialized`. The claim checks the token again
-atomically, so this answer is advisory only. It has its own rate limit of 10
+Checks whether `token` is valid right now without consuming it, so a setup
+screen can catch a mistyped or expired token before asking for account details.
+A usable token returns `200` with `{"valid": true}`; an invalid or expired token
+returns `401 invalid_or_expired_setup_token`; an initialized instance returns
+`409 already_initialized`. The claim endpoint checks the token again on submit,
+so this check is advisory only. This endpoint has its own rate limit of 10
 requests per 15 minutes per client.
 
 ## Claim first owner
@@ -39,9 +41,8 @@ requests per 15 minutes per client.
 POST /api/setup/claim
 ```
 
-The request contains the one-time `token`, owner `email`, `password`, optional
-`name`, and the same P-256 device fields used by login. A successful claim
-creates the only first `super_admin`, consumes the token, creates a device
-session, and returns `201 Created`. Invalid or expired tokens return `401`; an
-initialized instance returns `409`.
-
+Accepts the one-time `token`, owner `email`, `password`, optional `name`, and
+the same P-256 device fields used by [sign-in](/docs/api/authentication#sign-in).
+A successful claim creates the first `super_admin`, consumes the token, creates
+a device session, and returns `201 Created`. Invalid or expired tokens return
+`401`; an initialized instance returns `409`.

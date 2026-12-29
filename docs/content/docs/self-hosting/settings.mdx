@@ -36,7 +36,7 @@ Each change applies to every API process within a few seconds.
 | `require_email_verification` | boolean | `false` | Require users to verify their email before accessing the dashboard. Enabling it is rejected unless the global email plugin is enabled and configured. |
 | `require_admin_approval` | boolean | `true` | Require admin approval for new accounts. Turning this or `require_email_verification` on is rejected when no super admin could then sign in. |
 | `default_user_role` | string | `author` | Role assigned to newly registered users. One of: `viewer`, `author`, `editor`. |
-| `restrict_users_to_single_site` | boolean | `false` | Limit users without a global `admin` or `super_admin` role to one site. Assignments past the limit return `409 single_site_limit`; memberships that existed when the setting was turned on are kept. See [Sites](/docs/guides/sites#one-site-per-person). |
+| `restrict_users_to_single_site` | boolean | `false` | Limit users who are not global admins or super admins to one site. Trying to assign a user to a second site is rejected with `409 single_site_limit`; memberships that existed when the setting was turned on are kept. See [Sites](/docs/guides/sites#one-site-per-person). |
 
 <Callout type="info">
 `registration_enabled` controls public sign-up only. It never affects
@@ -59,7 +59,7 @@ the [email plugin](/docs/self-hosting/email).
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `allowed_origins` | string[] | `[]` | Origins allowed by the backend CORS middleware, at most 50. Each is stored as the browser sends it (`https://app.example.com`, no path or default port); wildcards are rejected. Empty means localhost defaults in development and no cross-origin browser access outside development. |
+| `allowed_origins` | string[] | `[]` | Browser origins allowed to call the API from another domain (CORS), at most 50. Each is stored as the browser sends it (`https://app.example.com`, no path or default port); wildcards are rejected. Leaving this empty allows localhost in development and blocks cross-origin browser access in production. |
 
 ## Retention
 

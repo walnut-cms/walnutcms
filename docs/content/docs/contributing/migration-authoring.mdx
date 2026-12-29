@@ -6,14 +6,56 @@ icon: GitPullRequest
 
 How the database decides which releases can run is described in
 [Updates and rollback](/docs/self-hosting/updates#which-releases-can-run).
-This page is for people writing migrations. Generate them as described in
+This page is for contributors writing migrations. Generate them as described in
 [Schema workflow](/docs/contributing/schema-workflow).
 
-Keep GORM models and the Atlas schema loader as the source of truth. Generate SQL with Atlas. Every schema change appends a new migration. Never edit, renumber, reuse, or insert behind the ID of a migration that is on `main`.
+## Core rules
 
-Use **expand, synchronize/backfill, switch, contract**. Old inserts must remain valid; old updates must preserve newer values. Renames/type changes need retained representations and synchronization covering old writers too. Constraints, defaults, JSON formats, deletion behavior, and background processing are part of compatibility. Preserve originals when conversion is lossy. Purging retained user data is a separate explicit action.
+- Keep GORM models and the Atlas schema loader as the source of truth, and
+  generate SQL with Atlas.
+- Every schema change appends a new migration. Never edit, renumber, reuse, or
+  insert behind the ID of a migration that is already on `main`.
 
-`make schema-diff` runs the migration safety check after Atlas generates SQL (`make schema-review` runs it alone, and `go test ./...` runs it in CI). It flags statements that can break older releases: dropping or renaming tables, columns, types, or enum values; changing a column type; making a column required or adding a required column without a default; adding a check, foreign key, unique, or primary key constraint or unique index to an existing table; and deleting rows. Changes to tables created by the same migration are ignored. A flagged migration needs an entry in `migrations/compatibility.go`:
+## Forward-only compatibility
+
+WalnutCMS never reverses migrations on rollback. When an operator rolls back to
+an older binary, that older binary still runs against the newer database schema.
+To keep rollbacks safe, split breaking schema changes across releases using
+**expand, synchronize/backfill, switch, contract**:
+
+1. **Expand**: add the new column or table while keeping the old column valid
+   and writable (for example, adding `new_name` alongside `old_name`).
+2. **Synchronize/backfill and switch**: copy existing rows to `new_name`, keep
+   both columns synchronized for older writers, and update the new release to
+   read `new_name`.
+3. **Contract**: drop `old_name` in a later release once no rollback target
+   depends on it.
+
+Compatibility rules to maintain across releases:
+
+- Old inserts must remain valid, and old updates must preserve newer values.
+- Renames and type changes need retained representations and synchronization
+  covering old writers too.
+- Constraints, defaults, JSON formats, deletion behavior, and background
+  processing are all part of compatibility.
+- Preserve originals when a conversion is lossy. Purging retained user data
+  must be a separate explicit action.
+
+## Safety checks and compatibility reviews
+
+`make schema-diff` runs the migration safety check right after Atlas generates
+SQL (`make schema-review` runs it alone, and `go test ./...` runs it in CI). It
+flags statements that can break older releases:
+
+- Dropping or renaming tables, columns, types, or enum values.
+- Changing a column type, making a column required, or adding a required column
+  without a default.
+- Adding a check, foreign key, unique, or primary key constraint or a unique
+  index to an existing table.
+- Deleting rows.
+
+Changes to tables created in the same migration are ignored. Any flagged
+migration requires an entry in `migrations/compatibility.go`:
 
 ```go
 var Reviews = map[int64]Review{
@@ -22,16 +64,57 @@ var Reviews = map[int64]Review{
 }
 ```
 
-`BreaksOlderReleases` raises the rollback floor when the migration is applied, so releases before it stop being rollback targets. Prefer a compatible expand step now and the breaking contract step in a later release, so a rollback window remains. A migration the check does not flag can still be marked breaking when it changes data in a way older releases cannot handle.
+`BreaksOlderReleases` raises the rollback floor when the migration is applied,
+so releases before it stop being rollback targets. Prefer a compatible expand
+step now and the breaking contract step in a later release so a rollback window
+remains. A migration that the check does not flag can still be marked breaking
+if it changes data in a way older releases cannot handle.
 
-Transactional schema SQL, receipt, rollback floor, attempt completion, and generation commit together with synchronous durability. A crash after commit but before golang-migrate clears `dirty` is repaired from the matching receipt, without replaying SQL.
+## Transactional safety and recovery
 
-Generated SQL cannot issue transaction control or change session settings. The coordinator owns those settings; quoted PL/pgSQL function bodies remain supported. A failed transaction can retry only after the repair command verifies its immutable attempt checksum, missing receipt, and complete predecessor history. A committed nontransactional repair also reconciles interrupted attempts before clearing the dirty cursor.
+- **Atomic ledger commit**: transactional schema SQL, the migration receipt,
+  the rollback floor, attempt completion, and the generation counter commit
+  together with synchronous durability. If the process crashes after commit but
+  before `golang-migrate` clears `dirty`, recovery repairs the state from the
+  matching receipt without replaying SQL.
+- **No manual transaction control**: generated SQL cannot issue transaction
+  control (`BEGIN`, `COMMIT`, `ROLLBACK`) or change session settings; the
+  coordinator owns those settings (quoted PL/pgSQL function bodies remain
+  supported).
+- **Safe retries**: a failed transaction can retry only after the repair
+  command verifies its immutable attempt checksum, missing receipt, and
+  complete predecessor history. A committed nontransactional repair also
+  reconciles interrupted attempts before clearing the dirty cursor.
 
-Register data transformations with `database.RegisterDataMigration`, naming the schema migration they need in `RequiredSchema`. Each runs right after that migration and before any later one, so a skipped-version upgrade (2.0 to 2.2) runs 2.1's backfill before 2.2's migrations that may depend on it. Batches commit data and checkpoints together. IDs are immutable and applied work never replays; a changed transformation needs a new ID. After older writers run, maintain synchronization or introduce a new reconciliation task instead of resetting migration success.
+## Data migrations
 
-Nontransactional SQL requires a compiled `RegisterNonTransactionalProcedure`, bound to the Atlas SQL checksum. Inspection must prove physical validity, including `pg_index.indisvalid` for indexes. The declared resume procedure handles partial state without discarding user data. Undeclared concurrent-index SQL is rejected. Required work completes before traffic opens.
+Register data transformations with `database.RegisterDataMigration`, naming the
+schema migration they depend on in `RequiredSchema`:
 
+- Each data migration runs right after its `RequiredSchema` migration and
+  before any later schema migration. That way a skipped-version upgrade (such
+  as `2.0` to `2.2`) runs `2.1`'s backfill before `2.2`'s migrations that may
+  depend on it.
+- Batches commit data and progress checkpoints together.
+- IDs are immutable and applied work never replays; a changed transformation
+  needs a new ID.
+- If older writers ran after a backfill, maintain synchronization or introduce
+  a new reconciliation task rather than resetting migration success.
+
+## Nontransactional SQL
+
+Some PostgreSQL operations, such as `CREATE INDEX CONCURRENTLY`, cannot run
+inside a transaction block. Because PostgreSQL cannot roll them back
+automatically if they fail halfway, WalnutCMS enforces stricter rules:
+
+- Nontransactional SQL requires a compiled `RegisterNonTransactionalProcedure`,
+  bound to the Atlas SQL checksum. Undeclared concurrent-index SQL is rejected.
+- Inspection must prove physical validity, including checking
+  `pg_index.indisvalid` for indexes (a failed concurrent index build leaves an
+  invalid index behind that PostgreSQL will not use).
+- The declared resume procedure must handle partial state without discarding
+  user data.
+- All required work completes before traffic opens.
 
 ## One-way features
 

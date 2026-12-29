@@ -22,7 +22,15 @@ sets this up when you choose native mode.
 ## Start
 
 The install script applies the migrations, starts the services, and prints the
-first setup token. To do the same by hand on a new database:
+first setup token.
+
+The systemd services run as the `walnutcms` user and load their configuration
+from `/etc/walnutcms/walnutcms.env` automatically, whereas a command you type
+directly in your shell does not. Using `systemd-run` runs one-off `walnutcms`
+commands as `walnutcms` with that exact environment file, so database settings
+and file permissions stay consistent.
+
+To run initial migrations and start the services by hand on a new database:
 
 ```bash
 sudo systemd-run --quiet --pipe --wait --collect --uid=walnutcms \
@@ -33,11 +41,10 @@ sudo systemctl enable --now walnutcms-api walnutcms-worker
 
 To move an existing database to a newer release, use
 `sudo systemctl start walnutcms-migrate` instead. It waits for running work to
-finish first, which a new database is not set up for.
+finish first, which a brand-new database is not set up for.
 
-The services read their configuration from `/etc/walnutcms/walnutcms.env`, but a
-command you type in a shell does not. Run `walnutcms` commands through systemd so
-they use the same configuration. For example, to create a setup token:
+Use the same `systemd-run` wrapper for other CLI commands, such as creating a
+one-time setup token:
 
 ```bash
 sudo systemd-run --quiet --pipe --wait --collect --uid=walnutcms \

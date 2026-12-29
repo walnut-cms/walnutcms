@@ -13,12 +13,12 @@ This page sets up a development environment for working on WalnutCMS itself. To 
 
 Install these first:
 
-- **Go 1.26.12+** — [Download Go](https://go.dev/dl/)
-- **Node.js 22.22+** — [Download Node.js](https://nodejs.org/)
-- **pnpm** — `npm install -g pnpm`
-- **Make and Bash** for the build commands, and **OpenSSL** to generate secrets
-- **PostgreSQL 14+** — [Download PostgreSQL](https://www.postgresql.org/download/)
-- **restic 0.17+** — [Download restic](https://restic.readthedocs.io/en/stable/020_installation.html); backup tests are skipped without it locally and fail without it in CI
+- **Go 1.26.12+**: [Download Go](https://go.dev/dl/)
+- **Node.js 22.22+**: [Download Node.js](https://nodejs.org/)
+- **pnpm**: `npm install -g pnpm`
+- **Make and Bash** for the build commands, and **OpenSSL** to generate secrets (on Windows, use WSL, or Git Bash with `make` installed separately)
+- **PostgreSQL 14+**: [Download PostgreSQL](https://www.postgresql.org/download/)
+- **restic 0.17+ (optional, for backups only)**: [Download restic](https://restic.readthedocs.io/en/stable/020_installation.html). You only need `restic` if you are working on backups or running backup tests (backup tests are skipped without it locally and fail without it in CI).
 
 <Steps>
 <Step>
@@ -78,7 +78,8 @@ DATABASE_URL=postgres://cms:your_password@localhost:5432/cms?sslmode=disable
 
 Run `openssl rand -hex 32` twice. In `.env`, set `JWT_SECRET` to the first
 result and `APP_ENCRYPTION_KEY` to the second. Keep these values private and
-reuse them when restarting the same instance.
+reuse them when restarting the same instance. Local file storage works out of
+the box in development, so you do not need to configure R2 or S3 to get started.
 </Step>
 
 <Step>

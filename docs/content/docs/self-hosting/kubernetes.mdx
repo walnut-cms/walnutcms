@@ -4,8 +4,21 @@ description: Run WalnutCMS on Kubernetes with the Helm chart.
 icon: Ship
 ---
 
+import { Callout } from 'fumadocs-ui/components/callout';
+
 The Helm chart in `deploy/helm/walnutcms` runs WalnutCMS on Kubernetes with
 separate API, worker, and plugin runner Deployments.
+
+<Callout type="warn" title="Kubernetes support is experimental">
+The Helm chart needs further testing. Installs, upgrades, or rollbacks may fail,
+and the chart may change between releases. Try it on a test cluster first,
+and keep your own database and media backups. For a live site, we recommend the
+[install script](/docs/self-hosting/install-script) or
+[Docker Compose](/docs/self-hosting/docker-compose).
+
+If something breaks, please
+[open an issue](https://github.com/walnut-cms/walnutcms/issues).
+</Callout>
 
 ## Install
 
@@ -56,8 +69,10 @@ The bundled PostgreSQL is meant for evaluation. For production, use:
 - a secret manager for the runtime Secret;
 - an ingress controller;
 - a rate limiter at the edge when you run several API replicas (see [Rate limits](/docs/api/rate-limits));
-- a ReadWriteMany volume for plugin packages: `persistence.enabled=true` is
-  required, because API pods store sidecar packages and worker pods clean them up.
+- a `ReadWriteMany` volume (a shared network disk that multiple pods can mount
+  at once, unlike standard cloud block disks) for plugin packages:
+  `persistence.enabled=true` is required, because API pods store sidecar
+  packages and worker pods clean them up.
 
 See [Scaling](/docs/self-hosting/scaling) for process roles and caching, and
 [Plugin runner](/docs/plugins/runner#kubernetes-helm) for the plugin runner's

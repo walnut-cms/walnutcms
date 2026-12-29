@@ -87,14 +87,17 @@ Plugin runners and the egress proxy use no database connections.
 
 ## Graceful shutdown
 
-On `SIGTERM`, a process stops accepting requests and finishes the work it has,
-within 40 seconds. The supplied Compose, Helm, and systemd files allow 45 seconds
-before forcing it to stop. Use at least that if you write your own.
+When a process receives a stop signal (`SIGTERM`, sent during a normal restart
+or deploy), it stops accepting new requests and finishes the work it already
+has, within 40 seconds. The supplied Compose, Helm, and systemd files wait 45
+seconds before forcing it to stop. Use at least 45 seconds if you write your
+own.
 
 ## Shared plugin volume
 
 API and worker processes share `PLUGIN_DIR`: API processes store sidecar packages
-and staged import files there, and workers clean them up. On Kubernetes the chart
-requires `persistence.enabled=true`, using its ReadWriteMany claim or
-`persistence.existingClaim`. The plugin runner does not need this volume; it
-downloads packages from the API.
+and staged import files there, and workers clean them up. On Kubernetes, the
+chart requires `persistence.enabled=true`, using a `ReadWriteMany` volume claim
+(a shared network disk that multiple pods can mount at once, unlike standard
+cloud block disks) or `persistence.existingClaim`. The plugin runner does not
+need this volume; it downloads packages from the API.

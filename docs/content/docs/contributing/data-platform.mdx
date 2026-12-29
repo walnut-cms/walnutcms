@@ -217,9 +217,19 @@ Custom roles can receive either permission.
 
 ## Webhooks
 
-`webhook_endpoints`, `webhook_event_subscriptions`, and `webhook_headers` hold site configuration. Header values and current/previous signing secrets are encrypted.
+Webhook configuration and delivery are split across two sets of tables:
 
-`webhook_outbox_events` is the transactional domain-event boundary. The dispatcher creates idempotent generation-zero `webhook_deliveries` with exact payload, target, header, and secret snapshots. `webhook_attempts` records bounded, redacted operational evidence. Endpoint retention deletes expired deliveries and cascades their attempts; unreferenced outbox rows are then removed in bounded cleanup batches.
+- **Configuration**: `webhook_endpoints`, `webhook_event_subscriptions`, and
+  `webhook_headers` hold per-site settings. Header values and current/previous
+  signing secrets are encrypted at rest.
+- **Outbox and delivery**: `webhook_outbox_events` records domain events inside
+  the originating database transaction. The dispatcher turns each event into
+  idempotent generation-zero `webhook_deliveries` rows carrying exact snapshots
+  of the payload, target URL, headers, and signing secret. `webhook_attempts`
+  records bounded, redacted delivery evidence.
+- **Retention**: endpoint retention deletes expired deliveries (cascading their
+  attempts), and unreferenced outbox rows are removed afterward in bounded
+  cleanup batches.
 
 ## AI app connections
 

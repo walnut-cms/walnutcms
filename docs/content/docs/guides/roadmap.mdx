@@ -4,34 +4,38 @@ description: What is planned for future releases.
 icon: Map
 ---
 
-WalnutCMS is in beta. This page lists work planned for future releases. Everything
-else in these docs describes what works today.
+WalnutCMS is in beta. This page lists features planned for upcoming releases.
+Everything else in these docs describes what already works today.
 
 ## Content and editing
 
-- **Full-text search.** Ranked search across entries. Search today matches titles
-  and slugs by substring.
-- **Several assets per media field in the editor.** The API already accepts
-  several assets for fields with `multiple: true`; the editor will edit them too.
-- **Internal link suggestions.** AI suggestions for links to related entries on
-  the same site.
-- **More AI providers** besides OpenAI.
+- **Full-text search.** Smarter, relevance-ranked search across all entry
+  content. Today, search looks for matching text inside titles and URL slugs.
+- **Multiple files per media field in the editor.** The API already supports
+  media fields that allow multiple files; the content editor will support
+  picking and managing multiple files too.
+- **Internal link suggestions.** AI suggestions for linking to related entries
+  on the same site while you write.
+- **More AI providers** beyond OpenAI.
 
 ## Storage and data
 
-- **Private Cloudflare R2 delivery.** Signed, private asset URLs for R2 buckets,
-  as S3 has today.
-- **More databases.** Support for engines other than PostgreSQL, such as MySQL.
-- **More backup formats**, beyond PostgreSQL dumps.
-- **Audit log partitioning** for instances with very large audit histories.
+- **Private Cloudflare R2 delivery.** Secure, time-limited links for private
+  files stored in Cloudflare R2, just like AWS S3 already supports.
+- **More databases.** Support for databases beyond PostgreSQL, such as MySQL.
+- **More backup formats**, beyond standard PostgreSQL backups.
+- **Faster audit logs at scale.** Splitting very large audit histories into
+  smaller chunks so searching stays fast over time.
 
 ## Scaling and operations
 
-- **Shared rate limits.** One rate-limit budget shared by every API process,
-  instead of one per process.
-- **Smaller container images**, with separate images for the API and worker.
+- **Shared rate limits.** Share API rate limits across all running servers
+  instead of counting each server separately.
+- **Smaller container images**, with separate images for the API and background
+  worker.
 
 ## Plugins
 
 - **Signed plugin packages** and a list of trusted publishers.
-- **Per-run resource limits by default** for plugin runs, using cgroups.
+- **Automatic resource limits for plugins**, capping how much CPU and memory a
+  plugin can use during each run.

@@ -7,11 +7,13 @@ icon: Zap
 import { Steps, Step } from 'fumadocs-ui/components/steps';
 import { Callout } from 'fumadocs-ui/components/callout';
 
-This guide takes you from a fresh clone to your first published article on your own machine. To run it in production instead, see [Self-hosting](/docs/self-hosting).
+This guide walks developers through running WalnutCMS from source on your own computer and publishing your first article.
 
-<Callout type="info">
-Install Go 1.26.12+, Node.js 22.22+, pnpm, PostgreSQL 14+, Make, and OpenSSL before starting.
+<Callout type="info" title="Do not want to install Go or Node.js?">
+If you just want to run WalnutCMS without developer tools, use the [install script](/docs/self-hosting/install-script) on a Linux server or [Docker Compose](/docs/self-hosting/docker-compose) instead. They set up everything for you automatically.
 </Callout>
+
+To run from source locally, make sure you have Go 1.26.12+, Node.js 22.22+, pnpm, PostgreSQL 14+, Make, and OpenSSL installed before starting.
 
 <Steps>
 <Step>
@@ -50,12 +52,13 @@ In `.env`, set the database URL using the password you chose.
 DATABASE_URL=postgres://cms:your_password@localhost:5432/cms?sslmode=disable
 ```
 
-Run `openssl rand -hex 32` twice. Set `JWT_SECRET` to the first result and
-`APP_ENCRYPTION_KEY` to the second in `.env`. Keep this file private.
+Run `openssl rand -hex 32` twice to generate two random secret keys. In `.env`, paste the first value into `JWT_SECRET` (used to sign login sessions) and the second into `APP_ENCRYPTION_KEY` (used to encrypt saved credentials). Keep this file private.
 </Step>
 
 <Step>
-### Run migrations [!toc]
+### Set up the database [!toc]
+
+Run the database migrations to create the tables WalnutCMS needs:
 
 ```bash
 make migrate
@@ -107,32 +110,33 @@ walks through four short steps:
 <Screenshot name="setup" alt="The setup screen, which asks for a one-time setup token and shows the command that creates one." />
 
 <Callout type="info">
-Public registration never claims the first `super_admin`, including in
-development. Setup tokens expire after one hour and can be used only once.
+Public sign-up never creates the first super admin account, even in local
+development. Setup tokens expire after one hour and work only once.
 </Callout>
 </Step>
 
 <Step>
 ### Create a site [!toc]
 
-From the dashboard, navigate to **Sites**, click **New site**, and enter a site ID,
-a name, and the site's asset storage: Cloudflare R2 or AWS S3 credentials, or
-**Local filesystem** to keep files on the server with no credentials. Local
-storage works out of the box in development and needs `LOCAL_STORAGE_DIR` in
-production.
-Storage is required when a site is created; see [Storage](/docs/self-hosting/storage).
+From the dashboard, go to **Sites**, click **New site**, and enter a site ID,
+a display name, and where this site should store uploaded files. You can choose
+Cloudflare R2, AWS S3, or **Local filesystem** (which keeps files on your
+computer with no cloud account needed). Local storage works out of the box in
+development; in production you set a storage folder with `LOCAL_STORAGE_DIR`.
+See [Storage](/docs/self-hosting/storage) for details.
 
-The name is the editable display label. The ID becomes the permanent route identifier used in paths like `/api/v1/{site}`.
+The display name can be changed anytime. The site ID is permanent and becomes part of your site's API URLs, such as `/api/v1/{site}`.
 </Step>
 
 <Step>
-### Start creating content [!toc]
+### Create and publish your first article [!toc]
 
-New sites include an `article` content type, `categories` and `tags` taxonomies,
-and the `editorial_default` workflow. Open the site's content list, create an
-article, save the draft, and use the available workflow transition to publish it.
+Every new site starts with a ready-to-use **Article** content type,
+**Categories** and **Tags**, and a default editorial workflow. Open your site's
+content list, create an article, save the draft, and use the publish action in
+the workflow bar to make it live.
 
-Use [Content types](/docs/guides/content-types) when you need additional types.
+See [Content types](/docs/guides/content-types) when you want to add your own content types.
 </Step>
 </Steps>
 

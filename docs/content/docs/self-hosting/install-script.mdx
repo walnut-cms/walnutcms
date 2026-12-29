@@ -36,8 +36,8 @@ On Debian and Ubuntu, the script installs what the chosen mode needs:
 | Compose | Docker and Docker Compose, from Docker's package repository |
 | Native | PostgreSQL and its client tools, restic, and Caddy if you choose it |
 
-An existing Docker is kept as it is. If only Compose v2 is missing, the script
-adds it. On other Linux distributions,
+An existing Docker installation is kept as it is. If only Compose v2 is missing,
+the script adds it. On other Linux distributions,
 [install Docker](https://docs.docker.com/engine/install/) first, then choose
 Compose.
 
@@ -65,17 +65,24 @@ hour. See [Claim the instance](/docs/self-hosting/first-owner).
 
 ## If an install is interrupted
 
-If a Compose or native install is interrupted before the owner is claimed, run
-`install` again. The resume path reuses the existing environment, database
-credentials, and secrets instead of generating replacements. Native recovery
-also completes the binary, systemd, and configured Caddy setup idempotently.
+If a Compose or native install stops halfway through before you claim the owner
+account, simply run `install` again. The script picks up where it left off and
+reuses your existing environment file, database credentials, and generated
+secrets instead of creating new ones. On native Linux, rerunning it safely
+finishes setting up the binary, systemd services, and Caddy without duplicating
+or breaking anything already in place.
+
+If the install stopped after printing the setup token, rerunning `install`
+invalidates the old token and prints a fresh one. Once an owner account has
+claimed the instance, a setup token can never be reused.
 
 ## Commands
 
 <Callout type="warn">
-The `install` command verifies and skips completed phases after initialization;
-it does not upgrade the selected release. Use `upgrade` to change versions and
-`repair` to reconcile runtime files or services.
+Running `install` again checks what is already set up and skips finished steps;
+it does not upgrade WalnutCMS to a newer version. Use `upgrade` to change
+versions, and use `repair` if you need to restore missing or damaged service
+files.
 </Callout>
 
 | Command | What it does |
@@ -105,48 +112,50 @@ and says so.
 
 ## Uninstall
 
-Compose uninstall removes the running containers while preserving `.env`, the
-deployment manifests, named volumes, and reinstall metadata. Run `install`
-again to recreate the deployment with the same database credentials and
-encryption keys. Native uninstall preserves its environment, state, PostgreSQL,
-Caddy, and reinstall metadata; rerunning `install` restores the binary and
-systemd units without generating new secrets.
+Uninstalling removes the running services while leaving your data and secrets
+safe so you can reinstall cleanly later:
+
+- **Compose**: removes the running containers, but keeps `.env`, your Compose
+  files, Docker named volumes, and installer state. Running `install` again
+  brings everything back up with the same database credentials and encryption
+  keys.
+- **Native**: removes the running services, but keeps your environment file,
+  state directory, PostgreSQL database, Caddy config, and installer state.
+  Running `install` again puts the binary and systemd services back in place
+  without generating new secrets.
 
 ## Upgrade
 
-`upgrade` is available only after the installer has reached its complete
-checkpoint. If `install-state` is `incomplete` or `uninstalled`, rerun
-`install`; the installer resumes or restores the preserved deployment before a
-new release can be selected.
+You can run `upgrade` only after an installation has finished cleanly. If the
+installer reports that the install is still incomplete or was uninstalled, run
+`install` first to finish or restore the existing setup before upgrading.
 
-Compose and native upgrades resolve and checkpoint one immutable release.
-Compose uses that release temporarily for pulling, migration, and rollout,
-then saves it to `/opt/walnutcms/.env` only after every service is healthy.
-Native upgrades preserve the earlier binary, migrate with the pinned target,
-and commit the installed version only after both systemd readiness endpoints
-respond successfully. Rerunning an interrupted upgrade resumes the same target
-at its first unfinished phase; `install`, `repair`, and `uninstall` refuse to
-cross a pending upgrade. The Compose migration image runs `migrate --drain` and
-aborts the upgrade if old API or worker work cannot drain safely.
+When you run `upgrade`, the installer locks onto one exact release version and
+records its progress after each step so an interruption never leaves you halfway
+between versions:
+
+- **Compose upgrades** pull the target image, run `migrate --drain` (stopping
+  the upgrade if active API or worker work cannot pause safely), roll out the
+  containers, and update `/opt/walnutcms/.env` only after every service is
+  healthy.
+- **Native upgrades** keep the previous binary intact while running migrations
+  with the new release, and record the new version only after both the API and
+  worker readiness checks pass.
+- **If an upgrade is interrupted**, run `upgrade` again. It checks which steps
+  already completed, skips them, and retries from the first unfinished step with
+  the same target release (it will never silently jump to a different version).
+  While an upgrade is unfinished, `install`, `repair`, and `uninstall` will
+  refuse to run so nothing gets out of sync.
 
 The installer downloads manifests, checksums, and native binaries from that
-same tag. Compose and native installs and upgrades persist the selected release
-and atomic phase checkpoints. A rerun verifies and skips completed phases,
-retries the first incomplete phase safely, and preserves completed
-configuration, database choices, credentials, and encryption keys. It never
-changes an interrupted operation to a newer release implicitly. Pin an explicit
-release with:
+exact release tag. To upgrade to a specific version instead of the latest:
 
 ```bash
 sudo env WALNUTCMS_VERSION=v1.2.3 bash install.sh upgrade
 ```
 
-Without a pinned release, `upgrade` never selects a version older than the
-installed one.
-
-If installation was interrupted after the token was printed, rerunning
-`install` prints a new token and invalidates the old one. A claimed token can
-never be reused.
+Without a pinned `WALNUTCMS_VERSION`, `upgrade` will never move to a version
+older than the one already installed.
 
 For in-place upgrades and rollback from the dashboard, see
 [Updates and rollback](/docs/self-hosting/updates).

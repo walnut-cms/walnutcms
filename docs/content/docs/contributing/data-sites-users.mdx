@@ -23,7 +23,7 @@ The `sites` table is the root container for all content. Each site has its own c
 | `domain` | string | Custom domain for the site |
 | `description` | string | Site description |
 | `logo_url` | string | Site logo URL |
-| `storage_provider` | enum | `r2`, `s3`, or `local` — determines where assets are stored |
+| `storage_provider` | enum | `r2`, `s3`, or `local`: determines where assets are stored |
 | `r2_bucket` | string | R2 bucket name |
 | `r2_access_key` | string | R2 access key (hidden from JSON responses) |
 | `r2_secret_key` | string | R2 secret key (hidden from JSON responses) |
@@ -54,7 +54,7 @@ The `sites` table is the root container for all content. Each site has its own c
 | Column | Type | Description |
 |---|---|---|
 | `site_id` | string (PK, FK) | Owning site; cascades |
-| `code` | string (PK) | BCP 47 subset, checked by `chk_site_locales_code` |
+| `code` | string (PK) | BCP 47 language tag subset (such as `en` or `pt-BR`), checked by `chk_site_locales_code` |
 | `name` | string | Display name |
 | `fallback_code` | string, nullable | Fallback locale. Composite FK `(site_id, fallback_code)` → `(site_id, code)`, `ON DELETE NO ACTION`; cannot equal `code` |
 | `is_default` | bool | The site's default locale. A partial unique index allows one per site |

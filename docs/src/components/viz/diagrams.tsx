@@ -84,14 +84,14 @@ export function RequestPipelineDiagram() {
       title="Middleware every request passes through, in order"
       columns={4}
       steps={[
-        { title: 'Request ID', sub: 'Tags the request for tracing', icon: Hash },
+        { title: 'Request ID', sub: 'Tags each request for log tracing', icon: Hash },
         { title: 'Client IP', sub: 'Trusts proxy headers only from configured proxies', icon: Network },
-        { title: 'Recoverer', sub: 'Turns a panic into a 500 response', icon: Bug },
-        { title: 'Compression', sub: 'Gzip for eligible responses, plus slash redirects', icon: Shrink },
-        { title: 'Logger', sub: 'Method, path, status, duration', icon: ScrollText },
+        { title: 'Error recovery', sub: 'Catches crashes and returns a safe 500 error', icon: Bug },
+        { title: 'Compression', sub: 'Compresses responses and normalizes slashes', icon: Shrink },
+        { title: 'Logger', sub: 'Records method, path, status, and duration', icon: ScrollText },
         { title: 'Security headers', sub: 'Browser protections', icon: ShieldCheck },
-        { title: 'CORS', sub: 'Allowed frontend origins', icon: Globe },
-        { title: 'Maintenance guard', sub: 'Holds traffic during a restore or update', icon: Wrench },
+        { title: 'CORS', sub: 'Allowed browser origins', icon: Globe },
+        { title: 'Maintenance guard', sub: 'Pauses traffic during a restore or update', icon: Wrench },
       ]}
     />
   );
@@ -247,7 +247,7 @@ export function AccessDecisionDiagram() {
         { id: 'deny', x: 382, y: 0, w: 398, h: 50, title: 'Denied', sub: '403 Forbidden', icon: Ban, tone: 'danger', tinted: true },
         { id: 'request', x: 0, y: 90, w: 142, h: 56, title: 'Site request', sub: 'Signed in', icon: LogIn, tone: 'neutral' },
         { id: 'super', x: 184, y: 90, w: 152, h: 56, title: 'Super admin?', sub: 'Global role', icon: Crown, tone: 'accent' },
-        { id: 'member', x: 382, y: 90, w: 158, h: 56, title: 'Has a site role?', sub: 'user_sites', mono: true, icon: UserCheck, tone: 'accent' },
+        { id: 'member', x: 382, y: 90, w: 158, h: 56, title: 'Has a site role?', sub: 'Site membership', icon: UserCheck, tone: 'accent' },
         { id: 'perm', x: 586, y: 90, w: 194, h: 56, title: 'Has the permission?', sub: 'Granted by the site role', icon: KeyRound, tone: 'accent' },
         { id: 'allow', x: 184, y: 186, w: 596, h: 50, title: 'Allowed', icon: Check, tone: 'published', tinted: true },
       ]}
@@ -402,11 +402,11 @@ export function DeviceAuthDiagram() {
         { tone: 'accent', label: 'WalnutCMS' },
       ]}
       steps={[
-        { title: 'Create a key', sub: 'A non-exportable P-256 key stays in IndexedDB', icon: Fingerprint, tone: 'neutral' },
-        { title: 'Sign in', sub: 'Password plus the public key', icon: LogIn, tone: 'neutral' },
-        { title: 'Open a session', sub: 'Stores the public key and issues a JWT', icon: KeyRound },
-        { title: 'Sign each request', sub: 'A short-lived proof in X-CMS-Device-Proof', icon: PenLine, tone: 'neutral' },
-        { title: 'Verify', sub: 'Key, method, target, time, and one-time use', icon: BadgeCheck },
+        { title: 'Create a key', sub: 'Browser creates a private key that stays on the device', icon: Fingerprint, tone: 'neutral' },
+        { title: 'Sign in', sub: 'Password plus the device public key', icon: LogIn, tone: 'neutral' },
+        { title: 'Open a session', sub: 'Server saves the key and starts the session', icon: KeyRound },
+        { title: 'Sign each request', sub: 'Attaches a short-lived proof header', icon: PenLine, tone: 'neutral' },
+        { title: 'Verify', sub: 'Checks key, route, time, and one-time use', icon: BadgeCheck },
       ]}
     />
   );
@@ -417,11 +417,11 @@ export function WebhookPipelineDiagram() {
     <Pipeline
       title="How an event reaches your endpoint"
       steps={[
-        { title: 'Change is saved', sub: 'The event joins the outbox in the same transaction', icon: Save },
-        { title: 'Dispatcher', sub: 'Prepares one fixed delivery per endpoint', icon: Copy },
-        { title: 'Worker claims it', sub: 'With a lease, so only one worker sends it', icon: Cog },
-        { title: 'Signed POST', sub: 'Sent outside any database transaction', icon: Send },
-        { title: 'Result recorded', sub: 'Success, a scheduled retry, or a final failure', icon: ClipboardCheck },
+        { title: 'Change is saved', sub: 'Saved alongside the event so nothing is missed', icon: Save },
+        { title: 'Queued', sub: 'Creates one delivery copy per endpoint', icon: Copy },
+        { title: 'Worker picks it up', sub: 'Locks the item so only one worker sends it', icon: Cog },
+        { title: 'Signed POST', sub: 'Sent in the background so saving stays fast', icon: Send },
+        { title: 'Result recorded', sub: 'Success, scheduled retry, or final failure', icon: ClipboardCheck },
       ]}
     />
   );
@@ -538,9 +538,9 @@ export function AnalyticsPipelineDiagram() {
       caption="Requests never write to the database, and the table grows with distinct combinations per hour rather than with traffic. Rows older than 90 days are deleted by default."
       steps={[
         { title: 'Public request', sub: 'REST read or GraphQL, on an active site', icon: Globe },
-        { title: 'Count in memory', sub: 'Per process, up to 10,000 pending rows', icon: Zap },
-        { title: 'Flush every minute', sub: 'Adds to api_usage_hourly, and on shutdown', icon: Timer },
-        { title: 'Aggregate', sub: 'Indexed queries, cached for one minute', icon: Layers },
+        { title: 'Count in memory', sub: 'Batched per server process, up to 10,000 rows', icon: Zap },
+        { title: 'Save every minute', sub: 'Written to hourly usage totals and on shutdown', icon: Timer },
+        { title: 'Summarize', sub: 'Fast queries, cached for one minute', icon: Layers },
         { title: 'Analytics page', sub: 'Per site, over 7, 30, or 90 days', icon: ChartColumn },
       ]}
     />
@@ -572,11 +572,11 @@ export function FormSubmissionDiagram() {
     <Pipeline
       title="How a public submission is handled"
       steps={[
-        { title: 'Rate limit', sub: '20 requests per minute per client IP', icon: Gauge },
-        { title: 'Form is active', sub: 'Otherwise 403', icon: FileInput },
-        { title: 'Honeypot check', sub: 'A filled field marks the response as spam', icon: Bug },
-        { title: 'Validation', sub: 'Invalid or unknown fields return 422', icon: ListChecks },
-        { title: 'Saved', sub: 'Returns 201 with the response ID', icon: Inbox },
+        { title: 'Rate limit', sub: '20 submissions per minute per visitor IP', icon: Gauge },
+        { title: 'Form is active', sub: 'Inactive forms are rejected', icon: FileInput },
+        { title: 'Spam check', sub: 'A filled hidden trap field marks spam', icon: Bug },
+        { title: 'Validation', sub: 'Missing or invalid fields return an error', icon: ListChecks },
+        { title: 'Saved', sub: 'Stored in the dashboard and returns a receipt ID', icon: Inbox },
       ]}
     />
   );
