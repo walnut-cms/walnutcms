@@ -93,6 +93,11 @@ page (this requires an `https://` `APP_URL`). Check the updater's logs with
 
 ## Kubernetes (Helm)
 
+<Callout type="warn">
+Kubernetes support is [experimental](/docs/self-hosting/kubernetes), including
+updates and rollbacks through the controller. Try them on a test cluster first.
+</Callout>
+
 Install `deploy/helm/walnutcms-controller` as a separate Helm release in the
 same namespace as WalnutCMS, using its own PersistentVolumeClaim (`PVC`,
 Kubernetes persistent disk storage) so it stays independent of the application
