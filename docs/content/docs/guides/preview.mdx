@@ -35,7 +35,7 @@ Preview requires an active API key, even if your site's published content is pub
 </Step>
 <Step>
 ### Add a preview endpoint to your website [!toc]
-Your website needs a small server route (such as `/api/preview`) that receives the preview token and turns on preview mode. The included [starter templates](#for-developers-frontend-setup) already have this built in.
+Your website needs a small server route (such as `/api/preview`) that receives the preview token and turns on preview mode. See [frontend setup](#for-developers-frontend-setup) for what the route needs to do.
 </Step>
 <Step>
 ### Enter the Preview URL in WalnutCMS [!toc]
@@ -80,12 +80,13 @@ Website page render (on server)
 
 Always redirect only to the `path` returned by WalnutCMS on your own domain, never to a path passed in the query string.
 
-The `rest-news` and `graphql-news` starter templates in `site-template/` implement this using Next.js Draft Mode:
+Your website should also:
 
-- `src/app/api/preview/route.ts` verifies the token and starts Draft Mode.
-- `src/lib/cms.ts` forwards `X-Preview-Token` from the `cms_preview` cookie while Draft Mode is active.
-- A banner lets editors click **Exit preview** to leave Draft Mode and clear the cookie.
-- If the token expires mid-session, WalnutCMS returns `401 preview_token_invalid` and the template falls back to the published page.
+- **Send the token with every draft request.** While draft mode is on, read the token from the cookie and send it as `X-Preview-Token`.
+- **Let editors leave the preview.** Add an **Exit preview** link that turns draft mode off and clears the cookie.
+- **Handle an expired token.** WalnutCMS returns `401 preview_token_invalid`. Show the published page instead.
+
+In Next.js, you can use its built-in Draft Mode for this.
 
 <Callout type="warn">
 Keep the site API key on your server. A purely browser-side site cannot render previews, because browsers cannot safely hold the API key or send `X-Preview-Token` cross-origin.
