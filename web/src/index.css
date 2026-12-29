@@ -436,6 +436,16 @@
     margin-bottom: 0;
 }
 
+/* An email's text, framed among other fields. */
+.ProseMirror.email-body {
+    min-height: 9rem;
+    line-height: 1.6;
+}
+
+.ProseMirror.email-body p {
+    margin-bottom: 0.75rem;
+}
+
 .ProseMirror p.is-editor-empty:first-child::before {
     color: hsl(var(--muted-foreground));
     content: attr(data-placeholder);

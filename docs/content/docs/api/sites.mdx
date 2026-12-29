@@ -177,6 +177,68 @@ PUT /api/admin/sites-management/{id}/api-behavior
 
 Set `api_mode_override` to `null` to inherit the global default. The response includes the resolved `effective_api_mode`, `public_rest_base_url`, and `public_graphql_url`.
 
+## Site email
+
+How a site sends form notifications and replies to visitors: through the system
+email, or its own setup. See
+[Email](/docs/self-hosting/email#give-a-site-its-own-email).
+
+```http
+GET /api/admin/sites-management/{id}/email
+```
+
+```json
+{
+  "available": true,
+  "use_own": false,
+  "system_from_email": "noreply@example.com",
+  "config": {},
+  "config_status": { "is_configured": false, "missing": [] },
+  "auto_replies": false
+}
+```
+
+`available` is `false` while the email plugin is off, when no site sends email.
+`config` is the site's own setup, without its credentials. `last_failure` holds
+the `message` and time (`at`) of the site's latest email if it could not be
+delivered. `auto_replies` tells whether a form of the site replies to visitors.
+
+**Permissions:** `sites:manage`
+
+```http
+PUT /api/admin/sites-management/{id}/email
+```
+
+```json
+{
+  "use_own": true,
+  "provider": "resend",
+  "from_email": "hello@example.com",
+  "from_name": "Example",
+  "reply_to_email": "team@example.com",
+  "resend_api_key": "re_..."
+}
+```
+
+With `use_own: true`, the other fields work like the
+[email plugin's](/docs/api/plugins#update-plugin-configuration), and a missing
+required field returns `400 validation_error` with the fields in
+`details.missing`. It returns `409 email_plugin_off` while the plugin is off. With
+`use_own: false`, the site goes back to the system email and the stored settings
+are kept.
+
+**Permissions:** `sites:manage`, recent reauthentication
+
+```http
+POST /api/admin/sites-management/{id}/email/test
+```
+
+Sends a test through the saved setup to the signed-in user and returns
+`{ "sent_to": "you@example.com" }`. If the provider refuses it, the response is
+`422 email_not_sent` with the provider's reason.
+
+**Permissions:** `sites:manage`
+
 ## Locales
 
 A site's locales are the languages it publishes in. Exactly one is the

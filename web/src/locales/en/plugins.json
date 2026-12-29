@@ -52,7 +52,9 @@
     "accessKeyId": "AWS access key ID",
     "secretAccessKey": "AWS secret access key",
     "secretPlaceholder": "Enter secret access key",
-    "resendApiKey": "Resend API key"
+    "resendApiKey": "Resend API key",
+    "scope": "Sends password resets, invitations and other account emails, and form emails for sites without their own setup.",
+    "ownSites": "Sites with their own setup:"
   },
   "openai": {
     "title": "OpenAI configuration",

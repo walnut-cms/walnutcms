@@ -86,4 +86,6 @@ const (
 	AuditActionRestore   = "restore"
 	AuditActionPublish   = "publish"
 	AuditActionUnpublish = "unpublish"
+	// AuditActionExportResponses records a download of a form's responses.
+	AuditActionExportResponses = "export_responses"
 )

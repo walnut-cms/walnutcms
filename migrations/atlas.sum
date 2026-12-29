@@ -1,4 +1,4 @@
-h1:AqDZaUad74Pu6/u6H6eZQv0+8GNJf/b8Ms3jl98XL/A=
+h1:lPd7/iBuoG3TqwpA5k/6PxR/V+o4cD5BDnkGsVq4gbk=
 20260822220207_initial_schema.up.sql h1:/UqMNqq2vFL1ek9zaHsaKNOoEbLPoLIqEsbFJAjDJhU=
 20260930204152_release_compatibility.up.sql h1:zp/F/KR4qouey0DBbuCPFWk90J+9h5TiOEXh5HSUbjc=
-20261226174219_transactional_email_kinds.up.sql h1:vk8Mgz1/fPwbQhKKqqjyluqhdzS3SwfwQQuqfZjQqY0=
+20261229130743_account_and_site_email.up.sql h1:CEIBLlk/jxIQ8BS+O46hzAtNllxunJxQ+nBOdiShEAk=

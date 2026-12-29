@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 
+	httprequest "github.com/walnut-cms/walnutcms/internal/handlers/request"
 	"github.com/walnut-cms/walnutcms/internal/handlers/response"
 	"github.com/walnut-cms/walnutcms/internal/middleware"
 	"github.com/walnut-cms/walnutcms/internal/models"
@@ -37,19 +38,15 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	limit, offset := pagination.Parse(query, 10, pagination.MaxLimit)
 
-	include := parseNames(query.Get("include"))
+	include := httprequest.ParseNames(query.Get("include"))
 
 	fieldFilters := make(map[string]string)
+	for key, values := range httprequest.BracketParams(query, "filter") {
+		fieldFilters[key] = values[0]
+	}
 	taxonomyFilters := make(map[string][]string)
-	for key, values := range query {
-		switch {
-		case strings.HasPrefix(key, "filter[") && strings.HasSuffix(key, "]") && len(values) > 0:
-			fieldKey := strings.TrimSuffix(strings.TrimPrefix(key, "filter["), "]")
-			fieldFilters[fieldKey] = values[0]
-		case strings.HasPrefix(key, "taxonomy[") && strings.HasSuffix(key, "]") && len(values) > 0:
-			taxonomyKey := strings.TrimSuffix(strings.TrimPrefix(key, "taxonomy["), "]")
-			taxonomyFilters[taxonomyKey] = strings.Split(values[0], ",")
-		}
+	for key, values := range httprequest.BracketParams(query, "taxonomy") {
+		taxonomyFilters[key] = strings.Split(values[0], ",")
 	}
 
 	noFallback, ok := parseFallback(w, query.Get("fallback"))
@@ -115,7 +112,7 @@ func itemLookup(w http.ResponseWriter, r *http.Request) (services.PublicSlugLook
 	query := r.URL.Query()
 	noFallback, ok := parseFallback(w, query.Get("fallback"))
 	return services.PublicSlugLookup{
-		Include:    parseNames(query.Get("include")),
+		Include:    httprequest.ParseNames(query.Get("include")),
 		Fields:     parseFields(query.Get("fields")),
 		Locale:     strings.TrimSpace(query.Get("locale")),
 		NoFallback: noFallback,
@@ -139,20 +136,10 @@ func writeItem(w http.ResponseWriter, r *http.Request, item *services.PublicCont
 // parseFields reads the fields query parameter. Without one it returns nil,
 // which selects every field.
 func parseFields(raw string) []string {
-	if names := parseNames(raw); len(names) > 0 {
+	if names := httprequest.ParseNames(raw); len(names) > 0 {
 		return names
 	}
 	return nil
-}
-
-func parseNames(raw string) []string {
-	include := []string{}
-	for _, name := range strings.Split(raw, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			include = append(include, name)
-		}
-	}
-	return include
 }
 
 // parseFallback reads the fallback query parameter: true (the default) walks

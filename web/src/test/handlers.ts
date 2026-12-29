@@ -1,5 +1,12 @@
 import { HttpResponse, http } from 'msw';
-import type { APIBehavior, APICachePolicy, APIMode, Form } from '@/lib/api';
+import type {
+  APIBehavior,
+  APICachePolicy,
+  APIMode,
+  Form,
+  FormEmailOptions,
+  SiteEmailSettings,
+} from '@/lib/api';
 import { contentHandlers, resetContentMockState } from './handlers/content';
 import { pluginHandlers, resetPluginMockState } from './handlers/plugins';
 
@@ -57,6 +64,43 @@ const form: Form = {
   updated_at: '2026-01-01T00:00:00Z',
   response_count: 1,
   unread_count: 1,
+};
+
+const formEmailOptions: FormEmailOptions = {
+  sender: { available: true, own: false, from_email: 'noreply@example.com' },
+  roles: [
+    { key: 'editor', name: 'Editor' },
+    { key: 'site_admin', name: 'Site Admin' },
+  ],
+  people: [
+    {
+      id: 'user-1',
+      name: 'Admin',
+      email: 'admin@example.com',
+      role: 'site_admin',
+    },
+    {
+      id: 'user-2',
+      name: 'Grace',
+      email: 'grace@example.com',
+      role: 'editor',
+    },
+    {
+      id: 'user-3',
+      name: 'Linus',
+      email: 'linus@example.com',
+      role: 'editor',
+    },
+  ],
+};
+
+const siteEmail: SiteEmailSettings = {
+  available: true,
+  use_own: false,
+  system_from_email: 'noreply@example.com',
+  config: {},
+  config_status: { is_configured: false, missing: [] },
+  auto_replies: false,
 };
 
 let apiBehavior: APIBehavior = { default_mode: 'rest' };
@@ -230,6 +274,9 @@ export const defaultHandlers = [
     const body = (await request.json()) as Record<string, unknown>;
     return HttpResponse.json({ data: { ...siteDetails, ...body } });
   }),
+  http.get('/api/admin/sites-management/:id/email', () =>
+    HttpResponse.json(siteEmail),
+  ),
   http.get('/api/admin/sites-management/:id/api-keys', () =>
     HttpResponse.json({ data: [] }),
   ),
@@ -393,6 +440,9 @@ export const defaultHandlers = [
     HttpResponse.json({
       data: [form],
     }),
+  ),
+  http.get('/api/admin/site-1/forms/email/options', () =>
+    HttpResponse.json(formEmailOptions),
   ),
   http.get('/api/admin/site-1/forms/:formId', () =>
     HttpResponse.json({ data: form }),

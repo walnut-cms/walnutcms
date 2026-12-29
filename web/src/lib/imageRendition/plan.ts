@@ -17,9 +17,7 @@ export const THUMBNAIL_TRANSFORM: AssetTransform = {
 };
 
 export type PlanErrorCode =
-  | 'invalid_crop'
-  | 'invalid_output'
-  | 'invalid_rotation';
+  'invalid_crop' | 'invalid_output' | 'invalid_rotation';
 
 export class PlanError extends Error {
   readonly code: PlanErrorCode;

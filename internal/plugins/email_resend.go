@@ -29,6 +29,8 @@ type resendSender struct {
 type resendEmailRequest struct {
 	From    string   `json:"from"`
 	To      []string `json:"to"`
+	Cc      []string `json:"cc,omitempty"`
+	Bcc     []string `json:"bcc,omitempty"`
 	Subject string   `json:"subject"`
 	HTML    string   `json:"html"`
 	ReplyTo string   `json:"reply_to,omitempty"`
@@ -45,7 +47,9 @@ func newResendSender(_ context.Context, config GlobalConfig) (emailSender, error
 func (s *resendSender) send(ctx context.Context, email outgoingEmail) error {
 	payload, err := json.Marshal(resendEmailRequest{
 		From:    resendAddress(email.from),
-		To:      []string{email.to},
+		To:      email.to,
+		Cc:      email.cc,
+		Bcc:     email.bcc,
 		Subject: email.subject,
 		HTML:    email.html,
 		ReplyTo: email.replyTo,

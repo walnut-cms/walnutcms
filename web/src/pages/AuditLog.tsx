@@ -48,6 +48,7 @@ import {
   auditEventDetails,
   auditTargetLabel,
 } from '@/lib/audit';
+import { saveFile } from '@/lib/download';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 
 const PAGE_SIZE = 50;
@@ -124,13 +125,7 @@ export function AuditLog() {
         row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','),
       )
       .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `audit-log-${siteId}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(new Blob([csv], { type: 'text/csv' }), `audit-log-${siteId}.csv`);
   };
 
   return (

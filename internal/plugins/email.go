@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -32,7 +33,9 @@ type outgoingEmail struct {
 	id      string
 	from    mail.Address
 	replyTo string
-	to      string
+	to      []string
+	cc      []string
+	bcc     []string
 	subject string
 	html    string
 }
@@ -69,35 +72,43 @@ func (p *EmailPlugin) Descriptor() Descriptor {
 	return Descriptor{
 		ID:           EmailPluginID,
 		Name:         "Email",
-		Description:  "Account emails, such as invitations and password resets, through Amazon SES or Resend.",
+		Description:  "Account emails and form emails through Amazon SES or Resend.",
 		Kind:         "builtin",
 		Source:       "core",
-		Version:      "1.1.0",
+		Version:      "1.2.0",
 		Capabilities: []string{"email.send"},
 	}
 }
 
 func (p *EmailPlugin) Start(ctx context.Context, config GlobalConfig) error {
+	runtime, err := p.newRuntime(ctx, config)
+	if err != nil {
+		return err
+	}
+	p.active.Store(runtime)
+	return nil
+}
+
+func (p *EmailPlugin) newRuntime(ctx context.Context, config GlobalConfig) (*emailRuntimeConfig, error) {
 	if status := p.ConfigStatus(config); !status.IsConfigured {
-		return &ConfigError{Missing: status.Missing}
+		return nil, &ConfigError{Missing: status.Missing}
 	}
 	if err := p.ValidateConfig(config); err != nil {
-		return err
+		return nil, err
 	}
 
 	sender, err := emailProviders[EmailProviderOf(config.Public)].newSender(ctx, config)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	p.active.Store(&emailRuntimeConfig{
+	return &emailRuntimeConfig{
 		sender: sender,
 		from: mail.Address{
 			Name:    publicSetting(config, "from_name"),
 			Address: publicSetting(config, "from_email"),
 		},
 		replyTo: publicSetting(config, "reply_to_email"),
-	})
-	return nil
+	}, nil
 }
 
 func (p *EmailPlugin) Stop(context.Context) error {
@@ -171,18 +182,37 @@ func (p *EmailPlugin) Send(ctx context.Context, message EmailMessage) error {
 		return ErrUnavailable
 	}
 
-	recipient, err := mail.ParseAddress(strings.TrimSpace(message.To))
-	if err != nil {
-		return fmt.Errorf("invalid recipient email: %w", err)
+	if message.FromName != "" {
+		renamed := *config
+		renamed.from.Name = message.FromName
+		config = &renamed
 	}
-	return config.sender.send(ctx, outgoingEmail{
-		id:      message.ID,
-		from:    config.from,
-		replyTo: config.replyTo,
-		to:      recipient.Address,
-		subject: message.Subject,
-		html:    message.HTML,
-	})
+	return config.send(ctx, message)
+}
+
+func (c *emailRuntimeConfig) send(ctx context.Context, message EmailMessage) error {
+	email := outgoingEmail{
+		id: message.ID, from: c.from, replyTo: c.replyTo, subject: message.Subject, html: message.HTML,
+	}
+	if message.ReplyTo != "" {
+		email.replyTo = message.ReplyTo
+	}
+	for _, list := range []struct {
+		source []string
+		target *[]string
+	}{{message.To, &email.to}, {message.Cc, &email.cc}, {message.Bcc, &email.bcc}} {
+		for _, address := range list.source {
+			recipient, err := mail.ParseAddress(strings.TrimSpace(address))
+			if err != nil {
+				return fmt.Errorf("invalid recipient email: %w", err)
+			}
+			*list.target = append(*list.target, recipient.Address)
+		}
+	}
+	if len(email.to) == 0 {
+		return errors.New("email has no recipient")
+	}
+	return c.sender.send(ctx, email)
 }
 
 // EmailProviderOf returns the provider the settings select. Settings saved

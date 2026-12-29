@@ -41,6 +41,19 @@ describe('audit event presentation', () => {
     expect(auditEventDetails(log)).toBe('Role: Author → Editor');
   });
 
+  it('names the form and the columns of an export', () => {
+    const log = auditLog({
+      action: 'export_responses',
+      entity_type: 'form',
+      new_values: { name: 'Signup', columns: ['Name', 'Email'] },
+    });
+
+    expect(auditEventDescription(log)).toBe(
+      'Exported responses of form “Signup”',
+    );
+    expect(auditEventDetails(log)).toBe('Columns: Name and Email');
+  });
+
   it('makes rejected generic mutations explicit', () => {
     const log = auditLog({
       action: 'update',

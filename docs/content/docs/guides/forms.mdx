@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: Collect submissions from your website without building a backend.
+description: Collect submissions from your website, get notified, and reply automatically.
 icon: FileInput
 ---
 
@@ -82,12 +82,79 @@ Submissions with missing required fields, unknown keys, or invalid values are re
 |---|---|
 | `honeypot_field` | Field name used for spam detection (hidden from users) |
 
+## Emails
+
+A form can email your team, reply to the visitor, or both. Each part has its own
+switch in the **Emails** section of the form editor, and both are off at first.
+Anyone who can manage forms can change them.
+
+<Screenshot name="form-emails" alt="The Emails section of the form editor: who a new response is sent to, its subject, and the automatic reply to the visitor." />
+
+Email has to be [set up](/docs/self-hosting/email) first. The section shows the
+address the form's emails come from. Responses marked as [spam](#spam-detection)
+send nothing.
+
+### Notify your team
+
+Add recipients to **To**, **CC**, and **BCC**. Each one can be:
+
+- **A role on this site**, which reaches everyone who has it, including people who get it later
+- **A person** with access to the site's forms
+- **Any email address**, such as a shared inbox or someone outside the CMS
+
+A person who loses access to the site's forms stops getting the emails. The email
+lists the answers and links to the response. Turn off **Include the answers** to
+send only the link, for forms that ask for personal details. Replying to the
+email writes to the visitor, when the form has an email field.
+
+### Reply to the visitor
+
+This needs a form with an email field. Choose the field that holds the visitor's
+address, then write a subject and a message. The message can have bold, italic,
+links, and lists. **Replies go to** sets where the visitor's answer arrives; left
+empty, it is the reply address of the email setup.
+
+The reply shows the site's name and no WalnutCMS branding. On a site with several
+languages, add the reply's text per language under **Translations**. The visitor
+gets it in the language sent as `?locale=` with the submission.
+
+<Callout type="warn">
+Anyone can type any address into a public form. If you turn this on, consider
+[giving the site its own email](/docs/self-hosting/email#give-a-site-its-own-email),
+so complaints about these replies cannot affect password resets.
+</Callout>
+
+### Insert answers
+
+Write a field's key in braces, such as `{name}`, to put the visitor's answer in a
+subject or in the reply, or pick it from **Insert answer**. A field without an
+answer leaves nothing behind. Long answers and checkboxes cannot be inserted.
+In a reply, links are removed from inserted answers and long ones are cut, so the
+form cannot be used to send someone else's message.
+
+### Limits
+
+These keep a flood of submissions out of people's inboxes. The responses
+themselves are always saved.
+
+| Limit | Value |
+|---|---|
+| Automatic replies to one address, per site | 3 in 24 hours |
+| Notifications per form | 200 an hour |
+| Automatic replies per form | 200 an hour |
+
+Spellings that reach the same inbox count as one address: `name+tag@` is the same
+as `name@`, and dots in a Gmail address make no difference.
+
+**Send me a test** sends the email as it is on screen, with sample answers, to you
+and nobody else.
+
 ## Translating forms
 
 When a site has more than one language, the form editor has a **Translations**
-section with each field's label, placeholder, and option labels per language.
-Option values are never translated. The labels on the form itself are the
-default text.
+section with each field's label, placeholder, and option labels per language, and
+the text of the [automatic reply](#reply-to-the-visitor). Option values are never
+translated. The labels on the form itself are the default text.
 
 The frontend reads the labels in a visitor's language with
 `GET /api/v1/{site}/form/{formId}?locale=fr`, which walks the language's
@@ -110,6 +177,10 @@ The public REST form submission route is open and is not wrapped by the site API
 key middleware used by public content endpoints. It still requires the site to be
 active and its API mode to allow REST. GraphQL `submitForm` follows the GraphQL
 endpoint's API-key policy instead.
+</Callout>
+
+<Callout type="warn">
+Each submission is limited to **1 MB** of payload data. Requests exceeding this limit will be rejected with a `413 Payload Too Large` response.
 </Callout>
 
 ## Spam detection
@@ -162,9 +233,46 @@ Open a form from the **Forms** page to manage its submissions:
 - **Unread**: Responses nobody has opened yet have a dot and bold text. Opening a response marks it read. Read state is shared by the team, so a response someone else opened is read for you too. Switch to the **Unread** tab to see only unread responses. The Forms list shows how many unread responses each form has.
 - **Mark read or unread**: Select responses and choose **Mark read** or **Mark unread**, or choose **Mark all read** to clear the form's unread responses. **Mark unread** in a response's dialog closes it and marks it unread again.
 - **Search**: Filter responses by payload content.
+- **Filter by answer**: Choose **Filter** to see only responses with certain answers to a dropdown or checkbox field, such as everyone who ticked a newsletter box. Pick several options of a dropdown to match any of them. Filters on different fields must all match, together with the search and the other filters. They are part of the page's address, so bookmark the page to keep one. A box that was left empty counts as **Not checked** even when the website sent nothing for it.
 - **Language**: On sites with more than one language, filter responses by the language the visitor submitted in.
 - **Delete**: Delete one response from its row or its dialog, or select several and delete them together.
 
-<Callout type="warn">
-Each submission is limited to **1 MB** of payload data. Requests exceeding this limit will be rejected with a `413 Payload Too Large` response.
-</Callout>
+### Export to CSV
+
+Download responses as a file that opens in Excel, Google Sheets, or Numbers, or
+that you can import into a newsletter tool.
+
+1. Open the form's responses.
+2. To export only some of them, use the search box, the **Unread** tab, or
+   **Filter**. Skip this step to export every response.
+3. Choose **Export CSV**. The dialog says how many responses will be in the file.
+4. Untick the columns you do not need, then choose **Export CSV**.
+
+The file is named after the form's slug, such as `signup-responses.csv`. It holds
+every response that matches, not only the page you see, with the newest first.
+
+| To get | Filter | Columns to keep |
+|---|---|---|
+| The name and email of everyone who ticked the newsletter box | The newsletter field: **Checked** | Name and email |
+| Everyone who chose one of three options | The dropdown field: that option | Any |
+| Everything people sent | None | All |
+
+**Who can export.** Exporting needs permission to manage forms (`forms:manage`).
+Super admins, admins, and editors have it by default. People who can only view forms
+do not see the button. Each export is recorded in the
+[audit log](/docs/guides/audit-log) with the columns that were in the file.
+
+**What the file contains:**
+
+- Responses marked as [spam](#spam-detection) are always left out.
+- Each column is headed with the field's label. Dropdown answers use the option's
+  label, and checkboxes say `Yes` or `No`. An answer that was never sent is empty.
+- Submission times are in UTC. On sites with more than one language, a column
+  holds the language the visitor submitted in.
+- Answers to fields you have since removed from the form are not in the file.
+  They still show when you open the response.
+- An answer that a spreadsheet could run as a formula, such as one starting with
+  `=`, gets an apostrophe in front.
+
+To download the file from a script, see
+[Export form responses](/docs/api/forms#export-form-responses).

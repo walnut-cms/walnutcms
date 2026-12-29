@@ -93,7 +93,7 @@ export function DateTimePicker({
                   onChange(withScheduleTime(value, 'hours', Number(h)))
                 }
               >
-                <SelectTrigger className="w-16">
+                <SelectTrigger className="w-18">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="h-48">
@@ -111,7 +111,7 @@ export function DateTimePicker({
                   onChange(withScheduleTime(value, 'minutes', Number(m)))
                 }
               >
-                <SelectTrigger className="w-16">
+                <SelectTrigger className="w-18">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="h-48">

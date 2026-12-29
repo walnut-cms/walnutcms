@@ -70,13 +70,7 @@ type ImageVariantEditorProps = {
 };
 
 type AspectChoice =
-  | 'free'
-  | 'original'
-  | '1:1'
-  | '4:3'
-  | '3:2'
-  | '16:9'
-  | '9:16';
+  'free' | 'original' | '1:1' | '4:3' | '3:2' | '16:9' | '9:16';
 
 const ASPECTS: Array<{ value: AspectChoice; label: string }> = [
   {

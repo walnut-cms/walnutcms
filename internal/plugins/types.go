@@ -44,8 +44,18 @@ type configValidator interface {
 type EmailMessage struct {
 	// ID identifies the message across delivery attempts, so a provider that
 	// supports it can drop a repeated send.
-	ID      string
-	To      string
+	ID string
+	// SiteID is set for a message sent on behalf of a site. It goes through
+	// the site's own email setup when it has one.
+	SiteID string
+	// FromName replaces the system sender's name. A site's own setup keeps
+	// the name configured there.
+	FromName string
+	// ReplyTo replaces the configured reply address when set.
+	ReplyTo string
+	To      []string
+	Cc      []string
+	Bcc     []string
 	Subject string
 	HTML    string
 }
@@ -120,6 +130,14 @@ type Snapshot struct {
 type Detail struct {
 	Snapshot
 	GlobalConfig map[string]interface{} `json:"global_config,omitempty"`
+	// OwnEmailSites are the sites that send through their own email setup.
+	// Only the email plugin has them.
+	OwnEmailSites []SiteRef `json:"own_email_sites,omitempty"`
+}
+
+type SiteRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type RunSummary struct {

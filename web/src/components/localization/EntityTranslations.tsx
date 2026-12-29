@@ -1,5 +1,12 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EmailBodyEditor } from '@/components/forms/EmailBodyEditor';
 import { PLACEHOLDER_TYPES } from '@/components/forms/formDrafts';
+import {
+  documentStrings,
+  documentText,
+  withDocumentStrings,
+} from '@/components/forms/formEmail';
 import { useAIAvailability } from '@/hooks/useAIAvailability';
 import {
   useSiteLocales,
@@ -10,6 +17,7 @@ import { useSelectedSite } from '@/hooks/useSites';
 import {
   type Asset,
   type Form,
+  type FormField,
   type FormTranslationContent,
   hasPermission,
   type TaxonomyTerm,
@@ -147,8 +155,46 @@ export function AssetTranslations({
 }
 
 // A form translation's texts are flattened to one key each, such as
-// `email.label` or `topic.options.sales`, and folded back on save.
+// `email.label` or `topic.options.sales`, and folded back on save. The
+// automatic reply's message is a document, held as JSON.
 const OPTION_PART = '.options.';
+const REPLY_SUBJECT = 'reply.subject';
+const REPLY_BODY = 'reply.body';
+
+const documentValue = (document: Record<string, unknown> = {}) =>
+  documentText(document) ? JSON.stringify(document) : '';
+const parseDocument = (value: string): Record<string, unknown> =>
+  value ? JSON.parse(value) : {};
+
+function TranslatedMessage({
+  id,
+  label,
+  value,
+  base,
+  fields,
+  invalid,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  base: string;
+  fields: FormField[];
+  invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <EmailBodyEditor
+      id={id}
+      label={label}
+      value={useMemo(() => parseDocument(value), [value])}
+      onChange={(document) => onChange(documentValue(document))}
+      fields={fields}
+      placeholder={documentText(parseDocument(base))}
+      invalid={invalid}
+    />
+  );
+}
 
 function formTexts(
   form: Form,
@@ -182,6 +228,35 @@ function formTexts(
       base[key] = option.label;
     }
   }
+  const reply = form.email?.reply;
+  const body = documentValue(reply?.body);
+  if (reply?.subject || body) {
+    const group = t('translations.replyGroup');
+    const label = t('translations.replyMessage');
+    texts.push(
+      { key: REPLY_SUBJECT, label: t('translations.replySubject'), group },
+      {
+        key: REPLY_BODY,
+        label,
+        group,
+        document: {
+          render: (control) => (
+            <TranslatedMessage
+              {...control}
+              label={label}
+              base={body}
+              fields={form.schema?.fields ?? []}
+            />
+          ),
+          strings: (value) => documentStrings(parseDocument(value)),
+          withStrings: (value, strings) =>
+            JSON.stringify(withDocumentStrings(parseDocument(value), strings)),
+        },
+      },
+    );
+    base[REPLY_SUBJECT] = reply?.subject ?? '';
+    base[REPLY_BODY] = body;
+  }
   return { texts, base };
 }
 
@@ -195,6 +270,9 @@ function flattenFormTranslation(content: FormTranslationContent) {
       values[`${fieldKey}${OPTION_PART}${value}`] = label;
     }
   }
+  const body = documentValue(content.reply?.body);
+  if (content.reply?.subject) values[REPLY_SUBJECT] = content.reply.subject;
+  if (body) values[REPLY_BODY] = body;
   return values;
 }
 
@@ -218,7 +296,16 @@ function foldFormTranslation(
       ...(Object.keys(options).length > 0 && { options }),
     };
   }
-  return { fields };
+  const subject = values[REPLY_SUBJECT]?.trim();
+  const body = values[REPLY_BODY];
+  if (!subject && !body) return { fields };
+  return {
+    fields,
+    reply: {
+      ...(subject && { subject }),
+      ...(body && { body: parseDocument(body) }),
+    },
+  };
 }
 
 export function FormTranslations({

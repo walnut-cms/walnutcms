@@ -33,8 +33,7 @@ export type RenderRequest = {
 };
 
 export type RenderResponse =
-  | { ok: true; blob: Blob }
-  | { ok: false; message: string };
+  { ok: true; blob: Blob } | { ok: false; message: string };
 
 /** The browser cannot produce this rendition; the server renders it instead. */
 export class RenditionUnavailableError extends Error {

@@ -146,7 +146,7 @@ function FieldInput({
                     onChange(date.toISOString().slice(0, 16));
                   }}
                 >
-                  <SelectTrigger className="w-16">
+                  <SelectTrigger className="w-18">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="h-48">
@@ -168,7 +168,7 @@ function FieldInput({
                     onChange(date.toISOString().slice(0, 16));
                   }}
                 >
-                  <SelectTrigger className="w-16">
+                  <SelectTrigger className="w-18">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="h-48">

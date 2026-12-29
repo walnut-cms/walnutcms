@@ -97,6 +97,10 @@
       "label": "Storage",
       "description": "Where this site keeps its media files."
     },
+    "email": {
+      "label": "Email",
+      "description": "How this site sends form notifications and replies."
+    },
     "languages": {
       "label": "Languages",
       "description": "The languages this site publishes content in."
@@ -343,5 +347,24 @@
     "actionsFor": "Actions for {{name}}",
     "settings": "Settings",
     "apiKeys": "API keys"
+  },
+  "email": {
+    "title": "Sending",
+    "description": "Form notifications and replies to visitors. Password resets and invitations always use the system email.",
+    "sendWith": "Send with",
+    "system": "System email",
+    "own": "This site's own email",
+    "systemHint": "Sends as {{name}} from {{address}}.",
+    "ownHint": "Use a separate provider account, so problems here never affect password resets or other sites.",
+    "recommendOwn": "This site answers visitors automatically. Giving it its own email protects password resets if those answers are marked as spam.",
+    "off": "Email is turned off, so this site sends nothing.",
+    "turnOn": "Set up email",
+    "askAdmin": "Ask an administrator to turn it on.",
+    "incomplete": "This site's email is not working until these fields are complete: {{fields}}.",
+    "failed": "The latest email from this site was not delivered ({{time}}).",
+    "loadFailed": "Couldn't load this site's email settings. Refresh the page to try again.",
+    "saved": "Email settings saved",
+    "sendTest": "Send me a test",
+    "testSent": "Test sent to {{address}}"
   }
 }

@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,8 +25,13 @@ var emailLinkPattern = regexp.MustCompile(`href="([^"]+)"`)
 
 func deliverQueuedEmails(t *testing.T, env *testsupport.TestEnv) []plugins.EmailMessage {
 	t.Helper()
-	var sent []plugins.EmailMessage
+	var (
+		mu   sync.Mutex
+		sent []plugins.EmailMessage
+	)
 	restore := services.SetEmailTransportForTests(func(_ context.Context, message plugins.EmailMessage) error {
+		mu.Lock()
+		defer mu.Unlock()
 		sent = append(sent, message)
 		return nil
 	})
@@ -38,7 +45,7 @@ func deliverQueuedEmails(t *testing.T, env *testsupport.TestEnv) []plugins.Email
 func singleDeliveredEmail(t *testing.T, env *testsupport.TestEnv, recipient string) plugins.EmailMessage {
 	t.Helper()
 	sent := deliverQueuedEmails(t, env)
-	if len(sent) != 1 || sent[0].To != recipient {
+	if len(sent) != 1 || !slices.Equal(sent[0].To, []string{recipient}) {
 		t.Fatalf("expected one email to %s, got %#v", recipient, sent)
 	}
 	return sent[0]

@@ -1,5 +1,10 @@
 import { i18n } from '@/i18n';
-import type { FormField, FormFieldOption, FormFieldType } from '@/lib/api';
+import type {
+  FormField,
+  FormFieldOption,
+  FormFieldType,
+  FormSchema,
+} from '@/lib/api';
 import { isMachineKey, MAX_KEY_LENGTH } from '@/lib/machineKey';
 
 /** Form field types; `label` reads the catalog, so it follows the UI language. */
@@ -117,6 +122,26 @@ export function toFieldDrafts(fields: FormField[]): FieldDraft[] {
       _valueEdited: true,
     })),
   }));
+}
+
+/** The fields on screen as the server stores them. */
+export function toFormSchema(fields: FieldDraft[]): FormSchema {
+  return {
+    fields: fields.map((field) => ({
+      key: field.key,
+      label: field.label.trim(),
+      type: field.type,
+      required: field.required || undefined,
+      placeholder: field.placeholder?.trim() || undefined,
+      options:
+        field.type === 'select'
+          ? field.options.map(({ label, value }) => ({
+              label: label.trim(),
+              value: value.trim(),
+            }))
+          : undefined,
+    })),
+  };
 }
 
 export interface FieldErrors {

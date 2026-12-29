@@ -35,6 +35,8 @@ type Manager struct {
 	mu             sync.RWMutex
 	opMu           sync.Mutex
 	nextGeneration uint64
+	// siteEmail caches a cachedSiteEmail by site ID.
+	siteEmail sync.Map
 }
 
 type localRuntimeState struct {
@@ -588,6 +590,11 @@ func (m *Manager) Detail(id string) (*Detail, error) {
 			detail.GlobalConfig = globalConfig
 		}
 	}
+	if id == EmailPluginID {
+		if detail.OwnEmailSites, err = ownEmailSites(); err != nil {
+			return nil, err
+		}
+	}
 
 	return detail, nil
 }
@@ -679,68 +686,16 @@ func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[
 		return nil, err
 	}
 
-	configRecord, err := m.loadPluginConfig(id)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-
-	if configRecord == nil {
-		configRecord = &models.PluginConfig{
-			PluginID:   id,
-			ScopeType:  string(models.PluginScopeGlobal),
-			ScopeID:    "",
-			ConfigJSON: models.JSONMap{},
-		}
-	}
-
-	if configRecord.ConfigJSON == nil {
-		configRecord.ConfigJSON = models.JSONMap{}
-	}
-
-	for key, value := range public {
-		configRecord.ConfigJSON[key] = value
-	}
-
-	existingSecrets, err := m.decryptConfigSecrets(configRecord.SecretJSONEncrypted)
-	if err != nil {
-		return nil, err
-	}
-
-	for key, value := range secrets {
-		if strings.TrimSpace(value) == "" {
-			continue
-		}
-		existingSecrets[key] = value
-	}
-
+	check := func(GlobalConfig) error { return nil }
 	if record.Kind == string(models.PluginKindBuiltin) {
-		check := m.validateConfig
-		if record.Enabled {
-			check = m.checkConfig
-		}
-		if err := check(id, GlobalConfig{Public: configRecord.ConfigJSON, Secrets: existingSecrets}); err != nil {
-			return nil, err
+		check = func(config GlobalConfig) error {
+			if record.Enabled {
+				return m.checkConfig(id, config)
+			}
+			return m.validateConfig(id, config)
 		}
 	}
-
-	encryptedSecrets, err := cmscrypto.EncryptMap(m.cfg.AppEncryptionKey, existingSecrets)
-	if err != nil {
-		return nil, err
-	}
-
-	configRecord.SecretJSONEncrypted = encryptedSecrets
-	if err := database.DB.Clauses(clause.OnConflict{
-		Columns: []clause.Column{
-			{Name: "plugin_id"},
-			{Name: "scope_type"},
-			{Name: "scope_id"},
-		},
-		DoUpdates: clause.Assignments(map[string]interface{}{
-			"config_json":           configRecord.ConfigJSON,
-			"secret_json_encrypted": configRecord.SecretJSONEncrypted,
-			"updated_at":            time.Now(),
-		}),
-	}).Create(configRecord).Error; err != nil {
+	if err := m.mergeConfig(id, models.PluginScopeGlobal, "", public, secrets, check); err != nil {
 		return nil, err
 	}
 
@@ -765,6 +720,55 @@ func (m *Manager) UpdateGlobalConfig(ctx context.Context, id string, public map[
 	}
 
 	return m.Detail(id)
+}
+
+// mergeConfig merges public and secrets into the settings stored for one
+// scope, and saves the result if check accepts it. A blank secret keeps the
+// stored one.
+func (m *Manager) mergeConfig(id string, scope models.PluginScopeType, scopeID string, public map[string]interface{}, secrets map[string]string, check func(GlobalConfig) error) error {
+	configRecord, err := m.loadScopedConfig(id, scope, scopeID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		configRecord = &models.PluginConfig{PluginID: id, ScopeType: string(scope), ScopeID: scopeID}
+	} else if err != nil {
+		return err
+	}
+	if configRecord.ConfigJSON == nil {
+		configRecord.ConfigJSON = models.JSONMap{}
+	}
+	for key, value := range public {
+		configRecord.ConfigJSON[key] = value
+	}
+
+	merged, err := m.decryptConfigSecrets(configRecord.SecretJSONEncrypted)
+	if err != nil {
+		return err
+	}
+	for key, value := range secrets {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		merged[key] = value
+	}
+	if err := check(GlobalConfig{Public: configRecord.ConfigJSON, Secrets: merged}); err != nil {
+		return err
+	}
+
+	configRecord.SecretJSONEncrypted, err = cmscrypto.EncryptMap(m.cfg.AppEncryptionKey, merged)
+	if err != nil {
+		return err
+	}
+	return database.DB.Clauses(clause.OnConflict{
+		Columns: []clause.Column{
+			{Name: "plugin_id"},
+			{Name: "scope_type"},
+			{Name: "scope_id"},
+		},
+		DoUpdates: clause.Assignments(map[string]interface{}{
+			"config_json":           configRecord.ConfigJSON,
+			"secret_json_encrypted": configRecord.SecretJSONEncrypted,
+			"updated_at":            time.Now(),
+		}),
+	}).Create(configRecord).Error
 }
 
 func (m *Manager) IsEmailConfigured() bool {
@@ -891,6 +895,19 @@ func (m *Manager) SendEmail(ctx context.Context, message EmailMessage) error {
 	emailRuntime, ok := runtime.(EmailRuntime)
 	if !ok {
 		return ErrUnavailable
+	}
+
+	if message.SiteID != "" {
+		own, err := m.siteEmailRuntime(ctx, message.SiteID)
+		if err != nil {
+			return err
+		}
+		if own != nil {
+			// A failure here is about the site's own account, so it must not
+			// mark the plugin failed and stop everyone else's email.
+			callErr, boundaryErr := guardPluginCall(EmailPluginID, "send", func() error { return own.send(ctx, message) })
+			return errors.Join(boundaryErr, callErr)
+		}
 	}
 
 	callErr, boundaryErr := guardPluginCall(EmailPluginID, "send", func() error { return emailRuntime.Send(ctx, message) })
@@ -1241,12 +1258,13 @@ func (m *Manager) loadPlugin(id string) (*models.Plugin, error) {
 }
 
 func (m *Manager) loadPluginConfig(id string) (*models.PluginConfig, error) {
+	return m.loadScopedConfig(id, models.PluginScopeGlobal, "")
+}
+
+func (m *Manager) loadScopedConfig(id string, scope models.PluginScopeType, scopeID string) (*models.PluginConfig, error) {
 	var record models.PluginConfig
 	if err := database.DB.Where(
-		"plugin_id = ? AND scope_type = ? AND scope_id = ?",
-		id,
-		string(models.PluginScopeGlobal),
-		"",
+		"plugin_id = ? AND scope_type = ? AND scope_id = ?", id, string(scope), scopeID,
 	).First(&record).Error; err != nil {
 		return nil, err
 	}

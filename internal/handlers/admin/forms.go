@@ -2,6 +2,7 @@ package admin
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ type CreateFormRequest struct {
 	IsActive    *bool                  `json:"is_active"`
 	Schema      map[string]interface{} `json:"schema"`
 	Settings    map[string]interface{} `json:"settings"`
+	Email       *services.FormEmail    `json:"email"`
 }
 
 type UpdateFormRequest struct {
@@ -51,12 +53,22 @@ type UpdateFormRequest struct {
 	IsActive    *bool                   `json:"is_active"`
 	Schema      *map[string]interface{} `json:"schema"`
 	Settings    *map[string]interface{} `json:"settings"`
+	// Email replaces the form's email settings. Omitting it keeps them.
+	Email *services.FormEmail `json:"email"`
 }
 
 type FormWithStats struct {
 	models.Form
 	ResponseCount int64 `json:"response_count"`
 	UnreadCount   int64 `json:"unread_count"`
+	// Email is present only for people who may manage forms, because it names
+	// who gets the responses.
+	Email *services.FormEmail `json:"email,omitempty"`
+}
+
+type formWithEmail struct {
+	models.Form
+	Email *services.FormEmail `json:"email"`
 }
 
 type formResponseCounts struct {
@@ -96,6 +108,22 @@ func formWithStats(form models.Form, counts map[uuid.UUID]formResponseCounts) Fo
 	}
 }
 
+// loadForm returns the form named in the path. It answers 404 and returns
+// false when the site or the form does not exist.
+func (h *Handler) loadForm(w http.ResponseWriter, r *http.Request) (*models.Form, bool) {
+	site, err := h.getSiteFromPath(r)
+	if err != nil {
+		response.NotFound(w, "Site")
+		return nil, false
+	}
+	var form models.Form
+	if err := h.db.WithContext(r.Context()).First(&form, "id = ? AND site_id = ?", chi.URLParam(r, "formId"), site.ID).Error; err != nil {
+		response.NotFound(w, "Form")
+		return nil, false
+	}
+	return &form, true
+}
+
 func (h *Handler) GetForms(w http.ResponseWriter, r *http.Request) {
 	site, err := h.getSiteFromPath(r)
 	if err != nil {
@@ -128,27 +156,26 @@ func (h *Handler) GetForms(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetForm(w http.ResponseWriter, r *http.Request) {
-	site, err := h.getSiteFromPath(r)
-	if err != nil {
-		response.NotFound(w, "Site")
+	form, ok := h.loadForm(w, r)
+	if !ok {
 		return
 	}
 
-	formID := chi.URLParam(r, "formId")
-
-	var form models.Form
-	if err := h.db.First(&form, "id = ? AND site_id = ?", formID, site.ID).Error; err != nil {
-		response.NotFound(w, "Form")
-		return
-	}
-
-	counts, err := h.loadFormResponseCounts(site.ID, []uuid.UUID{form.ID})
+	counts, err := h.loadFormResponseCounts(form.SiteID, []uuid.UUID{form.ID})
 	if err != nil {
 		response.InternalError(w, "Failed to count form responses")
 		return
 	}
 
-	response.JSON(w, http.StatusOK, formWithStats(form, counts))
+	result := formWithStats(*form, counts)
+	if access := middleware.GetSiteAccess(r.Context()); access != nil && middleware.HasPermission(access.Role, middleware.PermManageForms) {
+		if result.Email, err = services.LoadFormEmail(h.db.WithContext(r.Context()), form.ID); err != nil {
+			response.InternalError(w, "Failed to load the form's email settings")
+			return
+		}
+	}
+
+	response.JSON(w, http.StatusOK, result)
 }
 
 func (h *Handler) CreateForm(w http.ResponseWriter, r *http.Request) {
@@ -210,27 +237,25 @@ func (h *Handler) CreateForm(w http.ResponseWriter, r *http.Request) {
 		Settings:    models.JSONMap(req.Settings),
 	}
 
-	if err := h.db.Create(&form).Error; err != nil {
+	if req.Email != nil {
+		if err := req.Email.Normalize(h.db, schema); err != nil {
+			response.ServiceError(w, r, err, "Failed to check the form's email settings")
+			return
+		}
+	}
+	email, err := h.saveForm(&form, req.Email, func(tx *gorm.DB) error { return tx.Create(&form).Error })
+	if err != nil {
 		response.InternalError(w, "Failed to create form")
 		return
 	}
 
 	middleware.InvalidateSiteResponseCache(site.ID)
-	response.JSON(w, http.StatusCreated, form)
+	response.JSON(w, http.StatusCreated, formWithEmail{Form: form, Email: email})
 }
 
 func (h *Handler) UpdateForm(w http.ResponseWriter, r *http.Request) {
-	site, err := h.getSiteFromPath(r)
-	if err != nil {
-		response.NotFound(w, "Site")
-		return
-	}
-
-	formID := chi.URLParam(r, "formId")
-
-	var form models.Form
-	if err := h.db.First(&form, "id = ? AND site_id = ?", formID, site.ID).Error; err != nil {
-		response.NotFound(w, "Form")
+	form, ok := h.loadForm(w, r)
+	if !ok {
 		return
 	}
 
@@ -282,91 +307,176 @@ func (h *Handler) UpdateForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.Email != nil {
+		err = req.Email.Normalize(h.db, finalSchema)
+	} else if req.Schema != nil {
+		// Removing a field the stored settings use would break the emails
+		// without a word.
+		var stored *services.FormEmail
+		if stored, err = services.LoadFormEmail(h.db, form.ID); err == nil {
+			err = stored.CheckFields(finalSchema)
+		}
+	}
+	if err != nil {
+		response.ServiceError(w, r, err, "Failed to check the form's email settings")
+		return
+	}
+
 	form.UpdatedAt = time.Now()
 
-	if err := h.db.Save(&form).Error; err != nil {
+	email, err := h.saveForm(form, req.Email, func(tx *gorm.DB) error { return tx.Save(form).Error })
+	if err != nil {
 		response.InternalError(w, "Failed to update form")
 		return
 	}
 
-	middleware.InvalidateSiteResponseCache(site.ID)
-	response.JSON(w, http.StatusOK, form)
+	middleware.InvalidateSiteResponseCache(form.SiteID)
+	response.JSON(w, http.StatusOK, formWithEmail{Form: *form, Email: email})
+}
+
+// saveForm writes the form and, when given, its email settings together. It
+// returns the settings the form has afterwards.
+func (h *Handler) saveForm(form *models.Form, email *services.FormEmail, write func(*gorm.DB) error) (*services.FormEmail, error) {
+	var stored *services.FormEmail
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		if email != nil {
+			if err := services.SaveFormEmail(tx, form.ID, email); err != nil {
+				return err
+			}
+		}
+		var err error
+		stored, err = services.LoadFormEmail(tx, form.ID)
+		return err
+	})
+	return stored, err
 }
 
 func (h *Handler) DeleteForm(w http.ResponseWriter, r *http.Request) {
-	site, err := h.getSiteFromPath(r)
-	if err != nil {
-		response.NotFound(w, "Site")
+	form, ok := h.loadForm(w, r)
+	if !ok {
 		return
 	}
 
-	formID := chi.URLParam(r, "formId")
-
-	var form models.Form
-	if err := h.db.First(&form, "id = ? AND site_id = ?", formID, site.ID).Error; err != nil {
-		response.NotFound(w, "Form")
-		return
-	}
-
-	if err := h.db.Delete(&form).Error; err != nil {
+	if err := h.db.Delete(form).Error; err != nil {
 		response.InternalError(w, "Failed to delete form")
 		return
 	}
 
-	middleware.InvalidateSiteResponseCache(site.ID)
+	middleware.InvalidateSiteResponseCache(form.SiteID)
 	response.NoContent(w)
 }
 
+// parseFormResponseFilter reads the parameters the response list and the
+// export share.
+func parseFormResponseFilter(r *http.Request) services.FormResponseFilter {
+	query := r.URL.Query()
+	return services.FormResponseFilter{
+		Search:  query.Get("search"),
+		Status:  query.Get("status"),
+		Locale:  strings.TrimSpace(query.Get("locale")),
+		Answers: httprequest.BracketParams(query, "filter"),
+	}
+}
+
 func (h *Handler) GetFormResponses(w http.ResponseWriter, r *http.Request) {
+	form, ok := h.loadForm(w, r)
+	if !ok {
+		return
+	}
+	filter := parseFormResponseFilter(r)
+	switch spam := r.URL.Query().Get("spam"); spam {
+	case "":
+	case "true", "false":
+		only := spam == "true"
+		filter.Spam = &only
+	default:
+		response.BadRequest(w, "spam must be true or false")
+		return
+	}
+	query, err := services.FormResponsesQuery(h.db.WithContext(r.Context()), form, filter)
+	if err != nil {
+		response.ServiceError(w, r, err, "Failed to fetch responses")
+		return
+	}
+	query = query.Session(&gorm.Session{})
+
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		response.ServiceError(w, r, err, "Failed to fetch responses")
+		return
+	}
+
+	limit, offset := pagination.Parse(r.URL.Query(), 20, 100)
+	var responses []models.FormResponse
+	if err := query.Order("submitted_at DESC, id DESC").Limit(limit).Offset(offset).Find(&responses).Error; err != nil {
+		response.ServiceError(w, r, err, "Failed to fetch responses")
+		return
+	}
+
+	response.Paginated(w, responses, total, limit, offset)
+}
+
+// ExportFormResponses downloads the matching responses, without spam, as CSV.
+func (h *Handler) ExportFormResponses(w http.ResponseWriter, r *http.Request) {
+	form, ok := h.loadForm(w, r)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	columns := services.FormExportColumns{Fields: httprequest.ParseNames(query.Get("fields"))}
+	for _, name := range httprequest.ParseNames(query.Get("include")) {
+		switch name {
+		case "submitted_at":
+			columns.Submitted = true
+		case "locale":
+			columns.Locale = true
+		default:
+			response.BadRequest(w, "include accepts submitted_at and locale")
+			return
+		}
+	}
+
+	export, err := services.NewFormResponseExport(h.db.WithContext(r.Context()), form, parseFormResponseFilter(r), columns)
+	if err != nil {
+		response.ServiceError(w, r, err, "Failed to export responses")
+		return
+	}
+	auditLog(r, models.AuditActionExportResponses, "form", form.ID.String(), form.SiteID, nil, map[string]interface{}{
+		"name": form.Name, "columns": export.Headings(),
+	})
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="responses.csv"`)
+	w.Header().Set("Cache-Control", "no-store")
+	if err := export.WriteCSV(w); err != nil {
+		if r.Context().Err() == nil {
+			slog.ErrorContext(r.Context(), "Form export stopped early", "form_id", form.ID, "error", err)
+		}
+		// The status is already sent. Cutting the connection makes the download
+		// fail, so nobody mistakes part of the responses for all of them.
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// GetFormResponse returns one response, so a link in an email can open it
+// wherever it sits in the list by then.
+func (h *Handler) GetFormResponse(w http.ResponseWriter, r *http.Request) {
 	site, err := h.getSiteFromPath(r)
 	if err != nil {
 		response.NotFound(w, "Site")
 		return
 	}
-
-	formID := chi.URLParam(r, "formId")
-
-	var form models.Form
-	if err := h.db.First(&form, "id = ? AND site_id = ?", formID, site.ID).Error; err != nil {
-		response.NotFound(w, "Form")
+	var formResponse models.FormResponse
+	err = h.db.WithContext(r.Context()).
+		First(&formResponse, "id = ? AND form_id = ? AND site_id = ?", chi.URLParam(r, "responseId"), chi.URLParam(r, "formId"), site.ID).Error
+	if err != nil {
+		response.NotFound(w, "Response")
 		return
 	}
-
-	search := r.URL.Query().Get("search")
-	status := r.URL.Query().Get("status")
-
-	limit, offset := pagination.Parse(r.URL.Query(), 20, 100)
-
-	query := h.db.Model(&models.FormResponse{}).Where("form_id = ? AND site_id = ?", formID, site.ID)
-
-	switch status {
-	case "":
-	case "unread":
-		query = query.Where("read_at IS NULL")
-	case "read":
-		query = query.Where("read_at IS NOT NULL")
-	default:
-		response.BadRequest(w, "status must be read or unread")
-		return
-	}
-
-	if search != "" {
-		query = query.Where("payload::text ILIKE ?", "%"+search+"%")
-	}
-	if locale := strings.TrimSpace(r.URL.Query().Get("locale")); locale != "" {
-		query = query.Where("locale_code = ?", locale)
-	}
-
-	var total int64
-	query.Count(&total)
-
-	var responses []models.FormResponse
-	if err := query.Order("submitted_at DESC").Limit(limit).Offset(offset).Find(&responses).Error; err != nil {
-		response.InternalError(w, "Failed to fetch responses")
-		return
-	}
-
-	response.Paginated(w, responses, total, limit, offset)
+	response.JSON(w, http.StatusOK, formResponse)
 }
 
 func (h *Handler) DeleteFormResponse(w http.ResponseWriter, r *http.Request) {
@@ -475,17 +585,8 @@ type SetFormResponsesReadRequest struct {
 // shared by the team, and marking an already read response read keeps the time
 // it was first read.
 func (h *Handler) SetFormResponsesRead(w http.ResponseWriter, r *http.Request) {
-	site, err := h.getSiteFromPath(r)
-	if err != nil {
-		response.NotFound(w, "Site")
-		return
-	}
-
-	formID := chi.URLParam(r, "formId")
-
-	var form models.Form
-	if err := h.db.First(&form, "id = ? AND site_id = ?", formID, site.ID).Error; err != nil {
-		response.NotFound(w, "Form")
+	form, ok := h.loadForm(w, r)
+	if !ok {
 		return
 	}
 
@@ -499,7 +600,7 @@ func (h *Handler) SetFormResponsesRead(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var updated []models.FormResponse
-	query := h.db.Model(&updated).Where("form_id = ? AND site_id = ?", form.ID, site.ID)
+	query := h.db.Model(&updated).Where("form_id = ? AND site_id = ?", form.ID, form.SiteID)
 	switch {
 	case req.All && len(req.IDs) > 0:
 		response.BadRequest(w, "Set either ids or all, not both")

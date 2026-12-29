@@ -238,5 +238,11 @@ Rows cascade with their connection, and connections cascade with their user.
 
 ## Email outbox
 
-`email_outbox_messages` holds password reset, email verification, account approval, invitation, and site access emails. Each row is written in the same transaction as the change it announces. Invitations use `password_reset_tokens` with a longer expiry. Bodies are encrypted with the application key because they carry one-time links, and are cleared when a message is sent or abandoned. API processes claim due rows with `FOR UPDATE SKIP LOCKED` leases, and retention deletes finished rows after `email_outbox_retention_days` (seven by default). Rows cascade with their user.
+`email_outbox_messages` holds account emails: password reset, email verification, account approval, invitation, and site access. `site_email_outbox_messages` holds what is sent on behalf of a site: form notifications and replies to visitors. Site emails have their own table because `v1.0.0-beta.1` sends every row of the first one through the system email, and would do so after a rollback.
+
+Each table has its own workers, so a busy form or a site's broken provider never delays account emails. Site emails go out one at a time per site, so a site whose provider hangs keeps a single worker busy while the other sites use the rest.
+
+Each row is written in the same transaction as the change it announces. Invitations use `password_reset_tokens` with a longer expiry. Bodies are encrypted with the application key because they carry one-time links, and are cleared when a message is sent or abandoned. API processes claim due rows with `FOR UPDATE SKIP LOCKED` leases, and retention deletes finished rows after `email_outbox_retention_days` (seven by default). Rows cascade with their user, site, and form.
+
+A site's own email setup is a site-scoped `plugin_configs` row of `email.aws_ses`. Its `use_own` value picks it over the system setup, and its credentials are encrypted like the plugin's.
 

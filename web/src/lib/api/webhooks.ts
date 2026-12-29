@@ -3,17 +3,10 @@ export type WebhookStatus = 'active' | 'paused';
 export type WebhookPayloadMode = 'full' | 'minimal' | 'custom';
 
 export type WebhookHealthStatus =
-  | 'never_used'
-  | 'healthy'
-  | 'degraded'
-  | 'failing';
+  'never_used' | 'healthy' | 'degraded' | 'failing';
 
 export type WebhookDeliveryStatus =
-  | 'pending'
-  | 'processing'
-  | 'succeeded'
-  | 'failed'
-  | 'canceled';
+  'pending' | 'processing' | 'succeeded' | 'failed' | 'canceled';
 
 export interface WebhookFilters {
   content_type_keys: string[];

@@ -4,7 +4,7 @@ import { HttpResponse, http } from 'msw';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { toast } from 'sonner';
 import { describe, expect, it } from 'vitest';
-import type { APICachePolicy, APIKey } from '@/lib/api';
+import type { APICachePolicy, APIKey, SiteEmailSettings } from '@/lib/api';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { SiteSettings } from './SiteSettings';
@@ -401,5 +401,173 @@ describe('SiteSettings page', () => {
     expect(
       await screen.findByRole('heading', { name: 'General', level: 2 }),
     ).toBeInTheDocument();
+  });
+});
+
+/** Serves the site's email settings and records what is saved. */
+function mockSiteEmail(overrides: Partial<SiteEmailSettings> = {}) {
+  mockSite();
+  let settings: SiteEmailSettings = {
+    available: true,
+    use_own: false,
+    system_from_email: 'noreply@example.com',
+    config: {},
+    config_status: { is_configured: false, missing: [] },
+    auto_replies: false,
+    ...overrides,
+  };
+  const saved: Record<string, unknown>[] = [];
+  server.use(
+    http.get('/api/admin/sites-management/site-1/email', () =>
+      HttpResponse.json(settings),
+    ),
+    http.put(
+      '/api/admin/sites-management/site-1/email',
+      async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        saved.push(body);
+        const { use_own, resend_api_key, ...config } = body;
+        settings = {
+          ...settings,
+          use_own: Boolean(use_own),
+          config: { ...config, resend_api_key_configured: true },
+          config_status: { is_configured: true, missing: [] },
+        };
+        return HttpResponse.json(settings);
+      },
+    ),
+  );
+  return saved;
+}
+
+async function pickOption(
+  user: ReturnType<typeof userEvent.setup>,
+  select: string,
+  option: string,
+) {
+  await user.click(await screen.findByRole('combobox', { name: select }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+describe('SiteSettings email section', () => {
+  it('needs nothing by default and shows the address it sends from', async () => {
+    mockSiteEmail();
+    renderSiteSettings('/sites/site-1/email');
+
+    expect(
+      await screen.findByText(
+        'Sends as Primary Site from noreply@example.com.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('From email')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('gives the site its own email', async () => {
+    const user = userEvent.setup();
+    const saved = mockSiteEmail();
+    renderSiteSettings('/sites/site-1/email');
+
+    await pickOption(user, 'Send with', "This site's own email");
+    expect(screen.getByLabelText('From name')).toHaveValue('Primary Site');
+    await pickOption(user, 'Provider', 'Resend');
+    await user.type(screen.getByLabelText('Resend API key'), 're_site');
+    await user.type(screen.getByLabelText('From email'), 'hello@acme.com');
+    // A test goes through the saved setup, so it waits for the save.
+    const test = screen.getByRole('button', { name: 'Send me a test' });
+    expect(test).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(test).toBeEnabled());
+    expect(saved).toEqual([
+      {
+        use_own: true,
+        provider: 'resend',
+        from_email: 'hello@acme.com',
+        from_name: 'Primary Site',
+        reply_to_email: '',
+        resend_api_key: 're_site',
+      },
+    ]);
+    // The stored key is never shown again.
+    expect(screen.getByLabelText('Resend API key')).toHaveValue('');
+  });
+
+  it('goes back to the system email without sending the hidden settings', async () => {
+    const user = userEvent.setup();
+    const saved = mockSiteEmail({
+      use_own: true,
+      config: {
+        provider: 'resend',
+        from_email: 'hello@acme.com',
+        from_name: 'Acme',
+        resend_api_key_configured: true,
+      },
+      config_status: { is_configured: true, missing: [] },
+    });
+    renderSiteSettings('/sites/site-1/email');
+
+    await user.type(await screen.findByLabelText('From name'), ' Inc');
+    await pickOption(user, 'Send with', 'System email');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(saved).toEqual([{ use_own: false }]));
+  });
+
+  it('names the fields the server still needs', async () => {
+    const user = userEvent.setup();
+    mockSiteEmail();
+    server.use(
+      http.put('/api/admin/sites-management/site-1/email', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'validation_error',
+              message: 'Missing settings',
+              details: { missing: ['region', 'from_email'] },
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    renderSiteSettings('/sites/site-1/email');
+
+    await pickOption(user, 'Send with', "This site's own email");
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Complete these fields first: AWS region, From email.',
+      ),
+    );
+  });
+
+  it('shows why the latest email failed and recommends a separate sender', async () => {
+    mockSiteEmail({
+      auto_replies: true,
+      last_failure: {
+        message: 'Domain acme.com is not verified',
+        at: '2026-01-01T00:00:00Z',
+      },
+    });
+    renderSiteSettings('/sites/site-1/email');
+
+    expect(
+      await screen.findByText('Domain acme.com is not verified'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^This site answers visitors automatically\./),
+    ).toBeInTheDocument();
+  });
+
+  it('points to the plugin while email is off', async () => {
+    mockSiteEmail({ available: false, system_from_email: '' });
+    renderSiteSettings('/sites/site-1/email');
+
+    expect(
+      await screen.findByRole('link', { name: 'Set up email' }),
+    ).toHaveAttribute('href', '/plugins');
+    expect(screen.getByRole('combobox', { name: 'Send with' })).toBeDisabled();
   });
 });

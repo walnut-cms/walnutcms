@@ -1,5 +1,6 @@
 import {
   Code,
+  EnvelopeSimple,
   Eye,
   HardDrives,
   Key,
@@ -18,6 +19,7 @@ import { AGENT_DRAFT_KEYS, SiteAIAppsSection } from './SiteAIAppsSection';
 import { SiteAPIKeysSection } from './SiteAPIKeysSection';
 import { API_DRAFT_KEYS, SiteAPISection } from './SiteAPISection';
 import { SiteDangerSection } from './SiteDangerSection';
+import { EMAIL_DRAFT_KEYS, SiteEmailSection } from './SiteEmailSection';
 import { GENERAL_DRAFT_KEYS, SiteGeneralSection } from './SiteGeneralSection';
 import { SiteLanguagesSection } from './SiteLanguagesSection';
 import { PREVIEW_DRAFT_KEYS, SitePreviewSection } from './SitePreviewSection';
@@ -68,6 +70,21 @@ export const SITE_SECTIONS: readonly SiteSection[] = [
     icon: HardDrives,
     component: SiteStorageSection,
     draftKeys: STORAGE_DRAFT_KEYS,
+  },
+  {
+    id: 'email',
+    get label() {
+      return i18n.t('sites:sections.email.label');
+    },
+    get description() {
+      return i18n.t('sites:sections.email.description');
+    },
+    get group() {
+      return i18n.t('sites:groups.site');
+    },
+    icon: EnvelopeSimple,
+    component: SiteEmailSection,
+    draftKeys: EMAIL_DRAFT_KEYS,
   },
   {
     id: 'languages',

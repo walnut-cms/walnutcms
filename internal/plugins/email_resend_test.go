@@ -72,7 +72,7 @@ func TestResendSendBuildsExpectedRequest(t *testing.T) {
 	})
 
 	if err := plugin.Send(context.Background(), EmailMessage{
-		ID: "message-1", To: "editor@example.com", Subject: "Welcome ✓", HTML: "<p>Hello, editor.</p>",
+		ID: "message-1", To: []string{"editor@example.com"}, Subject: "Welcome ✓", HTML: "<p>Hello, editor.</p>",
 	}); err != nil {
 		t.Fatalf("send email: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestResendIdempotencyKeyFollowsMessageAndPayload(t *testing.T) {
 			t.Fatalf("send email: %v", err)
 		}
 	}
-	message := EmailMessage{ID: "message-1", To: "editor@example.com", Subject: "Hello", HTML: "<p>One</p>"}
+	message := EmailMessage{ID: "message-1", To: []string{"editor@example.com"}, Subject: "Hello", HTML: "<p>One</p>"}
 	send(message)
 	send(message)
 	message.HTML = "<p>Two</p>"
@@ -138,7 +138,7 @@ func TestResendSendReportsProviderErrorsWithoutTheKey(t *testing.T) {
 				w.WriteHeader(testCase.status)
 				_, _ = w.Write([]byte(testCase.body))
 			})
-			err := plugin.Send(context.Background(), EmailMessage{To: "editor@example.com"})
+			err := plugin.Send(context.Background(), EmailMessage{To: []string{"editor@example.com"}})
 			if err == nil || !strings.HasSuffix(err.Error(), "Resend: "+testCase.want) {
 				t.Fatalf("expected error ending in %q, got %v", testCase.want, err)
 			}

@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import { saveFile } from '@/lib/download';
 import { announceSessionChange } from '@/lib/sessionBroadcast';
 import { errorMessage } from '@/lib/utils';
 
@@ -219,12 +220,7 @@ export function RecoveryCodesPanel({
       ],
       { type: 'text/plain' },
     );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'walnutcms-recovery-codes.txt';
-    link.click();
-    URL.revokeObjectURL(url);
+    saveFile(blob, 'walnutcms-recovery-codes.txt');
   };
 
   return (

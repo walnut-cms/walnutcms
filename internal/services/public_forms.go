@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/mail"
 	"regexp"
@@ -137,7 +138,24 @@ func SubmitPublicForm(siteID string, formIDParam string, locale string, payload 
 		LocaleCode:  localeCode,
 	}
 
-	if err := db.Create(&formResponse).Error; err != nil {
+	var email *FormEmail
+	if !isSpam {
+		if email, err = loadSubmissionEmail(db, &form); err != nil {
+			slog.Error("Failed to load form email settings", "form_id", form.ID, "error", err)
+		}
+	}
+	if email == nil {
+		err = db.Create(&formResponse).Error
+	} else {
+		err = db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(&formResponse).Error; err != nil {
+				return err
+			}
+			queueSubmissionEmails(tx, &form, email, &formResponse)
+			return nil
+		})
+	}
+	if err != nil {
 		return nil, err
 	}
 

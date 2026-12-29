@@ -23,9 +23,7 @@ export function formatLocale(): string {
 
 // Intl formatters are costly to build, so each is made once per locale.
 type CachedFormatter =
-  | Intl.DateTimeFormat
-  | Intl.NumberFormat
-  | Intl.ListFormat;
+  Intl.DateTimeFormat | Intl.NumberFormat | Intl.ListFormat;
 
 const formatters = new Map<string, CachedFormatter>();
 

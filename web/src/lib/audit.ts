@@ -1,5 +1,5 @@
 import { i18n } from '@/i18n';
-import { formatLocale, sentenceCase } from '@/lib/format';
+import { formatList, formatLocale, sentenceCase } from '@/lib/format';
 import type { AuditLog } from './api';
 
 export const AUDIT_ACTIONS = [
@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS = [
   'view_payload',
   'replay',
   'preview',
+  'export_responses',
 ] as const;
 
 export const AUDIT_ENTITY_TYPES = [
@@ -234,6 +235,12 @@ export function auditEventDetails(log: AuditLog): string | undefined {
   if (Array.isArray(current.entity_ids) && current.entity_ids.length > 0) {
     details.push(
       i18n.t('audit:details.ids', { value: current.entity_ids.join(', ') }),
+    );
+  }
+
+  if (Array.isArray(current.columns) && current.columns.length > 0) {
+    details.push(
+      i18n.t('audit:details.columns', { value: formatList(current.columns) }),
     );
   }
 

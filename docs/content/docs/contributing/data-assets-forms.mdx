@@ -76,8 +76,21 @@ Forms define structured data collection schemas. Submissions are stored separate
 
 `form_translations` holds a form's text per locale, keyed by
 `(form_id, locale_code)`, in a `content` jsonb column shaped
-`{"fields": {"<key>": {"label", "placeholder", "options": {"<value>": "<label>"}}}}`.
+`{"fields": {"<key>": {"label", "placeholder", "options": {"<value>": "<label>"}}}, "reply": {"subject", "body"}}`.
 Rows cascade with the form and with their locale.
+
+### Form emails
+
+`form_email_settings` has at most one row per form, keyed by `form_id`: whether
+the team is notified and with what subject, and the automatic reply's address
+field, reply address, subject, and TipTap `reply_body`. A form without a row
+sends nothing.
+
+`form_email_recipients` holds the notification's recipients in order. Each row has
+a `field` (`to`, `cc`, or `bcc`) and exactly one of `role_key`, `user_id`, or
+`address`, which a check constraint enforces. Rows cascade with the form, the
+role, and the user. Roles and people are resolved when a response arrives, so a
+notification only reaches people who can see the site's forms at that moment.
 
 ### Form responses
 

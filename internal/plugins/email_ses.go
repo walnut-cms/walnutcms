@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -39,7 +40,9 @@ func (s *sesSender) send(ctx context.Context, email outgoingEmail) error {
 	input := &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(email.from.String()),
 		Destination: &types.Destination{
-			ToAddresses: []string{email.to},
+			ToAddresses:  email.to,
+			CcAddresses:  email.cc,
+			BccAddresses: email.bcc,
 		},
 		Content: &types.EmailContent{
 			Simple: &types.Message{
@@ -61,6 +64,16 @@ func (s *sesSender) send(ctx context.Context, email outgoingEmail) error {
 	}
 
 	if _, err := s.client.SendEmail(ctx, input); err != nil {
+		// The SDK's own text wraps the reason in request details that mean
+		// nothing to the person who reads it in the dashboard.
+		var refusal interface {
+			error
+			ErrorCode() string
+			ErrorMessage() string
+		}
+		if errors.As(err, &refusal) && refusal.ErrorMessage() != "" {
+			return fmt.Errorf("send email through Amazon SES: %s: %s", refusal.ErrorCode(), refusal.ErrorMessage())
+		}
 		return fmt.Errorf("send email through Amazon SES: %w", err)
 	}
 	return nil

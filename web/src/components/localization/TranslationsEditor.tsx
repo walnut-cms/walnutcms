@@ -5,7 +5,7 @@ import {
   Spinner,
   Trash,
 } from '@phosphor-icons/react';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -29,6 +29,21 @@ export type TranslatableText = {
   hint?: string;
   /** Texts sharing a group are listed under its name, such as a form field. */
   group?: string;
+  /** For a value that is a document rather than plain text. */
+  document?: DocumentText;
+};
+
+type DocumentText = {
+  render: (control: {
+    id: string;
+    value: string;
+    invalid: boolean;
+    onChange: (value: string) => void;
+  }) => ReactNode;
+  /** The value's plain texts, in order, which the AI translates. */
+  strings: (value: string) => string[];
+  /** The value with those texts replaced. */
+  withStrings: (value: string, strings: string[]) => string;
 };
 
 export type TextTranslation = {
@@ -210,12 +225,17 @@ function TranslationForm({
 
   // Only texts with default text to start from are sent to the AI.
   const translateWithAI = async () => {
+    const sources = texts.filter((text) => base[text.key]?.trim());
+    if (sources.length === 0) return;
+    const partsOf = (text: TranslatableText) =>
+      text.document?.strings(base[text.key]) ?? [base[text.key]];
+    const partKey = (text: TranslatableText, index: number) =>
+      text.document ? `${text.key}.${index}` : text.key;
     const strings = Object.fromEntries(
-      texts
-        .map((text) => [text.key, base[text.key] ?? ''] as const)
-        .filter(([, value]) => value.trim() !== ''),
+      sources.flatMap((text) =>
+        partsOf(text).map((part, index) => [partKey(text, index), part]),
+      ),
     );
-    if (Object.keys(strings).length === 0) return;
     editedWhileTranslating.current.clear();
     setTranslating(true);
     try {
@@ -225,10 +245,20 @@ function TranslationForm({
         strings,
       });
       const edited = new Set(editedWhileTranslating.current);
-      const translated = Object.fromEntries(
-        Object.entries(result.strings).filter(([key]) => !edited.has(key)),
-      );
-      const missed = result.failed.filter((key) => !edited.has(key));
+      const translated: Record<string, string> = {};
+      const missed: string[] = [];
+      for (const text of sources) {
+        if (edited.has(text.key)) continue;
+        const parts = partsOf(text).map(
+          (_, index) => result.strings[partKey(text, index)],
+        );
+        if (parts.some((part) => part === undefined)) {
+          missed.push(text.key);
+        } else {
+          translated[text.key] =
+            text.document?.withStrings(base[text.key], parts) ?? parts[0];
+        }
+      }
       setValues((current) => ({ ...current, ...translated }));
       setFailed(new Set(missed));
       if (missed.length > 0) {
@@ -273,6 +303,10 @@ function TranslationForm({
           : showMissing && isMissing(text)
             ? t('translations.required', { field: text.label })
             : undefined;
+        const change = (value: string) => {
+          editedWhileTranslating.current.add(text.key);
+          setValues((current) => ({ ...current, [text.key]: value }));
+        };
         return (
           <div key={text.key} className="space-y-1.5">
             {showGroup && (
@@ -281,23 +315,26 @@ function TranslationForm({
               </p>
             )}
             <Label htmlFor={id}>{text.label}</Label>
-            <Control
-              id={id}
-              value={values[text.key] ?? ''}
-              placeholder={base[text.key] || undefined}
-              className={cn(
-                text.mono && 'font-mono text-sm',
-                text.multiline && 'min-h-16 resize-none',
-              )}
-              aria-invalid={error ? true : undefined}
-              onChange={(event) => {
-                editedWhileTranslating.current.add(text.key);
-                setValues((current) => ({
-                  ...current,
-                  [text.key]: event.target.value,
-                }));
-              }}
-            />
+            {text.document ? (
+              text.document.render({
+                id,
+                value: values[text.key] ?? '',
+                invalid: Boolean(error),
+                onChange: change,
+              })
+            ) : (
+              <Control
+                id={id}
+                value={values[text.key] ?? ''}
+                placeholder={base[text.key] || undefined}
+                className={cn(
+                  text.mono && 'font-mono text-sm',
+                  text.multiline && 'min-h-16 resize-none',
+                )}
+                aria-invalid={error ? true : undefined}
+                onChange={(event) => change(event.target.value)}
+              />
+            )}
             {error ? (
               <p className="text-xs text-destructive">{error}</p>
             ) : (

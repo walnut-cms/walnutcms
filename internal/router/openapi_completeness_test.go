@@ -191,7 +191,9 @@ func TestOpenAPIHandlerInputs(t *testing.T) {
 							queries["limit"], queries["offset"] = true, true
 						}
 						argument := 0
-						if callee != "r.URL.Query().Get" && callee != "q.Get" && callee != "query.Get" {
+						if callee == "httprequest.BracketParams" {
+							argument = 1
+						} else if callee != "r.URL.Query().Get" && callee != "q.Get" && callee != "query.Get" {
 							return true
 						}
 						if len(call.Args) > argument {
@@ -215,9 +217,6 @@ func TestOpenAPIHandlerInputs(t *testing.T) {
 				}
 				if !body && operation.RequestBody != nil {
 					t.Error("requestBody declared for a handler that does not read it")
-				}
-				if name == "public.GetContent" {
-					queries["filter"], queries["taxonomy"] = true, true
 				}
 				for _, parameter := range operation.Parameters {
 					if parameter.Value.In != "query" {

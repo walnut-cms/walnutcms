@@ -24,6 +24,7 @@ export function onDemand<P extends object>(
 ): ComponentType<P> {
   let loaded: ComponentType<P> | null = null;
 
+  // biome-ignore lint/correctness/noComponentHookFactories: called once per component, at module level
   return function OnDemand(props: P) {
     const { open = true, onOpenChange } = props as DialogProps;
     const [Component, setComponent] = useState(() => loaded);

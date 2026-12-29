@@ -188,6 +188,9 @@ export const api = {
     request<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
   patch: <T>(endpoint: string, data: unknown) =>
     request<T>(endpoint, { method: 'PATCH', body: JSON.stringify(data) }),
+  /** Loads a file the server builds, such as an export. */
+  download: async (endpoint: string): Promise<Blob> =>
+    (await performRequest(endpoint)).blob(),
   delete: <T>(endpoint: string) => request<T>(endpoint, { method: 'DELETE' }),
   deleteWithBody: <T>(endpoint: string, data: unknown) =>
     request<T>(endpoint, { method: 'DELETE', body: JSON.stringify(data) }),
@@ -204,15 +207,20 @@ export function adminUrl(siteId: string, path: string): string {
 
 type QueryValue = string | number | boolean | null | undefined;
 
-/** Appends the non-empty params to `path` as a query string. */
+/**
+ * Appends the non-empty params to `path` as a query string. A list repeats its
+ * parameter.
+ */
 export function withQuery(
   path: string,
-  params: Record<string, QueryValue>,
+  params: Record<string, QueryValue | readonly QueryValue[]>,
 ): string {
   const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
-    search.set(key, String(value));
+  for (const [key, values] of Object.entries(params)) {
+    for (const value of [values].flat()) {
+      if (value === undefined || value === null || value === '') continue;
+      search.append(key, String(value));
+    }
   }
   const query = search.toString();
   return query ? `${path}?${query}` : path;

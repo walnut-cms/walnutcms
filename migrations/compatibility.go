@@ -29,7 +29,7 @@ type Review struct {
 // entry in the same change that adds the migration. Published entries, like
 // published migrations, are immutable.
 var Reviews = map[int64]Review{
-	20261226174219: {Compatibility: OlderReleasesCompatible, Reason: "the email kind check is replaced by one that allows two more kinds, so every kind older releases write stays valid"},
+	20261229130743: {Compatibility: OlderReleasesCompatible, Reason: "the email kind check is replaced by one that allows two more kinds, so every kind older releases write stays valid, and the new tables are ones older releases never read"},
 }
 
 // BreaksOlderReleasesAt reports whether the migration raises the rollback floor.

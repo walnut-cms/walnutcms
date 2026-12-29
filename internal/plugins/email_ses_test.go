@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/mail"
 	"reflect"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 )
 
 type fakeSESClient struct {
@@ -101,7 +103,7 @@ func TestSESSendBuildsExpectedMessage(t *testing.T) {
 	useSESClient(t, plugin, client)
 
 	err := plugin.Send(context.Background(), EmailMessage{
-		To:      "editor@example.com",
+		To:      []string{"editor@example.com"},
 		Subject: "Welcome ✓",
 		HTML:    "<p>Hello, editor.</p>",
 	})
@@ -148,7 +150,7 @@ func TestSESSendRejectsInvalidRecipientBeforeCallingAWS(t *testing.T) {
 	client := &fakeSESClient{}
 	useSESClient(t, plugin, client)
 
-	err := plugin.Send(context.Background(), EmailMessage{To: "not-an-email"})
+	err := plugin.Send(context.Background(), EmailMessage{To: []string{"not-an-email"}})
 	if err == nil || !strings.Contains(err.Error(), "invalid recipient email") {
 		t.Fatalf("expected invalid recipient error, got %v", err)
 	}
@@ -166,7 +168,7 @@ func TestSESSendWrapsProviderErrors(t *testing.T) {
 	useSESClient(t, plugin, &fakeSESClient{err: providerErr})
 
 	err := plugin.Send(context.Background(), EmailMessage{
-		To:      "editor@example.com",
+		To:      []string{"editor@example.com"},
 		Subject: "Subject",
 		HTML:    "<p>Body</p>",
 	})
@@ -175,6 +177,28 @@ func TestSESSendWrapsProviderErrors(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "Amazon SES") {
 		t.Fatalf("expected SES context, got %v", err)
+	}
+}
+
+func TestSESSendReportsOnlyTheReasonOfARefusal(t *testing.T) {
+	plugin := NewEmailPlugin()
+	if err := plugin.Start(context.Background(), completeSESConfig()); err != nil {
+		t.Fatalf("start SES plugin: %v", err)
+	}
+	reason := "Email address is not verified."
+	useSESClient(t, plugin, &fakeSESClient{err: fmt.Errorf(
+		"operation error SESv2: SendEmail, https response error StatusCode: 400, RequestID: 1: %w",
+		&types.MessageRejected{Message: &reason},
+	)})
+
+	err := plugin.Send(context.Background(), EmailMessage{
+		To:      []string{"editor@example.com"},
+		Subject: "Subject",
+		HTML:    "<p>Body</p>",
+	})
+	want := "send email through Amazon SES: MessageRejected: Email address is not verified."
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got %v", want, err)
 	}
 }
 
@@ -187,7 +211,7 @@ func TestSESStopMakesRuntimeUnavailable(t *testing.T) {
 		t.Fatalf("stop SES plugin: %v", err)
 	}
 
-	err := plugin.Send(context.Background(), EmailMessage{To: "editor@example.com"})
+	err := plugin.Send(context.Background(), EmailMessage{To: []string{"editor@example.com"}})
 	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("expected unavailable after stop, got %v", err)
 	}

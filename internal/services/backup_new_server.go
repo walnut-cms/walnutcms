@@ -158,13 +158,15 @@ func applyNewServerRestore(db *gorm.DB) error {
 		if err := QuarantineRestoredEffects(tx, "restore:"+backup.ID); err != nil {
 			return err
 		}
-		if err := tx.Model(&models.EmailOutboxMessage{}).
-			Where("status IN ?", []string{models.EmailOutboxStatusPending, models.EmailOutboxStatusSending}).
-			Updates(map[string]interface{}{
-				"status": models.EmailOutboxStatusFailed, "body": "", "finished_at": now,
-				"last_error": "not sent by a copy restored from a backup", "locked_by": "", "locked_until": nil,
-			}).Error; err != nil {
-			return fmt.Errorf("cancel queued email: %w", err)
+		for _, lane := range emailLanes {
+			if err := tx.Table(lane.table).
+				Where("status IN ?", []string{models.EmailOutboxStatusPending, models.EmailOutboxStatusSending}).
+				Updates(map[string]interface{}{
+					"status": models.EmailOutboxStatusFailed, "body": "", "finished_at": now, "updated_at": now,
+					"last_error": "not sent by a copy restored from a backup", "locked_by": "", "locked_until": nil,
+				}).Error; err != nil {
+				return fmt.Errorf("cancel queued email: %w", err)
+			}
 		}
 		// Access revoked after the backup was made would be valid again here.
 		if err := tx.Model(&models.UserSession{}).Where("revoked_at IS NULL").Updates(revokedSessionUpdates(now)).Error; err != nil {

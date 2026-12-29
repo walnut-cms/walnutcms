@@ -2073,6 +2073,129 @@ paths:
         default:
           $ref: "#/components/responses/Error"
       x-handler: admin.GetSiteAPIBehavior
+  /api/admin/sites-management/{id}/email:
+    get:
+      operationId: adminGetSiteEmail
+      summary: Get site email
+      x-permission: sites:manage
+      description: "Get how a site sends its form emails: through the system email or its own setup. Stored credentials are reported as configured, never returned. Required permission: `sites:manage`."
+      tags:
+        - Sites
+      parameters:
+        - $ref: "#/components/parameters/id"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/SiteEmailSettings"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.GetSiteEmail
+    put:
+      operationId: adminUpdateSiteEmail
+      summary: Update site email
+      x-permission: sites:manage
+      description: "Pick how a site sends its form emails. With use_own true, the provider settings are saved for this site; blank credentials keep the stored ones. With use_own false, the site sends through the system email and its stored settings stay for later. Refused with email_plugin_off (409) while the email plugin is off. Requires recent reauthentication. Required permission: `sites:manage`."
+      tags:
+        - Sites
+      parameters:
+        - $ref: "#/components/parameters/id"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/SiteEmailSettings"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.UpdateSiteEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSiteEmailRequest"
+  /api/admin/sites-management/{id}/email/test:
+    post:
+      operationId: adminTestSiteEmail
+      summary: Send a test email for a site
+      x-permission: sites:manage
+      description: "Send a short message through the saved setup to the signed-in user only. Answers email_not_sent (422) with the reason from the provider when it is refused. Required permission: `sites:manage`."
+      tags:
+        - Sites
+      parameters:
+        - $ref: "#/components/parameters/id"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/EmailTestResult"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.TestSiteEmail
   /api/admin/sites-management/{id}/api-keys:
     get:
       operationId: adminGetAPIKeys
@@ -4510,6 +4633,140 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CreateFormBody"
+  /api/admin/{site}/forms/email/options:
+    get:
+      operationId: adminGetFormEmailOptions
+      summary: Get form email options
+      x-permission: forms:manage
+      description: "List the roles and people a form can notify and the address its emails come from. Only people who can sign in and view forms on this site are listed. Required permission: `forms:manage`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/FormEmailOptions"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.GetFormEmailOptions
+  /api/admin/{site}/forms/email/preview:
+    post:
+      operationId: adminPreviewFormEmail
+      summary: Preview a form email
+      x-permission: forms:manage
+      description: "Render one of the emails of a form as it is being edited, with sample answers. Nothing is saved or sent. Required permission: `forms:manage`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/RenderedEmail"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.PreviewFormEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormEmailDraft"
+  /api/admin/{site}/forms/email/test:
+    post:
+      operationId: adminTestFormEmail
+      summary: Send a test of a form email
+      x-permission: forms:manage
+      description: "Send one of the emails of a form, as it is being edited, to the signed-in user only. Answers email_not_sent (422) with the reason from the provider when it is refused. Required permission: `forms:manage`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/EmailTestResult"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.TestFormEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FormEmailDraft"
   /api/admin/{site}/forms/{formId}:
     delete:
       operationId: adminDeleteForm
@@ -4634,24 +4891,15 @@ paths:
             type: integer
             minimum: 0
             default: 0
-        - name: search
+        - $ref: "#/components/parameters/formResponseSearch"
+        - $ref: "#/components/parameters/formResponseStatus"
+        - $ref: "#/components/parameters/formResponseLocale"
+        - $ref: "#/components/parameters/formResponseAnswers"
+        - name: spam
           in: query
-          description: Case-insensitive substring match against the JSON submission payload.
+          description: Only return responses marked as spam, or only the others. Omit for both.
           schema:
-            type: string
-        - name: status
-          in: query
-          description: Only return unread or read responses. Omit for all responses.
-          schema:
-            type: string
-            enum:
-              - unread
-              - read
-        - name: locale
-          in: query
-          description: Only return responses submitted in this site locale.
-          schema:
-            type: string
+            type: boolean
       security:
         - cookieJWT: []
           deviceProof: []
@@ -4664,6 +4912,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminGetFormResponsesResponse"
+        "400":
+          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -4713,6 +4963,58 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/BulkIDsRequest"
+  /api/admin/{site}/forms/{formId}/responses/export:
+    get:
+      operationId: adminExportFormResponses
+      summary: Export form responses as CSV
+      x-permission: forms:manage
+      description: "Download the matching responses as a UTF-8 CSV file, newest first. Takes the same filters as the response list. Responses marked as spam are always left out. Each download is recorded in the audit log. Required permission: `forms:manage`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+        - $ref: "#/components/parameters/formId"
+        - $ref: "#/components/parameters/formResponseSearch"
+        - $ref: "#/components/parameters/formResponseStatus"
+        - $ref: "#/components/parameters/formResponseLocale"
+        - $ref: "#/components/parameters/formResponseAnswers"
+        - name: fields
+          in: query
+          description: Comma-separated keys of the form fields to include. Omit for every field. Columns always follow the form's field order.
+          schema:
+            type: string
+          example: name,email
+        - name: include
+          in: query
+          description: Comma-separated extra columns, placed first. `submitted_at` is the time of submission in UTC and `locale` the language it was sent in.
+          schema:
+            type: string
+          example: submitted_at,locale
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: The CSV file, with field labels as headings.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.ExportFormResponses
   /api/admin/{site}/forms/{formId}/responses/read:
     put:
       operationId: adminSetFormResponsesRead
@@ -4756,6 +5058,45 @@ paths:
             schema:
               $ref: "#/components/schemas/SetFormResponsesReadRequest"
   /api/admin/{site}/forms/{formId}/responses/{responseId}:
+    get:
+      operationId: adminGetFormResponse
+      summary: Get form response
+      x-permission: forms:view
+      description: "Get one form response. Reading it here does not mark it read. Required permission: `forms:view`."
+      tags:
+        - Forms
+      parameters:
+        - $ref: "#/components/parameters/site"
+        - $ref: "#/components/parameters/formId"
+        - $ref: "#/components/parameters/responseId"
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    $ref: "#/components/schemas/FormResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.GetFormResponse
     delete:
       operationId: adminDeleteFormResponse
       summary: Delete form response
@@ -7865,6 +8206,37 @@ components:
         limited to the approved sites and scopes, and is checked against the
         user's current role and the site's AI app settings on every call.
   parameters:
+    formResponseSearch:
+      name: search
+      in: query
+      description: Case-insensitive substring match against the JSON submission payload.
+      schema:
+        type: string
+    formResponseStatus:
+      name: status
+      in: query
+      description: Only unread or read responses. Omit for all responses.
+      schema:
+        type: string
+        enum:
+          - unread
+          - read
+    formResponseLocale:
+      name: locale
+      in: query
+      description: Only responses submitted in this site locale.
+      schema:
+        type: string
+    formResponseAnswers:
+      name: filter
+      in: query
+      description: "Only responses with these answers: filter[field_key]=value. Works for dropdown fields, where repeating the parameter accepts any of the values, and for checkbox fields, where the value is `true` or `false`. `false` includes responses without an answer. An unknown or unsupported field is rejected."
+      style: deepObject
+      explode: true
+      schema:
+        type: object
+        additionalProperties:
+          type: string
     contentAuthor:
       name: author
       in: query
@@ -9059,6 +9431,79 @@ components:
           type: string
           writeOnly: true
       x-go-type: admin.UpdateEmailPluginConfigRequest
+    UpdateSiteEmailRequest:
+      type: object
+      properties:
+        use_own:
+          type: boolean
+          description: True to send through the settings below, false to send through the system email.
+        provider:
+          type: string
+          enum:
+            - aws_ses
+            - resend
+          description: The service that sends the emails. Omit it to keep the current one, which is aws_ses at first. Only the settings of this provider are updated; the other provider's settings stay stored.
+        region:
+          type: string
+          description: AWS Region. Used by aws_ses.
+        from_email:
+          type: string
+        from_name:
+          type: string
+        reply_to_email:
+          type: string
+        access_key_id:
+          type: string
+          writeOnly: true
+        secret_access_key:
+          type: string
+          writeOnly: true
+        resend_api_key:
+          type: string
+          writeOnly: true
+      x-go-type: admin.UpdateSiteEmailRequest
+      required:
+        - use_own
+    SiteEmailSettings:
+      type: object
+      properties:
+        available:
+          type: boolean
+          description: False while the email plugin is off, when no site sends email.
+        use_own:
+          type: boolean
+        system_from_email:
+          type: string
+          description: The address used while use_own is false. The sender name is the site's name.
+        config:
+          type: object
+          description: The site's own settings, in the same shape as the email plugin's.
+          additionalProperties: true
+        config_status:
+          $ref: "#/components/schemas/PluginConfigStatus"
+        auto_replies:
+          type: boolean
+          description: True when an active form of the site answers visitors automatically.
+        last_failure:
+          type: object
+          description: Why the site's latest email could not be sent. Absent once one is sent or the settings change.
+          properties:
+            message:
+              type: string
+            at:
+              type: string
+              format: date-time
+          required:
+            - message
+            - at
+      x-go-type: services.SiteEmailSettings
+      required:
+        - available
+        - use_own
+        - system_from_email
+        - config
+        - config_status
+        - auto_replies
     UpdateOpenAIPluginConfigRequest:
       type: object
       properties:
@@ -9807,6 +10252,19 @@ components:
             anyOf:
               - description: JSON value whose shape is defined by the associated setting, field, or event.
               - type: "null"
+        own_email_sites:
+          type: array
+          description: Sites that send through their own email setup. Only on the email plugin, when there are any.
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+            required:
+              - id
+              - name
       x-go-type: plugins.Detail
       required:
         - id
@@ -12707,6 +13165,9 @@ components:
           type: integer
           format: int64
           description: Responses nobody on the team has read yet.
+        email:
+          description: What the form emails when someone submits it. Returned for a single form, and only to people with forms:manage.
+          $ref: "#/components/schemas/FormEmail"
       x-go-type: admin.FormWithStats
       required:
         - id
@@ -12755,6 +13216,295 @@ components:
         - is_active
         - created_at
         - updated_at
+    FormWithEmail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        site_id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        is_active:
+          type: boolean
+        schema:
+          $ref: "#/components/schemas/FormSchema"
+        settings:
+          anyOf:
+            - $ref: "#/components/schemas/FormSettings"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        email:
+          $ref: "#/components/schemas/FormEmail"
+      x-go-type: admin.formWithEmail
+      required:
+        - id
+        - site_id
+        - name
+        - slug
+        - is_active
+        - created_at
+        - updated_at
+        - email
+    FormEmailTarget:
+      type: object
+      description: One recipient of a team notification.
+      properties:
+        type:
+          type: string
+          enum:
+            - role
+            - user
+            - address
+        value:
+          type: string
+          description: A role key, a user ID or an email address, depending on type. A role reaches everyone who has it on the site. People who can no longer view forms on the site are skipped.
+      x-go-type: services.FormEmailTarget
+      required:
+        - type
+        - value
+    FormEmailNotify:
+      type: object
+      description: Tells the team about a new response. Replies go to the visitor.
+      properties:
+        enabled:
+          type: boolean
+        subject:
+          type: string
+          maxLength: 200
+          description: "May contain answers as {field_key}. Empty uses the built-in subject."
+        include_answers:
+          type: boolean
+          description: Puts the submitted answers in the email. Without them, the email only links to the response.
+        to:
+          type: array
+          description: Needs at least one recipient while the notification is on.
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+        cc:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+        bcc:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+      x-go-type: services.FormEmailNotify
+      required:
+        - enabled
+        - subject
+        - include_answers
+        - to
+        - cc
+        - bcc
+    FormEmailNotifyInput:
+      type: object
+      description: Tells the team about a new response. Replies go to the visitor.
+      properties:
+        enabled:
+          type: boolean
+        subject:
+          type: string
+          maxLength: 200
+          description: "May contain answers as {field_key}. Empty uses the built-in subject."
+        include_answers:
+          type: boolean
+          description: Puts the submitted answers in the email. Without them, the email only links to the response.
+        to:
+          type:
+            - array
+            - "null"
+          description: Needs at least one recipient while the notification is on.
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+        cc:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+        bcc:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/FormEmailTarget"
+      x-go-type: services.FormEmailNotify
+    FormEmailReply:
+      type: object
+      description: Answers the visitor automatically. One address gets at most 3 of these a day from a site.
+      properties:
+        enabled:
+          type: boolean
+        field:
+          type: string
+          description: Key of the form's email field that holds the visitor's address.
+        reply_to:
+          type: string
+          description: Where the visitor's answer goes. Empty uses the sender's own reply address.
+        subject:
+          type: string
+          maxLength: 200
+          description: "May contain answers as {field_key}."
+        body:
+          description: "A TipTap document limited to paragraphs, bullet and numbered lists, line breaks, and bold, italic and link marks. Text may contain answers as {field_key}. Links typed by the visitor are removed from inserted answers."
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+      x-go-type: services.FormEmailReply
+      required:
+        - enabled
+        - field
+        - reply_to
+        - subject
+        - body
+    FormEmailReplyInput:
+      type: object
+      description: Answers the visitor automatically. One address gets at most 3 of these a day from a site.
+      properties:
+        enabled:
+          type: boolean
+        field:
+          type: string
+          description: Key of the form's email field that holds the visitor's address.
+        reply_to:
+          type: string
+          description: Where the visitor's answer goes. Empty uses the sender's own reply address.
+        subject:
+          type: string
+          maxLength: 200
+          description: "May contain answers as {field_key}."
+        body:
+          description: "A TipTap document limited to paragraphs, bullet and numbered lists, line breaks, and bold, italic and link marks. Text may contain answers as {field_key}. Links typed by the visitor are removed from inserted answers."
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+      x-go-type: services.FormEmailReply
+    FormEmail:
+      type: object
+      description: What a form emails when someone submits it. Both emails are off by default.
+      properties:
+        notify:
+          $ref: "#/components/schemas/FormEmailNotify"
+        reply:
+          $ref: "#/components/schemas/FormEmailReply"
+      x-go-type: services.FormEmail
+      required:
+        - notify
+        - reply
+    FormEmailInput:
+      type: object
+      description: What a form emails when someone submits it. Both emails are off by default.
+      properties:
+        notify:
+          $ref: "#/components/schemas/FormEmailNotifyInput"
+        reply:
+          $ref: "#/components/schemas/FormEmailReplyInput"
+      x-go-type: services.FormEmail
+    FormEmailDraft:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - notify
+            - reply
+        name:
+          type: string
+        schema:
+          $ref: "#/components/schemas/FormSchemaInput"
+        email:
+          $ref: "#/components/schemas/FormEmailInput"
+      x-go-type: services.FormEmailDraft
+      required:
+        - kind
+        - schema
+        - email
+    RenderedEmail:
+      type: object
+      properties:
+        subject:
+          type: string
+        html:
+          type: string
+      x-go-type: services.RenderedEmail
+      required:
+        - subject
+        - html
+    EmailTestResult:
+      type: object
+      properties:
+        sent_to:
+          type: string
+          format: email
+      required:
+        - sent_to
+    FormEmailOptions:
+      type: object
+      properties:
+        sender:
+          type: object
+          properties:
+            available:
+              type: boolean
+              description: False while the email plugin is off, when no form email is sent.
+            own:
+              type: boolean
+              description: True when the site sends through its own email setup.
+            from_email:
+              type: string
+          required:
+            - available
+            - own
+            - from_email
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              name:
+                type: string
+            required:
+              - key
+              - name
+        people:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              email:
+                type: string
+              role:
+                type: string
+                description: Key of the person's role on this site.
+            required:
+              - id
+              - name
+              - email
+              - role
+      x-go-type: services.FormEmailOptions
+      required:
+        - sender
+        - roles
+        - people
     UpdateFormRequest:
       type: object
       properties:
@@ -12781,6 +13531,11 @@ components:
         settings:
           anyOf:
             - $ref: "#/components/schemas/FormSettings"
+            - type: "null"
+        email:
+          description: Replaces the form's email settings. Omit it to keep them.
+          anyOf:
+            - $ref: "#/components/schemas/FormEmailInput"
             - type: "null"
       x-go-type: admin.UpdateFormRequest
     FormResponse:
@@ -14456,6 +15211,11 @@ components:
           anyOf:
             - $ref: "#/components/schemas/FormSettings"
             - type: "null"
+        email:
+          description: What the form emails when someone submits it. Omit it to send nothing.
+          anyOf:
+            - $ref: "#/components/schemas/FormEmailInput"
+            - type: "null"
       x-go-type: admin.CreateFormRequest
       required:
         - name
@@ -15458,7 +16218,7 @@ components:
         - data
       properties:
         data:
-          $ref: "#/components/schemas/Form"
+          $ref: "#/components/schemas/FormWithEmail"
     AdminGetFormResponse:
       type: object
       required:
@@ -16390,6 +17150,18 @@ components:
           additionalProperties:
             type: string
       x-go-type: services.FormFieldTranslation
+    FormReplyTranslation:
+      type: object
+      description: The automatic reply in this locale. Empty values fall back to the form's own text.
+      properties:
+        subject:
+          type: string
+          maxLength: 200
+        body:
+          type: object
+          description: A document like the body of the form's automatic reply.
+          additionalProperties: true
+      x-go-type: services.FormReplyTranslation
     FormTranslationContent:
       type: object
       properties:
@@ -16398,6 +17170,8 @@ components:
           description: Translations keyed by form field name.
           additionalProperties:
             $ref: "#/components/schemas/FormFieldTranslation"
+        reply:
+          $ref: "#/components/schemas/FormReplyTranslation"
       x-go-type: services.FormTranslationContent
       required:
         - fields
