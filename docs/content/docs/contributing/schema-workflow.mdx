@@ -63,8 +63,7 @@ it without superuser rights.
 Atlas generates schema changes, not data changes. When existing rows would make
 a generated constraint fail, add the statement that fixes or removes them above
 it, mark it `-- hand-written` with the reason, and run `make schema-hash`.
-`20261229123506_site_email_outbox` does this. Larger transformations belong in a
-registered data migration instead (see
+Larger transformations belong in a registered data migration instead (see
 [Migration authoring](/docs/contributing/migration-authoring)).
 
 ### Restore working tables
