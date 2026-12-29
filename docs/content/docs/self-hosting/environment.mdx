@@ -31,17 +31,17 @@ are [settings](/docs/self-hosting/settings) in the dashboard instead.
 | `PROCESS_ROLE` | `all` | `api`, `worker`, or `all`. Use separate API and worker processes when scaling. |
 | `WORKER_HEALTH_PORT` | `8081` | Health port used by worker-only processes. |
 | `INSTANCE_ID` | hostname | Unique worker identity stored in durable job leases. |
-| `GOMEMLIMIT` | 90% of the container's memory limit | Optional Go memory tuning knob that most installations can leave alone. Sets a soft memory limit for the server process, for example `400MiB`. Without a container limit it defaults to none. |
+| `GOMEMLIMIT` | 90% of the process's memory limit | Optional Go memory tuning knob that most installations can leave alone. Sets a soft memory limit for the server process, for example `400MiB`. Defaults to 90% of the limit set for the container or systemd service, or to none without one. |
 | `WALNUTCMS_INSTALLATION_MODE` | _(empty)_ | Set by official deployment tooling to `native`, `compose`, or `kubernetes`. Leave it unset in development. |
-| `LOCAL_RESPONSE_CACHE_ENABLED` | `true` for `all`; `false` otherwise | Cache public responses and access metadata in this process. Enable only when exactly one API process serves traffic; scaled deployments revalidate access metadata and should use a shared edge cache for responses. |
+| `LOCAL_RESPONSE_CACHE_ENABLED` | `true` for `all` and in the Compose and systemd setups; `false` otherwise | Keep public responses and access metadata in this process's memory. Use it with one API process only. With several, use a shared edge cache; see [Scaling](/docs/self-hosting/scaling#response-caching). |
 
 ## Database
 
 | Variable | Default | Description |
 |---|---|---|
 | `DATABASE_URL` | _(required)_ | PostgreSQL connection string. Format: `postgres://user:pass@host:port/db?sslmode=disable` |
-| `DB_MAX_OPEN_CONNS` | `25` | Maximum PostgreSQL connections per process. |
-| `DB_MAX_IDLE_CONNS` | `5` | Maximum idle PostgreSQL connections per process. |
+| `DB_MAX_OPEN_CONNS` | 4 per CPU core, at least `8` and at most `25` | Maximum PostgreSQL connections per process. On an API process, two of them are kept for the dashboard. |
+| `DB_MAX_IDLE_CONNS` | `5` | Maximum idle PostgreSQL connections per process. Never more than `DB_MAX_OPEN_CONNS`. |
 | `DB_CONN_MAX_LIFETIME_MINUTES` | `30` | Maximum lifetime of a pooled connection. |
 | `DB_CONN_MAX_IDLE_TIME_MINUTES` | `5` | Maximum idle duration of a pooled connection. |
 

@@ -3,6 +3,7 @@ package services
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -161,6 +162,36 @@ func QueueUserInvitation(tx *gorm.DB, user *models.User) error {
 		Kind: models.EmailKindUserInvited, Path: "/reset-password?token=" + token + "&invite=1",
 		Site: site, LinkExpiresAt: invitation.ExpiresAt,
 	})
+}
+
+// CreatePasswordResetLink issues a reset link without sending it, for someone
+// with access to the server whose administrators cannot sign in.
+func CreatePasswordResetLink(email, appURL string) (string, time.Time, error) {
+	var user models.User
+	err := database.DB.First(&user, "email = ?", strings.ToLower(strings.TrimSpace(email))).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		var admins []string
+		if err := database.DB.Model(&models.User{}).Where("role = ? AND is_active", models.RoleSuperAdmin).
+			Order("email").Pluck("email", &admins).Error; err != nil {
+			return "", time.Time{}, err
+		}
+		return "", time.Time{}, fmt.Errorf("no account uses %q; the super admins are: %s", email, strings.Join(admins, ", "))
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if !user.IsActive {
+		return "", time.Time{}, fmt.Errorf("the account %s is deactivated; a super admin has to activate it first", user.Email)
+	}
+	record, token, err := CreatePasswordResetToken(user.ID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if err := NewAuditService().Log("", "create", "password_reset_link", user.ID, "", nil,
+		map[string]interface{}{"email": user.Email, "source": "server command"}, "", ""); err != nil {
+		return "", time.Time{}, err
+	}
+	return strings.TrimRight(appURL, "/") + "/reset-password?token=" + token, record.ExpiresAt, nil
 }
 
 func CreatePasswordResetToken(userID string) (*models.PasswordResetToken, string, error) {

@@ -110,9 +110,8 @@ func SetSiteLocaleCacheEnabled(enabled bool) {
 	}
 }
 
-// ResetSiteLocaleCacheForTests drops every cached locale set, for tests that
-// recreate sites between cases.
-func ResetSiteLocaleCacheForTests() {
+// FlushSiteLocaleCache drops every cached locale set.
+func FlushSiteLocaleCache() {
 	siteLocaleCache.store.Flush()
 }
 
@@ -416,7 +415,7 @@ func (s *LocaleService) Delete(siteID string, code string) error {
 
 func (s *LocaleService) afterChange(siteID string) {
 	InvalidateSiteLocaleCache(siteID)
-	invalidatePublicResponseCaches(siteID)
+	InvalidatePublicResponses(siteID)
 }
 
 // lockSiteLocales reads a site's locales under a lock on the site row, so

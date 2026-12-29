@@ -811,6 +811,48 @@ paths:
         default:
           $ref: "#/components/responses/Error"
       x-handler: admin.GetPluginRunnerStatus
+    put:
+      operationId: adminSetPluginServices
+      summary: Turn plugin services on or off
+      description: Start or stop the services that run sidecar plugins. Requires the updater of an installation made with the installer, and recent Super Admin reauthentication.
+      tags:
+        - Plugins Admin
+      security:
+        - cookieJWT: []
+          deviceProof: []
+        - bearerJWT: []
+          deviceProof: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: The plugin runner status after the change. A runner needs a few seconds to connect.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGetPluginRunnerStatusResponse"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+        default:
+          $ref: "#/components/responses/Error"
+      x-handler: admin.SetPluginServices
   /api/admin/plugins/{id}:
     get:
       operationId: adminGetPlugin
@@ -10385,6 +10427,17 @@ components:
             - "null"
           items:
             $ref: "#/components/schemas/PluginIsolationNotice"
+        services:
+          type: object
+          description: Whether the services that run sidecar plugins are on. Present on installations made with the installer.
+          properties:
+            enabled:
+              type: boolean
+            command:
+              type: string
+              description: The command that changes the setting on the server. Absent when the dashboard can do it.
+          required:
+            - enabled
       x-go-type: plugins.RunnerStatus
       required:
         - mode

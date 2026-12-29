@@ -249,6 +249,8 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/release/resume", a.handleResume)
 	mux.HandleFunc("POST /v1/recovery/confirm", a.handleRestoreConfirm)
 	mux.HandleFunc("POST /v1/recovery/cancel", a.handleRestoreCancel)
+	mux.HandleFunc("GET /v1/plugin-services", a.handlePluginServices)
+	mux.HandleFunc("PUT /v1/plugin-services", a.handleSetPluginServices)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > MaxAgentRequestBody {
 			writeAgentError(w, http.StatusRequestEntityTooLarge, "request_too_large", "Updater request is too large")

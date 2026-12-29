@@ -363,6 +363,158 @@ describe('Plugins page', () => {
     expect(screen.queryByDisplayValue('sk-updated')).not.toBeInTheDocument();
   });
 
+  it('turns the services that run sidecars on and off', async () => {
+    let enabled = false;
+    let online = false;
+    const status = () => ({
+      mode: 'external',
+      configured: true,
+      online,
+      runners: online
+        ? [{ id: 'runner-1', name: 'compose-plugin-runner' }]
+        : [],
+      warnings:
+        enabled && !online
+          ? [
+              {
+                code: 'runner_offline',
+                message:
+                  'Sidecar plugins cannot run because no plugin runner is connected.',
+              },
+            ]
+          : [],
+      services: { enabled },
+    });
+    server.use(
+      http.get('/api/admin/plugins/runner', () => HttpResponse.json(status())),
+      http.put('/api/admin/plugins/runner', async ({ request }) => {
+        enabled = ((await request.json()) as { enabled: boolean }).enabled;
+        return HttpResponse.json(status());
+      }),
+      http.get('/api/admin/plugins', () =>
+        HttpResponse.json([
+          {
+            id: 'sidecar.search',
+            name: 'Search indexer',
+            description: 'Keeps the search index up to date.',
+            kind: 'sidecar',
+            source: 'managed',
+            version: '1.0.0',
+            managed: true,
+            enabled: true,
+            lifecycle: 'service',
+            approval_state: 'approved',
+            runtime_state: 'stopped',
+            health_status: 'unknown',
+            capabilities: [],
+            config_status: { is_configured: true, missing: [] },
+          },
+        ]),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+
+    expect(
+      await screen.findByText('Sidecar plugins are off'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Turn on' }));
+    // The runner needs a moment to connect, which is not an error.
+    expect(
+      await screen.findByText('The plugin runner is starting.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Sidecar plugins cannot run/),
+    ).not.toBeInTheDocument();
+
+    online = true;
+    expect(
+      await screen.findByText(/compose-plugin-runner is online/, undefined, {
+        timeout: 5_000,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Search indexer will stop.');
+    await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    expect(
+      await screen.findByText('Sidecar plugins are off'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the command where the dashboard cannot turn sidecars on', async () => {
+    server.use(
+      http.get('/api/admin/plugins/runner', () =>
+        HttpResponse.json({
+          mode: 'external',
+          configured: true,
+          online: false,
+          runners: [],
+          warnings: [],
+          services: {
+            enabled: false,
+            command: 'sudo bash install.sh plugins on',
+          },
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+
+    expect(
+      await screen.findByText('sudo bash install.sh plugins on'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Turn on' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'weaker isolation',
+      [
+        { code: 'embedded_runner', message: 'Plugins share the CPU.' },
+        { code: 'no_network_fence', message: 'Plugins open connections.' },
+      ],
+      /^Plugins are not fully isolated on this server\./,
+    ],
+    [
+      'why sidecars cannot run',
+      [
+        {
+          code: 'runner_misconfigured',
+          message: 'PLUGIN_RUNNER_MAX_RUNS must be a number',
+        },
+      ],
+      'PLUGIN_RUNNER_MAX_RUNS must be a number',
+    ],
+  ])('warns about %s in one line', async (_name, warnings, line) => {
+    server.use(
+      http.get('/api/admin/plugins/runner', () =>
+        HttpResponse.json({
+          mode: 'embedded',
+          configured: true,
+          online: true,
+          runners: [{ id: 'runner-1', name: 'embedded' }],
+          warnings,
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithProviders(<Plugins />, { route: '/plugins' });
+    await user.click(await screen.findByRole('tab', { name: /Sidecar/ }));
+
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByText('Plugins share the CPU.')).toBeNull();
+    expect(screen.queryByText('Plugins open connections.')).toBeNull();
+  });
+
   it('installs, approves, toggles, and uninstalls a sidecar package', async () => {
     const user = userEvent.setup();
     renderWithProviders(<Plugins />, { route: '/plugins' });

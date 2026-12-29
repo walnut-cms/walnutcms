@@ -62,12 +62,11 @@ func GetCache() *CacheMiddleware {
 	return globalCache
 }
 
-// InvalidateSiteResponseCache evicts site responses without evicting public
-// site metadata. Call InvalidatePublicSiteCache separately when metadata changes.
+// InvalidateSiteResponseCache evicts a site's responses in every API process.
+// This process keeps the site's metadata: call InvalidatePublicSiteCache
+// first when that changes.
 func InvalidateSiteResponseCache(siteID string) {
-	if cache := GetCache(); cache != nil {
-		cache.InvalidateForSite(siteID)
-	}
+	services.InvalidatePublicResponses(siteID)
 }
 
 func NewCacheMiddleware() *CacheMiddleware {
@@ -84,17 +83,16 @@ func NewCacheMiddlewareWithLocalCache(enabled bool) *CacheMiddleware {
 		localCacheEnabled: enabled,
 	}
 	globalCache = cm
-	services.RegisterPublicResponseCacheInvalidator(cm.InvalidateForSite)
-	// Site locales are read on every public request; they share the
-	// response cache's single-process safety rule.
+	services.RegisterPublicCache(cm)
+	// Site locales are read on every public request and are evicted together
+	// with the responses.
 	services.SetSiteLocaleCacheEnabled(enabled)
 	return cm
 }
 
-// LocalCacheEnabled reports whether process-local public response and metadata
-// caches are safe for this deployment. Scalable API deployments leave this
-// disabled because mutations handled by another replica cannot invalidate
-// process-local entries.
+// LocalCacheEnabled reports whether this process caches public responses and
+// site metadata. Changes made elsewhere evict them through a notification, so
+// a response can be outdated for the moment that takes to arrive.
 func (cm *CacheMiddleware) LocalCacheEnabled() bool {
 	return cm != nil && cm.localCacheEnabled
 }
@@ -205,7 +203,9 @@ func (cm *CacheMiddleware) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info, cacheable := inspectCacheableRequest(r)
 		if !cacheable {
-			next.ServeHTTP(w, r)
+			if takeTurn(w, r) {
+				next.ServeHTTP(w, r)
+			}
 			return
 		}
 
@@ -228,6 +228,9 @@ func (cm *CacheMiddleware) Handler(next http.Handler) http.Handler {
 				return
 			}
 			generation := cm.currentGeneration()
+			if !cm.policies.Cached(siteID) && !takeTurn(w, r) {
+				return
+			}
 			policy, err := cm.policies.Resolve(r.Context(), services.CachePolicyLookup{
 				SiteID:               siteID,
 				Method:               r.Method,
@@ -239,6 +242,9 @@ func (cm *CacheMiddleware) Handler(next http.Handler) http.Handler {
 			}
 
 			if !policy.CacheEnabled {
+				if !takeTurn(w, r) {
+					return
+				}
 				w.Header().Set("Cache-Control", "no-store")
 				w.Header().Set("X-Cache", "BYPASS")
 				next.ServeHTTP(w, r)
@@ -266,6 +272,7 @@ func (cm *CacheMiddleware) Handler(next http.Handler) http.Handler {
 					continue
 				}
 				if !leader && done != nil {
+					yieldTurn(r)
 					select {
 					case <-r.Context().Done():
 						return
@@ -283,6 +290,9 @@ func (cm *CacheMiddleware) Handler(next http.Handler) http.Handler {
 				if leader {
 					defer cm.endFlight(key, generation)
 				}
+			}
+			if !takeTurn(w, r) {
+				return
 			}
 			crw := &cachedResponseWriter{
 				ResponseWriter: w,
@@ -474,6 +484,7 @@ func inspectGraphQLRequest(r *http.Request) (info graphQLCacheInfo) {
 		return info
 	}
 
+	yieldTurn(r)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		info.IsMutation = true
@@ -615,6 +626,14 @@ func (cm *CacheMiddleware) InvalidateForSite(siteID string) {
 	}
 }
 
+// DropSite evicts a site's responses and metadata after another process
+// changed either.
+func (cm *CacheMiddleware) DropSite(siteID string) {
+	InvalidatePublicSiteCache(siteID)
+	services.InvalidateSiteLocaleCache(siteID)
+	cm.InvalidateForSite(siteID)
+}
+
 func (cm *CacheMiddleware) Flush() {
 	cm.policies.Invalidate("")
 	cm.mu.Lock()
@@ -625,4 +644,5 @@ func (cm *CacheMiddleware) Flush() {
 	cm.bytes = 0
 	cm.mu.Unlock()
 	FlushPublicSiteCache()
+	services.FlushSiteLocaleCache()
 }

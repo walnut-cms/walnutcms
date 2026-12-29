@@ -202,7 +202,7 @@ func writeSystemUpdateError(w http.ResponseWriter, err error) {
 		switch clientErr.Code {
 		case "no_update_available", "update_in_progress", "update_version_changed", "rollback_plan_changed", "rollback_unavailable", "operation_resume_required", "restore_review_changed", "release_plan_required", "operation_closed":
 			response.Error(w, http.StatusConflict, clientErr.Code, clientErr.Message)
-		case "updates_unsupported", "rollback_unsupported", "rollback_blocked":
+		case "updates_unsupported", "rollback_unsupported", "rollback_blocked", "plugin_services_unsupported":
 			response.Error(w, http.StatusUnprocessableEntity, clientErr.Code, clientErr.Message)
 		default:
 			response.Error(w, http.StatusBadGateway, clientErr.Code, clientErr.Message)

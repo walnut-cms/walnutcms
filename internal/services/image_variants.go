@@ -346,6 +346,9 @@ func (s *ImageVariantService) publish(
 		}).Error; err != nil {
 			return err
 		}
+		if err := announcePublicChange(tx, asset.SiteID); err != nil {
+			return err
+		}
 		return s.recordAssetUpdated(tx, activeAsset)
 	})
 	if err != nil {
@@ -355,7 +358,7 @@ func (s *ImageVariantService) publish(
 	if replaced {
 		s.finalizeVariantDeletionUnlessDeferred(ctx, clientFactory, site, &previous)
 	}
-	invalidatePublicResponseCaches(asset.SiteID)
+	invalidateLocalPublicResponses(asset.SiteID)
 	return replaced, nil
 }
 
@@ -389,6 +392,9 @@ func (s *ImageVariantService) RequestDeletion(ctx context.Context, site *models.
 		if err := tx.First(&asset, "id = ? AND site_id = ?", assetID, site.ID).Error; err != nil {
 			return err
 		}
+		if err := announcePublicChange(tx, site.ID); err != nil {
+			return err
+		}
 		return s.recordAssetUpdated(tx, asset)
 	}); err != nil {
 		return false, err
@@ -400,7 +406,7 @@ func (s *ImageVariantService) RequestDeletion(ctx context.Context, site *models.
 			deleted = false
 		}
 	}
-	invalidatePublicResponseCaches(site.ID)
+	invalidateLocalPublicResponses(site.ID)
 	return deleted, nil
 }
 
@@ -529,7 +535,10 @@ func (s *ImageVariantService) runRenderJob(ctx context.Context, site *models.Sit
 	}
 	result, err := s.render(ctx, clientFactory(storage.SiteForObject(site, asset.StorageProvider)), asset, spec)
 	if err != nil {
-		s.recordRenderFailure(job, err, errors.Is(err, imageworker.ErrInvalidImage))
+		permanent := errors.Is(err, imageworker.ErrInvalidImage) ||
+			// Another job may have been using the memory the first time.
+			errors.Is(err, imageworker.ErrKilled) && job.Attempts > 0
+		s.recordRenderFailure(job, err, permanent)
 		return err
 	}
 	if _, err := s.publish(ctx, site, asset, job.Kind, job.Name, spec, job, renderedInMemory(result), clientFactory); err != nil {

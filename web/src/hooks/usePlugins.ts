@@ -72,7 +72,20 @@ export function usePluginRunnerStatus() {
     queryKey: queryKeys.pluginRunner,
     queryFn: () => api.get<PluginRunnerStatus>('/admin/plugins/runner'),
     enabled: canManage,
-    refetchInterval: 30_000,
+    // A runner that was just turned on connects within seconds.
+    refetchInterval: ({ state: { data } }) =>
+      data?.services?.enabled && !data.online ? 3_000 : 30_000,
+  });
+}
+
+/** Starts or stops the services that run sidecar plugins. */
+export function useSetPluginServices() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      api.put<PluginRunnerStatus>('/admin/plugins/runner', { enabled }),
+    onSuccess: (status) =>
+      queryClient.setQueryData(queryKeys.pluginRunner, status),
   });
 }
 

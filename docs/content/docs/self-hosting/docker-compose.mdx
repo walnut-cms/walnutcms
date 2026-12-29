@@ -59,10 +59,35 @@ The bundled PostgreSQL service sets `shm_size: 256mb`. Docker otherwise limits
 PostgreSQL container you run yourself.
 
 
+## Memory limits
+
+`WALNUTCMS_API_MEMORY` and `WALNUTCMS_WORKER_MEMORY` in `.env` limit the memory of
+the API and the worker, for example `256m`. Without a value there is no limit, and
+one very large image can slow down the whole server. A good start is 25% of the
+server's memory for the API and 60% for the worker. An image that does not fit
+within the worker's limit fails on its own; the worker keeps running.
+
+PostgreSQL has no limit, because stopping it would stop the whole CMS.
+
+## Container logs
+
+Docker keeps the last 30 MB of logs of each service, in three files. To keep more,
+or to send logs somewhere else, set `logging` for the service in a Compose file of
+your own and add that file at the end of `COMPOSE_FILE`.
+
 ## Plugins
 
 The stack includes a `plugin-runner` and a `plugin-egress` service for
-[sidecar plugins](/docs/plugins). See [Plugin runner](/docs/plugins/runner#docker-compose).
+[sidecar plugins](/docs/plugins). They are off until you set this in `.env` and
+run `docker compose up -d`:
+
+```bash
+COMPOSE_PROFILES=plugins
+```
+
+If you set up Compose by hand with `v1.0.0-beta.1`, where these services always
+ran, add this line when you upgrade to keep your sidecar plugins running. See
+[Plugin runner](/docs/plugins/runner#docker-compose).
 
 ## Upgrades
 
@@ -121,3 +146,7 @@ To add it by hand:
 
 An update changes `WALNUTCMS_VERSION` in `.env` and replaces the Compose files
 and `Caddyfile`, so `docker compose up -d` keeps running the release you chose.
+
+An update from the dashboard never restarts the bundled PostgreSQL. If a release
+changes the settings of its container, they apply the next time you run
+`sudo bash install.sh upgrade` or `docker compose up -d`.

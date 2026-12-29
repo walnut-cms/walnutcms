@@ -14,8 +14,8 @@ sets this up when you choose native mode.
 |---|---|
 | `walnutcms-api` | The API and dashboard |
 | `walnutcms-worker` | Background work: scheduled publishing, webhooks, backups |
-| `walnutcms-plugin-runner` | [Plugin runner](/docs/plugins/runner#native-systemd) |
-| `walnutcms-plugin-egress` | Internet access for approved plugins |
+| `walnutcms-plugin-runner` | [Plugin runner](/docs/plugins/runner#native-systemd), off until you turn it on |
+| `walnutcms-plugin-egress` | Internet access for approved plugins, off until you turn it on |
 | `walnutcms-migrate` | Applies database migrations once, then exits |
 | `walnutcms-updater` | The [release controller](/docs/self-hosting/release-controller) |
 
@@ -58,6 +58,23 @@ Configuration lives in `/etc/walnutcms/walnutcms.env`; see
 [Environment variables](/docs/self-hosting/environment). The installer sets it to
 `root:walnutcms` and mode `0640`. Keep `PROCESS_ROLE` and `INSTANCE_ID` out of
 this file; each unit sets its own role.
+
+## Memory limits
+
+The API may use 25% of the server's memory and the worker 60%, so that one very
+large image or backup cannot take the memory PostgreSQL needs. A process that
+goes over its limit is stopped and starts again after a second. Image processing
+runs separately from the worker, so an image that is too large fails on its own.
+
+To change a limit, for example when PostgreSQL runs on another server, run
+`sudo systemctl edit walnutcms-worker` and add:
+
+```ini
+[Service]
+MemoryMax=80%
+```
+
+Then run `sudo systemctl restart walnutcms-worker`. Upgrades keep the change.
 
 ## Backup tools
 

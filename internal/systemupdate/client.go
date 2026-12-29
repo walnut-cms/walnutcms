@@ -88,6 +88,12 @@ func ApplicationClient() Client {
 	}
 }
 
+// InstallationMode is how this server was set up: compose, native, kubernetes,
+// or empty when nothing recorded it.
+func InstallationMode() string {
+	return envValue("WALNUTCMS_INSTALLATION_MODE", "")
+}
+
 type Client struct {
 	Endpoint       string
 	CAFile         string
@@ -164,7 +170,7 @@ func (c Client) ApplyRollback(ctx context.Context, planID, digest, actorID strin
 }
 
 func (c Client) UnavailableStatus(reason string) Status {
-	mode := envValue("WALNUTCMS_INSTALLATION_MODE", "")
+	mode := InstallationMode()
 	switch mode {
 	case "compose":
 		reason = "The updater service cannot be reached. Run \"sudo bash install.sh repair\" on the server, or upgrade with \"sudo bash install.sh upgrade\"."

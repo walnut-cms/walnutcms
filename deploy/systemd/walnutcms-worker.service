@@ -2,17 +2,25 @@
 Description=WalnutCMS background worker
 After=network-online.target walnutcms-api.service
 Wants=network-online.target
+# Keep trying: systemd would otherwise give up after five quick failures.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 User=walnutcms
 Group=walnutcms
+# /tmp is kept in memory on some systems, and backups are staged here.
+Environment=TMPDIR=/var/tmp
 EnvironmentFile=/etc/walnutcms/walnutcms.env
 Environment=WORKER_HEALTH_PORT=8081
 ExecStart=/usr/bin/env PROCESS_ROLE=worker /usr/local/bin/walnutcms serve
 Restart=on-failure
-RestartSec=5s
+RestartSec=1s
 TimeoutStopSec=45s
+# Share of the server's memory. The service restarts instead of taking memory
+# from the database. A child that runs out, such as an image render, ends alone.
+MemoryMax=60%
+OOMPolicy=continue
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true

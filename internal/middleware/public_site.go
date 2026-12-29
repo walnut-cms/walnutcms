@@ -54,6 +54,9 @@ func requireActivePublicSite(cacheEnabled bool, next http.Handler) http.Handler 
 			return
 		}
 
+		if !takeTurn(w, r) {
+			return
+		}
 		site, err := loadActivePublicSite(siteID, cacheEnabled)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {

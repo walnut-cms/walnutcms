@@ -43,6 +43,9 @@ The same rule applies to every sidecar, including the ones that ship with
 WalnutCMS: **a plugin does nothing until a super admin approves the permissions
 it asks for, and it cannot reach anything it was not approved for.**
 
+On a new server, first [turn on sidecar plugins](/docs/plugins/runner#turn-sidecar-plugins-on-or-off)
+in the **Sidecar** tab. Then:
+
 1. **Install** the package from **Plugins → Sidecar → Install package**, and
    choose the site it works on. It is installed turned off.
 2. **Approve** the permissions it asks for. See
@@ -51,8 +54,8 @@ it asks for, and it cannot reach anything it was not approved for.**
 
 Each sidecar's card shows its import jobs, progress, and run history with the
 last output of each run. The **Sidecar** tab also shows whether a plugin runner
-is online, and anything the current setup cannot enforce. See
-[Isolation](/docs/plugins/isolation).
+is online and fully isolated. See
+[Isolation](/docs/plugins/isolation#when-plugins-are-not-fully-isolated).
 
 ## Plugin status
 

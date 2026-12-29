@@ -7,9 +7,30 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
+
+func TestInstalledBinaryRunsForTheServiceAccount(t *testing.T) {
+	previous := syscall.Umask(0077)
+	defer syscall.Umask(previous)
+	directory := t.TempDir()
+	source, destination := filepath.Join(directory, "staged"), filepath.Join(directory, "walnutcms")
+	if err := os.WriteFile(source, []byte("binary"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicInstallBinary(source, destination); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0755 {
+		t.Fatalf("installed binary mode = %o, want 755", info.Mode().Perm())
+	}
+}
 
 func TestInstallerLockSerializesAndCanBeInherited(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "installer.lock")

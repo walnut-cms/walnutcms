@@ -45,7 +45,8 @@
     "webhook": "Webhook",
     "webhook_delivery": "Webhook delivery",
     "backup": "Backup",
-    "plugin": "Plugin"
+    "plugin": "Plugin",
+    "plugin_services": "Plugin services"
   },
   "entityNouns": {
     "content": "content",
@@ -66,7 +67,8 @@
     "webhook": "webhook",
     "webhook_delivery": "webhook delivery",
     "backup": "backup",
-    "plugin": "plugin"
+    "plugin": "plugin",
+    "plugin_services": "plugin services"
   },
   "target": "{{entity}} “{{label}}”",
   "events": {

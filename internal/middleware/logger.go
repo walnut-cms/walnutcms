@@ -10,7 +10,14 @@ import (
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/walnut-cms/walnutcms/internal/observability"
+	"github.com/walnut-cms/walnutcms/internal/runnerproto"
 )
+
+// polledPaths are called every few seconds by health checks and plugin
+// runners. Only their failures are worth a log line.
+var polledPaths = map[string]bool{
+	"/livez": true, "/readyz": true, "/health": true, runnerproto.SyncPath: true,
+}
 
 // Logger logs each request and records its latency metric. Both share one
 // response writer wrapper. The metric uses the matched chi route pattern,
@@ -28,7 +35,11 @@ func Logger(next http.Handler) http.Handler {
 			route = routeContext.RoutePattern()
 		}
 		observability.Default.ObserveHTTPRequest(r.Method, route, wrapped.statusCode, duration)
-		slog.InfoContext(r.Context(), "HTTP request",
+		level := slog.LevelInfo
+		if polledPaths[r.URL.Path] && wrapped.statusCode < http.StatusBadRequest {
+			level = slog.LevelDebug
+		}
+		slog.Log(r.Context(), level, "HTTP request",
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", wrapped.statusCode,

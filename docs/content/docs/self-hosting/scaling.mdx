@@ -49,13 +49,28 @@ reverse proxy, or API gateway) in front of scaled API fleets.
 
 ## Response caching
 
-Each API process can cache public API responses in memory. This is on by default
-only for `PROCESS_ROLE=all`, because one process cannot clear another's cache
-when content changes. API-only processes leave it off, and the Helm chart refuses
-to turn it on with an autoscaler or more than one API replica. If you run exactly
-one API process, you can turn it on with `LOCAL_RESPONSE_CACHE_ENABLED=true`.
-With several, use a shared cache such as a CDN in front of the API. See
-[Caching](/docs/api/caching).
+Each API process can keep public API responses in memory
+(`LOCAL_RESPONSE_CACHE_ENABLED`). This is on in the Compose and systemd setups,
+which run one API process. When the worker publishes a scheduled entry or
+finishes an image, it tells the API to clear the affected responses.
+
+Leave it off when you run several API processes. A change made through one of them
+reaches the others a moment later, and during that moment they could still answer
+for a site you have just turned off. The Helm chart leaves it off, and refuses to
+turn it on with an autoscaler or more than one API replica. Use a shared cache such
+as a CDN in front of the API instead. See [Caching](/docs/api/caching).
+
+## Heavy traffic
+
+An API process works on only as many public requests at once as it has database
+connections, minus two that stay free for the dashboard. Further requests wait up
+to a second for their turn. If there are still too many, the API answers
+`503 server_busy` with a `Retry-After` header instead of piling up requests until
+the server runs out of memory. Responses from the cache need no turn, so popular
+pages stay fast.
+
+If visitors see this often, put a CDN in front of the API, use a server with more
+CPU cores, or add API processes.
 
 ## Webhook delivery
 
@@ -70,8 +85,9 @@ See [Environment variables](/docs/self-hosting/environment#webhook-delivery) for
 
 ## Connection budget
 
-The database connection pool is configured per process. Multiply
-`DB_MAX_OPEN_CONNS` by the maximum pod/process count and keep the result below the
+The database connection pool is configured per process. It allows 4 connections
+per CPU core, at least 8 and at most 25, unless you set `DB_MAX_OPEN_CONNS`.
+Multiply that number by the maximum pod/process count and keep the result below the
 database connection budget, leaving room for migrations and administration.
 Also budget a few long-lived coordination connections:
 

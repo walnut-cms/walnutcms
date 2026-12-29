@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -157,6 +158,24 @@ func TestRuntimeRoleAndDatabasePoolValidation(t *testing.T) {
 	}
 	if cfg.ProcessRole != "worker" || cfg.BindAddress != "0.0.0.0" || cfg.DBMaxOpenConns != 5 || cfg.DBMaxIdleConns != 2 {
 		t.Fatalf("unexpected runtime config: %#v", cfg)
+	}
+
+	t.Setenv("DB_MAX_OPEN_CONNS", "3")
+	t.Setenv("DB_MAX_IDLE_CONNS", "")
+	if cfg, err = Load(); err != nil || cfg.DBMaxIdleConns != 3 {
+		t.Fatalf("idle connections do not follow a small pool: %+v, %v", cfg, err)
+	}
+	t.Setenv("DB_MAX_OPEN_CONNS", "")
+	if cfg, err = Load(); err != nil || cfg.DBMaxOpenConns != defaultDBMaxOpenConns(runtime.GOMAXPROCS(0)) {
+		t.Fatalf("an empty value did not select the default pool size: %+v, %v", cfg, err)
+	}
+}
+
+func TestDefaultPoolSizeFollowsTheProcessorCores(t *testing.T) {
+	for cores, want := range map[int]int{1: 8, 2: 8, 4: 16, 12: 25} {
+		if got := defaultDBMaxOpenConns(cores); got != want {
+			t.Errorf("%d cores = %d connections, want %d", cores, got, want)
+		}
 	}
 }
 

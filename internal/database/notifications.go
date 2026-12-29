@@ -19,9 +19,14 @@ import (
 
 const notificationListenerMaxBackoff = time.Minute
 
+type notificationSubscriber struct {
+	receive func(payload string)
+	resync  func()
+}
+
 var (
 	notificationMu   sync.RWMutex
-	notificationSubs = map[string][]chan struct{}{}
+	notificationSubs = map[string][]notificationSubscriber{}
 )
 
 // Subscribe returns a wake channel for a notification channel. Call it during
@@ -30,26 +35,44 @@ var (
 // subscriber must look for all pending work each time it wakes.
 func Subscribe(channel string) <-chan struct{} {
 	wake := make(chan struct{}, 1)
-	notificationMu.Lock()
-	notificationSubs[channel] = append(notificationSubs[channel], wake)
-	notificationMu.Unlock()
+	SubscribeFunc(channel, func(string) { signal(wake) }, func() { signal(wake) })
 	return wake
+}
+
+// SubscribeFunc calls receive with the payload of every notification on
+// channel, and resync after each (re)connect, when notifications may have been
+// missed. Both run on the listener's goroutine and must not block. Like
+// Subscribe, call it during package initialization.
+func SubscribeFunc(channel string, receive func(payload string), resync func()) {
+	notificationMu.Lock()
+	defer notificationMu.Unlock()
+	notificationSubs[channel] = append(notificationSubs[channel], notificationSubscriber{receive, resync})
 }
 
 // Wake signals this process's subscribers without a database round trip. It
 // never blocks.
 func Wake(channel string) {
+	deliver(channel, "")
+}
+
+func deliver(channel, payload string) {
 	notificationMu.RLock()
 	defer notificationMu.RUnlock()
-	for _, wake := range notificationSubs[channel] {
-		signal(wake)
+	for _, subscriber := range notificationSubs[channel] {
+		subscriber.receive(payload)
 	}
 }
 
 // Notify wakes the subscribers of channel on every replica. Inside a
 // transaction PostgreSQL delivers the notification only when it commits.
 func Notify(db *gorm.DB, channel string) error {
-	return db.Exec("SELECT pg_notify(?, '')", channel).Error
+	return NotifyPayload(db, channel, "")
+}
+
+// NotifyPayload is Notify with a payload for SubscribeFunc subscribers.
+// PostgreSQL limits it to 8000 bytes.
+func NotifyPayload(db *gorm.DB, channel, payload string) error {
+	return db.Exec("SELECT pg_notify(?, ?)", channel, payload).Error
 }
 
 // RunNotificationListener holds the process's LISTEN session until ctx ends,
@@ -100,13 +123,13 @@ func listenForNotifications(ctx context.Context, databaseURL string) (bool, erro
 			return false, err
 		}
 	}
-	wakeAll()
+	resyncAll()
 	for {
 		notification, err := conn.WaitForNotification(ctx)
 		if err != nil {
 			return true, err
 		}
-		Wake(notification.Channel)
+		deliver(notification.Channel, notification.Payload)
 	}
 }
 
@@ -120,12 +143,12 @@ func subscribedChannels() []string {
 	return channels
 }
 
-func wakeAll() {
+func resyncAll() {
 	notificationMu.RLock()
 	defer notificationMu.RUnlock()
 	for _, subscribers := range notificationSubs {
-		for _, wake := range subscribers {
-			signal(wake)
+		for _, subscriber := range subscribers {
+			subscriber.resync()
 		}
 	}
 }

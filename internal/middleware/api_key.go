@@ -39,6 +39,9 @@ func PublicAPIAuth(next http.Handler) http.Handler {
 			return
 		}
 
+		if ExtractAPIKey(r) != "" && !takeTurn(w, r) {
+			return
+		}
 		keyInfo, protected, err := AuthenticatePublicAPIRequestForSite(site, r)
 		if protected {
 			w.Header().Set("Cache-Control", "private, no-store")

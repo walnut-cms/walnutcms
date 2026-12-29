@@ -48,6 +48,13 @@ The API answers `429 Too Many Requests`. Responses can include:
 
 Wait for `Retry-After` before sending the request again.
 
+## When the server is busy
+
+Public endpoints answer `503 Service Unavailable` with the code `server_busy` and a
+`Retry-After` header when more requests arrive than the server can work on. This
+is not a limit on your client: send the same request again after the wait. See
+[Heavy traffic](/docs/self-hosting/scaling#heavy-traffic).
+
 <Callout type="warn" title="Behind a reverse proxy or multiple API servers">
 - Client IP addresses are read from proxy headers only when
   [`TRUSTED_PROXY_HOPS` or `TRUSTED_PROXY_CIDRS`](/docs/self-hosting/environment#secrets-and-proxies)

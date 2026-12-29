@@ -41,6 +41,7 @@ import {
   TabsTrigger,
 } from '@/components/ui/tabs';
 import {
+  isSidecarBusy,
   useCanManagePlugins,
   useDeleteSidecar,
   usePluginDetail,
@@ -207,7 +208,11 @@ export function Plugins() {
             </Button>
           </div>
 
-          <PluginRunnerNotice />
+          <PluginRunnerNotice
+            activePlugins={sidecarPlugins
+              .filter(isSidecarBusy)
+              .map((plugin) => plugin.name)}
+          />
 
           {sidecarPlugins.length === 0 ? (
             <PluginsEmptyState

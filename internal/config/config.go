@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -128,8 +129,8 @@ func Load() (*Config, error) {
 	if appEncryptionKey == "" {
 		appEncryptionKey = jwtSecret
 	}
-	dbMaxOpen, dbMaxOpenErr := getEnvIntStrict("DB_MAX_OPEN_CONNS", 25)
-	dbMaxIdle, dbMaxIdleErr := getEnvIntStrict("DB_MAX_IDLE_CONNS", 5)
+	dbMaxOpen, dbMaxOpenErr := getEnvIntStrict("DB_MAX_OPEN_CONNS", defaultDBMaxOpenConns(runtime.GOMAXPROCS(0)))
+	dbMaxIdle, dbMaxIdleErr := getEnvIntStrict("DB_MAX_IDLE_CONNS", min(5, dbMaxOpen))
 	dbMaxLifetimeMinutes, dbMaxLifetimeErr := getEnvIntStrict("DB_CONN_MAX_LIFETIME_MINUTES", 30)
 	dbMaxIdleMinutes, dbMaxIdleTimeErr := getEnvIntStrict("DB_CONN_MAX_IDLE_TIME_MINUTES", 5)
 	processRole := strings.ToLower(strings.TrimSpace(getEnv("PROCESS_ROLE", "all")))
@@ -269,6 +270,12 @@ func Load() (*Config, error) {
 		cfg.WebhookDeliveryBatchSize = 25
 	}
 	return cfg, nil
+}
+
+// defaultDBMaxOpenConns follows the processor cores. More connections than the
+// server can work on only make every query slower.
+func defaultDBMaxOpenConns(cores int) int {
+	return min(25, max(8, 4*cores))
 }
 
 // localStorageDir reads LOCAL_STORAGE_DIR. Development falls back to ./media

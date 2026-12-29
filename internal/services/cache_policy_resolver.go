@@ -37,6 +37,15 @@ func (r *CachePolicyResolver) Invalidate(siteID string) {
 		delete(r.sites, siteID)
 	}
 }
+
+// Cached reports whether Resolve can answer for the site without a query.
+func (r *CachePolicyResolver) Cached(siteID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.sites[siteID]
+	return ok && r.enabled && r.db == database.GetDB()
+}
+
 func (r *CachePolicyResolver) Resolve(ctx context.Context, lookup CachePolicyLookup) (*models.APICachePolicy, error) {
 	policies, err := r.load(ctx, lookup.SiteID)
 	if err != nil {

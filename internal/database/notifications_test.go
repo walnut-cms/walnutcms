@@ -17,6 +17,17 @@ const testNotificationChannel = "walnut_test_notification"
 
 var testNotificationWake = Subscribe(testNotificationChannel)
 
+const testPayloadChannel = "walnut_test_payload"
+
+var (
+	testPayloads = make(chan string, 4)
+	testResyncs  = make(chan struct{}, 4)
+)
+
+func init() {
+	SubscribeFunc(testPayloadChannel, func(payload string) { testPayloads <- payload }, func() { signal(testResyncs) })
+}
+
 func drainTestNotificationWake() {
 	for {
 		select {
@@ -87,5 +98,22 @@ func TestNotificationListenerWakesOnlyForCommittedWork(t *testing.T) {
 	}
 	if !awaitTestNotificationWake(5 * time.Second) {
 		t.Fatal("committed work did not wake a subscriber")
+	}
+
+	select {
+	case <-testResyncs:
+	default:
+		t.Fatal("connecting did not tell the payload subscriber to resync")
+	}
+	if err := NotifyPayload(db, testPayloadChannel, "sender site"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case payload := <-testPayloads:
+		if payload != "sender site" {
+			t.Fatalf("payload = %q", payload)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the payload was not delivered")
 	}
 }

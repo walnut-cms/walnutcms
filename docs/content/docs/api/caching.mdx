@@ -11,7 +11,7 @@ levels:
 - **Browsers and shared caches** (CDNs, reverse proxies) may store responses but
   must check with the CMS before reusing them.
 - **The server cache** keeps responses in memory, for the time a cache policy
-  allows, on single-server deployments.
+  allows, on deployments with one API process.
 
 Publishing content, editing taxonomies or assets, changing a site's API mode,
 and updating cache policies automatically clear the affected cached responses.
@@ -47,11 +47,11 @@ visitor by a CDN or shared reverse proxy.
 
 ## Server cache
 
-The built-in in-memory server cache is enabled by default on single-process
-deployments (`PROCESS_ROLE=all`) and disabled when running multiple separate API
-server processes, because one server cannot clear another's memory cache. When
-running multiple API servers, put a CDN or caching proxy in front instead; it
-must honor the revalidation headers above so changes like deactivating a site
+The built-in in-memory server cache is on in the Compose and systemd setups and
+with `PROCESS_ROLE=all`, which all run one API process. Changes made by the
+worker, such as a scheduled entry that is published, clear it too. When running
+multiple API servers, leave it off and put a CDN or caching proxy in front
+instead; it must honor the revalidation headers above so changes like deactivating a site
 take effect immediately. See [Scaling](/docs/self-hosting/scaling#response-caching).
 
 The server cache holds up to 4,096 responses and 64 MiB, and skips responses
