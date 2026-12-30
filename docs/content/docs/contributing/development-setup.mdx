@@ -161,12 +161,15 @@ and tests, the browser tests, and the deployment checks. Changes only to `docs/`
 or `www/` skip them, and a new push cancels the checks still running for the
 previous one.
 
-Two checks run only after a merge to `main`:
+Three checks run only after a merge to `main`:
 
 - The Go tests again with the race detector. For a change to concurrent code, run
   `go test -race` on its package before you open the pull request; it needs a C
   compiler.
 - The scan for known vulnerabilities in Go and pnpm dependencies.
+- The scan for known vulnerabilities in the container image. A release runs the
+  same scan and stops if it fails, so run CI on `main` again just before you tag
+  one: new vulnerabilities are published without any change to the code.
 
 ## Docs site
 

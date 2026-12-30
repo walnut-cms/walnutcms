@@ -1,0 +1,19 @@
+name: Scan container image
+description: Fails on high or critical vulnerabilities that have a fix. CI and the release share it, so main is held to the release's rules.
+
+inputs:
+  image-ref:
+    description: The image to scan.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        image-ref: ${{ inputs.image-ref }}
+        format: table
+        exit-code: "1"
+        ignore-unfixed: true
+        vuln-type: os,library
+        severity: HIGH,CRITICAL
