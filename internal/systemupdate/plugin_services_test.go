@@ -68,6 +68,22 @@ func TestComposeProfilesAreReadLikeCompose(t *testing.T) {
 	}
 }
 
+func TestNativePluginServicesThatDoNotStart(t *testing.T) {
+	for before, disabled := range map[string]bool{"disabled": true, "enabled": false} {
+		log := &commandLog{
+			replies:  map[string]string{"--value walnutcms-plugin-runner.service": before + "\n"},
+			failures: []string{"systemctl enable"},
+		}
+		agent := &Agent{config: AgentConfig{RunCommand: log.run}}
+		if err := agent.setPluginServices(t.Context(), true); err == nil {
+			t.Fatalf("%s: the failure was not reported", before)
+		}
+		if got := log.index("systemctl disable --now walnutcms-plugin-runner.service walnutcms-plugin-egress.service") >= 0; got != disabled {
+			t.Errorf("%s: turned off again = %v: %v", before, got, log.commands)
+		}
+	}
+}
+
 func TestNativePluginServicesFollowTheUnits(t *testing.T) {
 	log := &commandLog{replies: map[string]string{"--value walnutcms-plugin-runner.service": "enabled\n"}}
 	agent := &Agent{config: AgentConfig{RunCommand: log.run}}

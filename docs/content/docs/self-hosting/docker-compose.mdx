@@ -95,15 +95,26 @@ If you used the install script, update from
 [Settings → Updates](/docs/self-hosting/updates) or run
 `sudo bash install.sh upgrade`.
 
-If you set up Compose by hand, back up the database, change `WALNUTCMS_VERSION`
-in `.env` to the new release, and remove `WALNUTCMS_UPDATER_VERSION` if it is
-there. Then run:
+If you set up Compose by hand, back up the database. In the directory that holds
+`.env`, replace the Compose files with those of the new release, which can add or
+change services:
+
+```bash
+curl -fsSL https://updates.walnutcms.com/releases/v1.2.3/walnutcms_deploy.tar.gz \
+  | tar -xz ./compose.yml ./compose.postgres.yml ./compose.updater.yml ./Caddyfile
+```
+
+Change `WALNUTCMS_VERSION` in `.env` to the same release, and remove
+`WALNUTCMS_UPDATER_VERSION` if it is there. Then run:
 
 ```bash
 docker compose pull
 docker compose run --rm migrate migrate --drain
 docker compose up -d
 ```
+
+If you use the included proxy, finish with `docker compose restart caddy`, so that
+it loads the new `Caddyfile`.
 
 `--drain` pauses the running CMS while the database changes. It also lets you
 switch by hand after an update from the dashboard, which otherwise allows only

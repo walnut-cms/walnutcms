@@ -407,8 +407,10 @@ them.
 
 GraphQL operations have a maximum calculated complexity of 200 and a 10-second
 request deadline. Each selected field costs 1, and each `publicContent` list adds
-1 for every 5 entries its `limit` asks for. Request bodies are limited to 1 MiB. Queries and `submitForm`
-mutations are rate-limited per client IP in separate buckets:
+1 for every 5 entries its `limit` asks for. The lists in one query load one after
+another, so that a single request cannot occupy the whole server. Request bodies
+are limited to 1 MiB. Queries and `submitForm` mutations are rate-limited per
+client IP in separate buckets:
 
 - Queries without a site API key may run 120 times per minute
   (`GRAPHQL_RATE_LIMIT_PER_MINUTE`). Responses served from the server cache do

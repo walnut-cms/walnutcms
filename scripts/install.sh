@@ -1587,7 +1587,12 @@ plugins_command() {
       ;;
     native)
       if [[ "$state" == on ]]; then
-        systemctl enable --now "${NATIVE_PLUGIN_UNITS[@]}" || die "the plugin services did not start"
+        previous="$(plugins_state native)"
+        if ! systemctl enable --now "${NATIVE_PLUGIN_UNITS[@]}"; then
+          # systemd enables units before it starts them, and keeps retrying.
+          [[ "$previous" == on ]] || systemctl disable --now "${NATIVE_PLUGIN_UNITS[@]}" || true
+          die "the plugin services did not start"
+        fi
       else
         systemctl disable --now "${NATIVE_PLUGIN_UNITS[@]}" || die "the plugin services did not stop"
       fi

@@ -238,6 +238,24 @@ done <<'EOF'
 mail 1
 mail,plugins 0
 EOF
+for before in off on; do
+  : > "$plugin_switch_calls"
+  if (
+    # shellcheck disable=SC2317,SC2329
+    detect_existing_mode() { printf native; }
+    # shellcheck disable=SC2317,SC2329
+    systemctl() {
+      printf '%s\n' "$*" >> "$plugin_switch_calls"
+      case "$1" in
+        is-enabled) [[ "$before" == on ]] ;;
+        enable) return 1 ;;
+      esac
+    }
+    plugins_command on
+  ) >/dev/null 2>&1; then die "native plugin services that did not start were reported as on"; fi
+  disabled="$(grep -c '^disable --now walnutcms-plugin-egress.service walnutcms-plugin-runner.service$' "$plugin_switch_calls" || true)"
+  [[ "$before:$disabled" == off:1 || "$before:$disabled" == on:0 ]] || die "wrong native cleanup after a failed start: $before"
+done
 
 (
   # shellcheck disable=SC2317,SC2329

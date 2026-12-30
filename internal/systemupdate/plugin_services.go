@@ -102,12 +102,35 @@ func (a *Agent) setPluginServices(ctx context.Context, enabled bool) error {
 	if a.deploymentMode() == "compose" {
 		return a.setComposePluginServices(ctx, enabled)
 	}
-	action := "disable"
-	if enabled {
-		action = "enable"
+	return a.setNativePluginServices(ctx, enabled)
+}
+
+func (a *Agent) setNativePluginServices(ctx context.Context, enabled bool) error {
+	if !enabled {
+		return a.switchNativePluginUnits(ctx, "disable")
 	}
+	previous, err := a.pluginServicesEnabled(ctx)
+	if err != nil {
+		return err
+	}
+	err = a.switchNativePluginUnits(ctx, "enable")
+	if err == nil || previous {
+		return err
+	}
+	// systemd enables units before it starts them, and keeps retrying.
+	cleanup, cancel := pluginServicesCleanup(ctx)
+	defer cancel()
+	return errors.Join(err, a.switchNativePluginUnits(cleanup, "disable"))
+}
+
+func (a *Agent) switchNativePluginUnits(ctx context.Context, action string) error {
 	_, err := a.command(ctx, nil, nil, "systemctl", append([]string{action, "--now"}, nativePluginUnits...)...)
 	return err
+}
+
+// pluginServicesCleanup allows for a change that has used up its own time.
+func pluginServicesCleanup(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), pluginServicesCleanupTimeout)
 }
 
 func (a *Agent) setComposePluginServices(ctx context.Context, enabled bool) error {
@@ -126,8 +149,8 @@ func (a *Agent) setComposePluginServices(ctx context.Context, enabled bool) erro
 	if err == nil || slices.Contains(previous, composePluginProfile) {
 		return err
 	}
-	// One of the two may be running, and the change may have used up its time.
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), pluginServicesCleanupTimeout)
+	// One of the two may be running.
+	cleanup, cancel := pluginServicesCleanup(ctx)
 	defer cancel()
 	return errors.Join(err, a.removeComposePluginServices(cleanup), a.setComposeProfiles(others))
 }
