@@ -6,7 +6,11 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/walnut-cms/walnutcms/internal/middleware"
 	"github.com/walnut-cms/walnutcms/internal/models"
@@ -121,6 +125,41 @@ func TestCORSDeniesByDefaultOutsideDevelopment(t *testing.T) {
 	}
 	if options.AllowOriginFunc(httptest.NewRequest(http.MethodGet, "/", nil), "https://evil.example") {
 		t.Fatalf("expected unknown origin to be denied")
+	}
+}
+
+// A busy server admits public requests by the connections they use, so a request
+// must not run its listings side by side.
+func TestGraphQLRequestUsesOneConnection(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	if err := env.DB.Model(&models.Site{}).Where("id = ?", "site-1").Update("api_mode_override", models.APIModeGraphQL).Error; err != nil {
+		t.Fatal(err)
+	}
+	middleware.InvalidatePublicSiteCache("site-1")
+
+	const callback = "test:queries_at_once"
+	var running, most atomic.Int64
+	queries := env.DB.Callback().Query()
+	if err := queries.Before("gorm:query").Register(callback+"_start", func(*gorm.DB) {
+		if now := running.Add(1); now > most.Load() {
+			most.Store(now)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = env.DB.Callback().Query().Remove(callback + "_start") })
+	if err := queries.After("gorm:query").Register(callback+"_end", func(*gorm.DB) { running.Add(-1) }); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = env.DB.Callback().Query().Remove(callback + "_end") })
+
+	graphql := graphQLRequest(t, env, `{"query":"query { a: publicContent(typeKey:\"article\") { total } b: publicContent(typeKey:\"article\") { total } locales { code } c: publicContent(typeKey:\"article\") { total } }"}`, fixtures.APIKeySecret)
+	if graphql.Code != http.StatusOK || strings.Count(graphql.Body.String(), `"total":1`) != 3 {
+		t.Fatalf("listings = %d: %s", graphql.Code, graphql.Body.String())
+	}
+	if most.Load() != 1 {
+		t.Fatalf("one request ran %d queries at once", most.Load())
 	}
 }
 

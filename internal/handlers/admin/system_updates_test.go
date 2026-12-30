@@ -55,3 +55,19 @@ func TestGetSystemUpdateKeepsExternallyManagedStatus(t *testing.T) {
 		t.Fatalf("GetSystemUpdate() data = %+v", body.Data)
 	}
 }
+
+func TestPluginServicesWithoutTheUpdaterShowTheCommand(t *testing.T) {
+	t.Setenv("WALNUTCMS_UPDATE_SOCKET", filepath.Join(t.TempDir(), "missing.sock"))
+
+	t.Setenv("WALNUTCMS_INSTALLATION_MODE", "compose")
+	if services := pluginServices(t.Context(), false); services == nil || services.Enabled || services.Command != "sudo bash install.sh plugins on" {
+		t.Fatalf("no runner: %+v", services)
+	}
+	if services := pluginServices(t.Context(), true); services == nil || !services.Enabled || services.Command != "sudo bash install.sh plugins off" {
+		t.Fatalf("a connected runner: %+v", services)
+	}
+	t.Setenv("WALNUTCMS_INSTALLATION_MODE", "kubernetes")
+	if services := pluginServices(t.Context(), false); services != nil {
+		t.Fatalf("kubernetes: %+v", services)
+	}
+}

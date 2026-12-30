@@ -10,6 +10,8 @@ export WALNUTCMS_CONFIG_DIR="$test_root/config"
 export WALNUTCMS_STATE_DIR="$test_root/state"
 export WALNUTCMS_VERSION="v9.8.7"
 export WALNUTCMS_INSTALL_LOCK_PATH="$test_root/install.lock"
+export WALNUTCMS_SWAP_FILE="$test_root/swapfile"
+export WALNUTCMS_FSTAB_PATH="$test_root/fstab"
 
 # The installer path is resolved from this script at runtime.
 # shellcheck disable=SC1091
@@ -77,30 +79,197 @@ if grep -Eq -- '--now|^systemctl start walnutcms-updater' "$native_unit_calls"; 
   die "installing native units started the updater before the caller completed"
 fi
 
-# The first setup enables the plugin services. Later runs must keep a unit the
-# admin disabled off and restart only the ones still enabled.
+# The installer never turns the plugin services on or off by itself. It only
+# moves the ones that are on to the new release.
 plugin_service_calls="$test_root/plugin-service-calls"
 : > "$plugin_service_calls"
-rm -f -- "$PLUGIN_SERVICES_FILE"
 (
   # shellcheck disable=SC2317,SC2329
   systemctl() {
     printf 'systemctl %s\n' "$*" >> "$plugin_service_calls"
     [[ "$*" != "is-enabled --quiet walnutcms-plugin-runner.service" ]]
   }
-  start_native_plugin_services
-  [[ -f "$PLUGIN_SERVICES_FILE" ]] || die "enabling the plugin services was not recorded"
-  grep -q '^systemctl enable walnutcms-plugin-egress.service walnutcms-plugin-runner.service$' "$plugin_service_calls" \
-    || die "the first setup did not enable the plugin services"
-  : > "$plugin_service_calls"
-  start_native_plugin_services
-  if grep -q '^systemctl enable' "$plugin_service_calls"; then
-    die "a later run re-enabled the plugin services"
+  restart_native_plugin_services
+) || die "restarting the plugin services failed"
+if grep -Eq '^systemctl (enable|disable)' "$plugin_service_calls"; then
+  die "an installer run changed whether the plugin services are on"
+fi
+grep -q '^systemctl restart walnutcms-plugin-egress.service$' "$plugin_service_calls" \
+  || die "an installer run did not restart the enabled plugin egress service"
+
+# Memory limits are a share of the server's memory, with enough to start.
+for expected in '983 245 589' '460 192 276' '7950 1987 4770'; do
+  read -r memory_mb api_mb worker_mb <<<"$expected"
+  (
+    # shellcheck disable=SC2317,SC2329
+    meminfo_mb() { printf '%s' "$memory_mb"; }
+    [[ "$(process_memory_mb api) $(process_memory_mb worker)" == "$api_mb $worker_mb" ]]
+  ) || die "wrong memory limits for a server with $memory_mb MB"
+done
+(
+  # shellcheck disable=SC2317,SC2329
+  meminfo_mb() { :; }
+  if process_memory_mb api; then die "a limit was set without knowing the server's memory"; fi
+) || die "an unknown amount of memory was not handled"
+
+# A swap file is offered only where it helps and fits, and never made without
+# an answer from a terminal.
+swap_calls="$test_root/swap-calls"
+offer_swap() {
+  local memory_mb="$1" swap_mb="$2" disk_mb="$3" terminal="$4" reply="$5"
+  : > "$swap_calls"
+  (
+    # shellcheck disable=SC2317,SC2329
+    meminfo_mb() { if [[ "$1" == SwapTotal ]]; then printf '%s' "$swap_mb"; else printf '%s' "$memory_mb"; fi; }
+    # shellcheck disable=SC2317,SC2329
+    df() { printf 'Filesystem 1M-blocks Used Available\n/dev/vda1 25000 5000 %s\n' "$disk_mb"; }
+    # shellcheck disable=SC2317,SC2329
+    prompt_input() { printf '%s' "$terminal"; }
+    # shellcheck disable=SC2034,SC2317,SC2329
+    prompt() { answer="$reply"; }
+    # shellcheck disable=SC2317,SC2329
+    create_swap_file() { printf 'created\n' >> "$swap_calls"; }
+    prepare_server_memory
+  ) > "$test_root/swap-output" 2>&1 || die "preparing the server's memory failed"
+}
+for reply in yes Y; do
+  offer_swap 983 0 20000 /dev/tty "$reply"
+  grep -q '^created$' "$swap_calls" || die "a swap file accepted with $reply was not created"
+done
+while read -r description arguments; do
+  read -r -a arguments <<<"$arguments"
+  [[ "${arguments[3]}" != none ]] || arguments[3]=""
+  offer_swap "${arguments[@]}"
+  [[ ! -s "$swap_calls" ]] || die "a swap file was created: $description"
+done <<'EOF'
+declined 983 0 20000 /dev/tty no
+already-has-swap 983 512 20000 /dev/tty yes
+enough-memory 1970 0 20000 /dev/tty yes
+disk-almost-full 983 0 2000 /dev/tty yes
+no-terminal 983 0 20000 none yes
+EOF
+offer_swap 460 1024 20000 /dev/tty yes
+grep -q 'needs at least 1 GB' "$test_root/swap-output" || die "a server that is too small got no warning"
+
+# Every start mounts the swap file, once, also when an earlier one was deleted
+# and its entry stayed.
+for fstab_before in '/dev/vda1 / ext4 defaults 0 1' "$SWAP_FILE swap swap defaults 0 0"; do
+  printf '%s\n' "$fstab_before" > "$FSTAB_PATH"
+  (
+    # shellcheck disable=SC2317,SC2329
+    dd() { : > "$SWAP_FILE"; }
+    # shellcheck disable=SC2317,SC2329
+    mkswap() { :; }
+    # shellcheck disable=SC2317,SC2329
+    swapon() { :; }
+    create_swap_file
+  ) || die "creating a swap file failed"
+  [[ "$(grep -c "^$SWAP_FILE " "$FSTAB_PATH")" == 1 ]] || die "the swap file is not listed once: $(cat "$FSTAB_PATH")"
+  rm -f -- "$SWAP_FILE"
+done
+
+# New installations choose plugins themselves. Installations from releases
+# whose plugin services always ran keep them.
+compose_env="$INSTALL_DIR/.env"
+mkdir -p "$INSTALL_DIR"
+tmp_dir="$test_root/compose-bundle"
+mkdir -p "$tmp_dir/deploy"
+cp "$script_dir"/../deploy/compose/compose*.yml "$script_dir/../deploy/compose/Caddyfile" "$tmp_dir/deploy/"
+upgrade_compose_env() {
+  printf '%s\n' "$1" > "$INSTALL_DIR/compose.yml"
+  printf '%s' "$2" > "$compose_env"
+  (
+    # shellcheck disable=SC2317,SC2329
+    meminfo_mb() { printf 983; }
+    install_compose_manifests
+  ) || die "installing the Compose manifests failed"
+}
+upgrade_compose_env 'services: {}' "PLUGIN_RUNNER_SECRET='kept'"
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == plugins ]] || die "an upgrade stopped the plugin services"
+[[ "$(read_compose_env_value PLUGIN_RUNNER_SECRET)" == kept ]] || die "an upgrade changed the runner secret"
+[[ "$(read_compose_env_value WALNUTCMS_API_MEMORY) $(read_compose_env_value WALNUTCMS_WORKER_MEMORY)" == "245m 589m" ]] \
+  || die "an upgrade did not set the memory limits"
+[[ "$(stat -c '%a' "$compose_env")" == 600 ]] || die "an upgrade exposed the environment file"
+upgrade_compose_env 'services: {}' $'COMPOSE_PROFILES=mail\nWALNUTCMS_API_MEMORY=400m\n'
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail,plugins ]] || die "an upgrade dropped another profile"
+[[ "$(read_compose_env_value WALNUTCMS_API_MEMORY)" == 400m ]] || die "an upgrade replaced a chosen memory limit"
+upgrade_compose_env "$(cat "$tmp_dir/deploy/compose.yml")" $'COMPOSE_PROFILES=\n'
+[[ -z "$(read_compose_env_value COMPOSE_PROFILES)" ]] || die "an upgrade turned the plugin services on"
+
+persist_private_value "$MODE_FILE" compose
+plugin_switch_calls="$test_root/plugin-switch-calls"
+switch_compose_plugins() {
+  : > "$plugin_switch_calls"
+  (
+    # shellcheck disable=SC2317,SC2329
+    compose() { printf '%s %s\n' "${COMPOSE_PROFILES:-}" "$*" >> "$plugin_switch_calls"; }
+    plugins_command "$1"
+  ) >/dev/null || die "turning plugins $1 failed"
+}
+set_compose_env_value COMPOSE_PROFILES mail
+[[ "$(plugins_state compose)" == off ]] || die "plugins were not reported as off"
+switch_compose_plugins on
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail,plugins && "$(plugins_state compose)" == on ]] \
+  || die "turning plugins on was not recorded"
+grep -q '^ up -d --no-deps plugin-egress plugin-runner$' "$plugin_switch_calls" || die "the plugin services were not started"
+switch_compose_plugins off
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail ]] || die "turning plugins off was not recorded"
+grep -q '^plugins rm --stop --force plugin-egress plugin-runner$' "$plugin_switch_calls" || die "the plugin services were not stopped"
+if (plugins_command maybe) >/dev/null 2>&1; then die "an unknown plugin state was accepted"; fi
+
+# Compose ignores spaces around the names of profiles.
+set_compose_env_value COMPOSE_PROFILES 'mail, plugins'
+[[ "$(plugins_state compose)" == on ]] || die "a profile after a space was not recognized"
+switch_compose_plugins off
+[[ "$(read_compose_env_value COMPOSE_PROFILES)" == mail ]] || die "a profile after a space was not turned off"
+
+# Services that do not start are off again, and services that were on stay on.
+while read -r profiles_before removed; do
+  set_compose_env_value COMPOSE_PROFILES "$profiles_before"
+  : > "$plugin_switch_calls"
+  if (
+    # shellcheck disable=SC2317,SC2329
+    compose() { printf '%s\n' "$*" >> "$plugin_switch_calls"; [[ "$1" != up ]]; }
+    plugins_command on
+  ) >/dev/null 2>&1; then die "plugin services that did not start were reported as on"; fi
+  [[ "$(read_compose_env_value COMPOSE_PROFILES)" == "$profiles_before" ]] || die "a failed start changed the profiles"
+  [[ "$(grep -c '^rm ' "$plugin_switch_calls" || true)" == "$removed" ]] || die "wrong cleanup after a failed start"
+done <<'EOF'
+mail 1
+mail,plugins 0
+EOF
+for before in off on; do
+  : > "$plugin_switch_calls"
+  if (
+    # shellcheck disable=SC2317,SC2329
+    detect_existing_mode() { printf native; }
+    # shellcheck disable=SC2317,SC2329
+    systemctl() {
+      printf '%s\n' "$*" >> "$plugin_switch_calls"
+      case "$1" in
+        is-enabled) [[ "$before" == on ]] ;;
+        enable) return 1 ;;
+      esac
+    }
+    plugins_command on
+  ) >/dev/null 2>&1; then die "native plugin services that did not start were reported as on"; fi
+  disabled="$(grep -c '^disable --now walnutcms-plugin-egress.service walnutcms-plugin-runner.service$' "$plugin_switch_calls" || true)"
+  [[ "$before:$disabled" == off:1 || "$before:$disabled" == on:0 ]] || die "wrong native cleanup after a failed start: $before"
+done
+
+(
+  # shellcheck disable=SC2317,SC2329
+  compose() { printf '%s\n' "$*"; }
+  set_compose_env_value WALNUTCMS_VERSION v1.0.0-beta.1
+  if (reset_password_command owner@example.com) >/dev/null 2>&1; then
+    die "a release without the command was asked to reset a password"
   fi
-  grep -q '^systemctl restart walnutcms-plugin-egress.service$' "$plugin_service_calls" \
-    || die "a later run did not restart the enabled plugin egress service"
-) || die "plugin service enablement failed"
-rm -f -- "$PLUGIN_SERVICES_FILE"
+  set_compose_env_value WALNUTCMS_VERSION v9.8.7
+  [[ "$(reset_password_command owner@example.com)" == "run --rm -T --no-deps api user reset-password owner@example.com" ]] \
+    || die "the password reset link was not requested"
+) || die "requesting a password reset link failed"
+tmp_dir=""
+rm -rf -- "$INSTALL_DIR" "$MODE_FILE"
 
 native_updater_calls="$test_root/native-updater-calls"
 : > "$native_updater_calls"
@@ -144,6 +313,8 @@ env -u WALNUTCMS_VERSION bash -c 'source "$1"' _ "$script_dir/install.sh" \
 
 [[ "$(resolve_compose_version)" == "v9.8.7" ]] \
   || die "explicit Compose version was not resolved"
+[[ "$(WALNUTCMS_VERSION=9.8.7-beta.1 resolve_compose_version)" == "v9.8.7-beta.1" ]] \
+  || die "a version without its v was not resolved"
 select_release_base "v9.8.7"
 active_release_base="${active_release_base:-}"
 [[ "$active_release_base" == "https://updates.walnutcms.com/releases/v9.8.7" ]] \
@@ -188,6 +359,8 @@ done
   || die "upgrading a beta installation selected an older stable release"
 [[ "$(resolve_from_service "" v2.0.0 'stable=200:{"version":"v2.0.1"}' 'beta=200:{"version":"v2.1.0-beta.2"}')" == v2.0.1 ]] \
   || die "upgrading a stable installation selected a beta"
+[[ "$(resolve_from_service Beta "" 'beta=200:{"version":"v2.1.0-beta.2"}')" == v2.1.0-beta.2 ]] \
+  || die "a capitalized release channel was refused"
 for refused in "v1.0.0|stable=404:missing" 'v1.0.0|stable=200:{"version":"v2.0.0-beta.1"}' \
   'v1.0.10|stable=200:{"version":"v1.0.9"}'; do
   if resolve_from_service "" "${refused%%|*}" "${refused#*|}" 'beta=200:{"version":"v2.0.0-beta.1"}' >/dev/null; then
@@ -260,16 +433,82 @@ prompt "First" "one"
 first="\$answer"
 prompt_secret "Secret"
 secret="\$answer"
+choose "Mode" compose compose native
+mode="\$answer"
 configure_public_url
-if confirm "Sure"; then printf 'answers=%s,%s,%s,%s\n' "\$first" "\$secret" "\$app_url" "\$site_address"; fi
+if confirm "Sure"; then printf 'answers=%s,%s,%s,%s,%s\n' "\$first" "\$secret" "\$mode" "\$app_url" "\$site_address"; fi
 EOF
 answers="$(python3 "$test_root/terminal.py" "$test_root/questions.sh" 'First [one]: =' 'Secret: =hidden' \
-  'example.com: =http://203.0.113.9' 'example.com: =https://cms.test/' 'Sure [no]: =yes')" \
+  'Mode [C/n]: =x' 'Mode [C/n]: =N' 'example.com: =http://203.0.113.9' 'example.com: =cms.test' 'Sure [y/N]: =Y')" \
   || die "a piped installer did not receive the answers typed into the terminal"
-grep -q '^answers=one,hidden,https://cms.test/,cms.test$' <<<"$answers" \
+grep -q '^answers=one,hidden,native,https://cms.test,cms.test$' <<<"$answers" \
   || die "the piped installer read the wrong answers: $answers"
 grep -q 'http:// works only for localhost' <<<"$answers" \
   || die "an unusable public URL was not explained"
+grep -q 'enter c for compose or n for native' <<<"$answers" \
+  || die "an unknown answer was not explained"
+
+# Runs a command that asks questions, answers them with the given replies, and
+# prints the variable named first.
+answer_with() (
+  local result="$1" command="$2"
+  shift 2
+  replies=("$@")
+  # shellcheck disable=SC2034,SC2317,SC2329
+  prompt() {
+    ((${#replies[@]} > 0)) || die "asked again: $1"
+    answer="${replies[0]:-${2:-}}"
+    replies=("${replies[@]:1}")
+  }
+  # shellcheck disable=SC2317,SC2329
+  prompt_secret() { prompt "$1"; }
+  # shellcheck disable=SC2317,SC2329
+  random_hex() { printf random; }
+  $command 2>/dev/null || true
+  printf '%s' "${!result}"
+)
+for reply in '=compose' 'c=compose' 'C=compose' 'Compose=compose' 'n=native' 'N=native' 'NATIVE=native'; do
+  [[ "$(answer_with answer 'choose Mode compose compose native' "${reply%%=*}")" == "${reply#*=}" ]] \
+    || die "the deployment mode was misread: $reply"
+done
+[[ "$(answer_with answer 'choose Mode compose compose native' x no native)" == native ]] \
+  || die "an unknown deployment mode was not asked again"
+for reply in y=yes Y=yes yes=yes Yes=yes =no n=no N=no No=no; do
+  [[ "$(answer_with answer 'confirm Sure' "${reply%%=*}")" == "${reply#*=}" ]] \
+    || die "a confirmation was misread: $reply"
+done
+[[ "$(answer_with database_url 'configure_database bundled postgres' '')" \
+  == 'postgres://walnutcms:random@postgres:5432/walnutcms?sslmode=disable' ]] \
+  || die "the bundled database was not selected"
+[[ "$(answer_with database_url 'configure_database local 127.0.0.1' L)" \
+  == 'postgres://walnutcms:random@127.0.0.1:5432/walnutcms?sslmode=disable' ]] \
+  || die "the local database was not selected"
+[[ "$(answer_with database_url 'configure_database bundled postgres' E '' db.example.com postgresql://db.example.com/cms)" \
+  == postgresql://db.example.com/cms ]] || die "an unusable database URL was not asked again"
+[[ "$(answer_with app_url configure_public_url '' y https://cms.example.com/path cms.example.com)" == https://cms.example.com ]] \
+  || die "an unusable domain was not asked again"
+
+while read -r typed expected; do
+  [[ "$(public_url_for "$typed")" == "$expected" ]] || die "wrong public URL for $typed: $(public_url_for "$typed")"
+  public_url_is_valid "$expected" || die "the public URL for $typed is not usable"
+done <<'EOF'
+cms.example.com https://cms.example.com
+CMS.Example.com/ https://cms.example.com/
+cms.example.com:8443 https://cms.example.com:8443
+203.0.113.9 https://203.0.113.9
+https://cms.example.com https://cms.example.com
+HTTPS://CMS.example.com https://cms.example.com
+localhost http://localhost
+localhost:8080 http://localhost:8080
+https://localhost https://localhost
+http://127.0.0.1 http://127.0.0.1
+EOF
+for typed in '' y cms https:cms.example.com https//cms.example.com cms.example.com/path user@cms.example.com \
+  http://cms.example.com ftp://cms.example.com 'cms example.com'; do
+  if public_url_is_valid "$(public_url_for "$typed")"; then
+    die "an unusable domain was accepted: $typed"
+  fi
+done
 
 for url in https://cms.example.com https://cms.example.com/ https://cms.example.com:8443 https://203.0.113.9 \
   http://localhost http://localhost:8080/ http://127.0.0.1 'http://[::1]:8080'; do
@@ -480,6 +719,14 @@ compose_calls="$test_root/compose-calls"
   docker() { pwd; }
   cd / && [[ "$(compose ps)" == "$INSTALL_DIR" ]]
 ) || die "Compose does not run where COMPOSE_FILE finds an operator's own manifests"
+(
+  # Invoked indirectly by compose_setup_status.
+  # shellcheck disable=SC2317,SC2329
+  read_compose_env_value() { printf '%s' "/opt/walnutcms/compose.yml:/opt/walnutcms/compose.postgres.yml"; }
+  # shellcheck disable=SC2317,SC2329
+  compose() { [[ "$1" != up || " $* " == *" --no-recreate "* ]] || die "setup status can restart PostgreSQL"; }
+  compose_setup_status
+) || die "reading the setup status could restart PostgreSQL"
 (
   # Invoked indirectly by install_command.
   # shellcheck disable=SC2317,SC2329
@@ -1128,10 +1375,14 @@ tar -C "$sync_bundle_dir" -czf "$test_root/walnutcms_deploy.tar.gz" .
   resume_native_proxy() { printf 'proxy\n' >> "$sync_calls"; }
   # shellcheck disable=SC2317,SC2329
   installed_native_version() { printf 'v9.9.0\n'; }
+  # shellcheck disable=SC2317,SC2329
+  chmod() {
+    if [[ "$*" == *" $BIN_PATH" ]]; then printf 'chmod %s\n' "$*" >> "$sync_calls"; else command chmod "$@"; fi
+  }
   WALNUTCMS_DEPLOY_BUNDLE="$test_root/walnutcms_deploy.tar.gz" sync_deploy_command
 ) || die "applying a controller-staged native deployment bundle failed"
-[[ "$(cat "$sync_calls")" == $'units\nproxy' ]] \
-  || die "native bundle sync did not install units and then reapply the proxy"
+[[ "$(cat "$sync_calls")" == "chmod 0755 $BIN_PATH"$'\nunits\nproxy' ]] \
+  || die "native bundle sync did not repair the binary, install units and then reapply the proxy"
 [[ "$(read_private_value "$INSTALL_VERSION_FILE")" == v9.9.0 ]] \
   || die "native bundle sync did not record the release for later installer runs"
 : > "$sync_calls"

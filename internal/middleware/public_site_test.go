@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -134,6 +136,53 @@ func TestRequireActivePublicSiteUsesCachedMetadata(t *testing.T) {
 	r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/api/v1/"+siteID+"/ping", nil))
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("expected 204 without a database lookup, got %d", rr.Code)
+	}
+}
+
+// Every turn is taken and the cached site is due for a refresh. Requests share
+// the refresh without a turn, and one that hangs does not hold them up.
+func TestBusyServerStillKnowsItsSites(t *testing.T) {
+	const siteID = "outdated-public-site"
+	admission := newTestAdmission(1, 20*time.Millisecond)
+	admission.turns <- struct{}{}
+	router := chi.NewRouter()
+	router.Route("/api/v1/{site}", func(r chi.Router) {
+		r.Use(admission.Handler, RequireActivePublicSiteWithCache(true))
+		r.Get("/mode", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(GetPublicSite(r.Context()).APIAccessMode))
+		})
+	})
+	cached := models.Site{ID: siteID, APIAccessMode: "cached", IsActive: true}
+	refreshed := cached
+	refreshed.APIAccessMode = "refreshed"
+	t.Cleanup(func() { InvalidatePublicSiteCache(siteID) })
+
+	for want, hangs := range map[string]bool{"refreshed": false, "cached": true} {
+		publicSiteCache.Set(siteID, publicSiteCacheEntry{
+			Site: cached, RefreshedAt: time.Now().Add(-2 * publicSiteRefreshInterval),
+		}, publicSiteMaxStaleness)
+		release := make(chan struct{})
+		refresh := publicSiteRefreshes.DoChan(siteID, func() (any, error) {
+			<-release
+			return &refreshed, nil
+		})
+		if !hangs {
+			time.AfterFunc(50*time.Millisecond, func() { close(release) })
+		}
+		var group sync.WaitGroup
+		for range 5 {
+			group.Go(func() {
+				rr := serve(router, httptest.NewRequest(http.MethodGet, "/api/v1/"+siteID+"/mode", nil))
+				if rr.Code != http.StatusOK || rr.Body.String() != want {
+					t.Errorf("hangs=%v: %d %s", hangs, rr.Code, rr.Body.String())
+				}
+			})
+		}
+		group.Wait()
+		if hangs {
+			close(release)
+		}
+		<-refresh
 	}
 }
 

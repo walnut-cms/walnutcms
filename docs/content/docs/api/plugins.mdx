@@ -208,9 +208,49 @@ runner with its capacity and `isolation`, and `warnings` written for admins:
 | `no_filesystem_fence` | The OS kernel cannot restrict plugin file access |
 | `partial_network_fence` | Linux Landlock sandboxing limits plugins to the CMS and egress proxy ports, but not to specific network addresses |
 | `no_network_fence` | Neither the OS kernel nor the deployment restricts plugin network connections |
-| `shared_limits` | Plugins share the CMS's memory and CPU limits |
+
+Installations made with the installer also return `services`:
+
+```json
+{
+  "services": {
+    "enabled": false,
+    "command": "sudo bash install.sh plugins on"
+  }
+}
+```
+
+`enabled` tells whether the services that run sidecar plugins are on. `command` is
+present only when the CMS cannot switch them itself, because the updater is not
+available; run it on the server.
 
 **Permissions:** `super_admin`
+
+## Turn plugin services on or off
+
+```http
+PUT /api/admin/plugins/runner
+```
+
+**Body**
+
+```json
+{
+  "enabled": true
+}
+```
+
+Starts or stops the services that run sidecar plugins, and returns the
+[runner status](#plugin-runner-status) after the change. A runner needs a few
+seconds to connect, so `online` may still be `false`. Turning the services off
+stops running sidecar plugins and jobs.
+
+Returns `409 update_in_progress` while an update or the installer is running, and
+`422 plugin_services_unsupported` on installations that manage these services in
+another way, such as Helm. A `502 plugin_services_failed` means that the services
+could not be started or stopped. Services that did not start are turned off again.
+
+**Permissions:** `super_admin`, with recent reauthentication
 
 ## Sidecar import jobs
 

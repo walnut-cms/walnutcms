@@ -1194,21 +1194,21 @@ func (m *Manager) RunnerStatus(ctx context.Context) (RunnerStatus, error) {
 	if m.cfg != nil && m.cfg.PluginRunnerConfigError != "" {
 		status.Warnings = append(status.Warnings, IsolationNotice{
 			Code:    "runner_misconfigured",
-			Message: "Sidecar plugins are turned off because a plugin runner setting is invalid: " + m.cfg.PluginRunnerConfigError + ". The rest of the CMS is unaffected.",
+			Message: "Sidecar plugins cannot run because a setting is invalid: " + m.cfg.PluginRunnerConfigError,
 		})
 		return status, nil
 	}
 	if status.Mode == config.PluginRunnerDisabled {
 		status.Warnings = append(status.Warnings, IsolationNotice{
 			Code:    "runner_disabled",
-			Message: "Sidecar plugins are turned off on this server (PLUGIN_RUNNER_MODE=disabled). They can be installed and approved but will not run.",
+			Message: "Sidecar plugins cannot run because PLUGIN_RUNNER_MODE is disabled.",
 		})
 		return status, nil
 	}
 	if !status.Configured {
 		status.Warnings = append(status.Warnings, IsolationNotice{
 			Code:    "runner_secret_missing",
-			Message: "PLUGIN_RUNNER_SECRET is not set, so no plugin runner can connect. Set it on the CMS and on the plugin-runner service.",
+			Message: "Sidecar plugins cannot run because PLUGIN_RUNNER_SECRET is not set.",
 		})
 	}
 
@@ -1262,7 +1262,7 @@ func (m *Manager) RunnerStatus(ctx context.Context) (RunnerStatus, error) {
 	}
 	status.Online = len(status.Runners) > 0
 	if !status.Online && status.Configured {
-		addNotice("runner_offline", "No plugin runner is connected. Sidecar plugins will wait until one is running.")
+		addNotice(NoticeRunnerOffline, "Sidecar plugins cannot run because no plugin runner is connected.")
 	}
 	return status, nil
 }
@@ -1308,12 +1308,6 @@ func isolationNotices(runner models.PluginRunner, isolation runnerproto.Isolatio
 		notices = append(notices, IsolationNotice{
 			Code:    "no_network_fence",
 			Message: "Plugins can open network connections directly instead of only through the egress proxy.",
-		})
-	}
-	if !isolation.PerRunLimits {
-		notices = append(notices, IsolationNotice{
-			Code:    "shared_limits",
-			Message: "Plugin runs share the runner's memory and CPU limit instead of getting their own.",
 		})
 	}
 	return notices

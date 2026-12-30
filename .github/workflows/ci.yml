@@ -50,6 +50,7 @@ jobs:
           docker compose -f deploy/compose/compose.yml config --quiet
           docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.postgres.yml config --quiet
           docker compose -f deploy/compose/compose.yml -f deploy/compose/compose.updater.yml config --quiet
+          COMPOSE_PROFILES=plugins docker compose -f deploy/compose/compose.yml config --quiet
 
       - name: Set up Helm
         uses: azure/setup-helm@v4

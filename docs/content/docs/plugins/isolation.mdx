@@ -29,8 +29,26 @@ a kernel feature that needs no root or extra privileges:
   soft memory cap, and makes plugins the first thing the kernel stops when
   memory runs out, so the CMS survives a runaway plugin.
 
-The plugins page lists anything the current setup cannot enforce, for example an
-older kernel without Landlock, or a runner that shares the CMS container.
+## When plugins are not fully isolated
+
+Some setups cannot enforce all of this. The plugins page and the approval screen
+then warn that plugins are not fully isolated. Approve only plugins you trust
+there, or change the setup:
+
+| Setup | What is missing | How to fix it |
+|---|---|---|
+| The runner is part of the CMS process (`PROCESS_ROLE=all`), as in development | Plugins share the CPU and memory of the CMS and can slow it down. Without Landlock they may also read its secrets | Run a separate [plugin runner](/docs/plugins/runner) |
+| Windows, macOS, or a Linux kernel without Landlock | Plugins are not limited to their own files, and may open network connections without the egress proxy | Run the plugin runner on a Linux kernel with Landlock |
+| systemd on Linux older than 6.7 | Plugins can open network connections without the egress proxy | Use Linux 6.7 or newer, or Docker Compose |
+| Kubernetes without enforced network policies | Plugins could reach other hosts on the ports of the CMS and the egress proxy | Use a CNI that enforces NetworkPolicies |
+
+The [runner status API](/docs/api/plugins#plugin-runner-status) names what is
+missing on your server.
+
+Plugin runs share the memory and CPU limit of the plugin runner. That never
+affects the CMS, but one plugin can slow another down. To give each run limits of
+its own, set `PLUGIN_RUNNER_CGROUP_DIR`; see
+[Runner settings](/docs/plugins/runner#runner-settings).
 
 <Callout type="info">
 A crashed, misbehaving, or unapproved plugin never affects the core CMS.

@@ -9,6 +9,26 @@ database connection and no CMS secret. It asks the CMS for work, downloads
 approved packages, and runs them in a sandbox. The install script, Docker
 Compose, and Helm setups include one.
 
+## Turn sidecar plugins on or off
+
+New Docker Compose and native servers start without the runner, because it and its
+internet proxy may use about 450 MB of memory together. Email, AI writing, and
+backups are built in and work without it.
+
+A super admin turns it on in **Plugins → Sidecar** with **Turn on**. This needs the
+[updater](/docs/self-hosting/updates) that the install script sets up. The same
+page has **Turn off**, which stops running sidecar plugins and imports. Installed
+plugins and their approvals are kept. On the server, use:
+
+```bash
+sudo bash install.sh plugins on
+sudo bash install.sh plugins off
+```
+
+Updates and repairs keep your choice. Servers installed with `v1.0.0-beta.1`, where
+the runner was always on, keep it on. On Kubernetes, use
+[`pluginRunner.enabled`](#kubernetes-helm).
+
 ## Where plugins run
 
 `PLUGIN_RUNNER_MODE` decides where the runner lives. Its default depends on
@@ -27,7 +47,8 @@ plugins page shows a warning while it is in use.
 
 ## Docker Compose
 
-The Compose stack runs two extra services from the same image:
+With `COMPOSE_PROFILES=plugins` in `.env`, the Compose stack runs two extra services
+from the same image:
 
 - `plugin-runner` sits only on an internal `plugins` network with no route to
   the internet or the host. It is limited to 384 MB of memory and half a CPU,
@@ -53,17 +74,17 @@ The installer adds two units:
     `IPAddressAllow=localhost`). Because every port on localhost is still
     reachable at the address level, plugins are fully network-fenced only on
     Linux 6.7 or newer with **Landlock ABI 4** (the kernel sandbox version that
-    can restrict TCP ports). On older kernels such as Debian 12, the plugins
-    page warns that plugins can open network connections directly.
+    can restrict TCP ports). On older kernels such as Debian 12, plugins can
+    open network connections directly, and the plugins page warns that they are
+    not fully isolated.
 - `walnutcms-plugin-egress.service`: runs with a temporary, unprivileged
   systemd account (`DynamicUser`) and listens on `127.0.0.1:3128`.
 
 If the plugin services fail to start, the CMS keeps running. Check
 `systemctl status walnutcms-plugin-runner.service`.
 
-The installer enables both services only the first time it sets them up. If
-you turn them off with `systemctl disable --now`, upgrades and repairs leave
-them off.
+Turning sidecar plugins on enables and starts both services. Turning them off
+stops and disables both.
 
 ## Kubernetes (Helm)
 

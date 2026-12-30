@@ -54,7 +54,15 @@ func requireActivePublicSite(cacheEnabled bool, next http.Handler) http.Handler 
 			return
 		}
 
-		site, err := loadActivePublicSite(siteID, cacheEnabled)
+		// Refreshing a known site is one query that everyone shares, so a busy
+		// server still answers with cached pages when it is due.
+		var patience <-chan time.Time
+		if cached {
+			patience = time.After(maxTurnWait)
+		} else if !takeTurn(w, r) {
+			return
+		}
+		site, err := loadActivePublicSite(siteID, cacheEnabled, patience)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				InvalidatePublicSiteCache(siteID)
@@ -73,25 +81,34 @@ func requireActivePublicSite(cacheEnabled bool, next http.Handler) http.Handler 
 	})
 }
 
-var publicSiteRefreshes singleflight.Group
+var (
+	publicSiteRefreshes   singleflight.Group
+	errPublicSiteLoadSlow = errors.New("loading the site takes too long")
+)
 
 // loadActivePublicSite reads the site's public metadata and caches it when the
 // cache is enabled. Concurrent cache refreshes for one site share a single
 // query. Without the cache every request reads its own row, so each request is
-// checked against state committed before it arrived.
-func loadActivePublicSite(siteID string, cacheEnabled bool) (*models.Site, error) {
+// checked against state committed before it arrived. A shared query is waited
+// for until patience fires, or as long as it takes when patience is nil.
+func loadActivePublicSite(siteID string, cacheEnabled bool, patience <-chan time.Time) (*models.Site, error) {
 	if !cacheEnabled {
 		return queryActivePublicSite(siteID, false)
 	}
-	value, err, _ := publicSiteRefreshes.Do(siteID, func() (any, error) {
+	refresh := publicSiteRefreshes.DoChan(siteID, func() (any, error) {
 		return queryActivePublicSite(siteID, true)
 	})
-	if err != nil {
-		return nil, err
+	select {
+	case result := <-refresh:
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		// Each caller receives its own copy of the shared snapshot.
+		site := *result.Val.(*models.Site)
+		return &site, nil
+	case <-patience:
+		return nil, errPublicSiteLoadSlow
 	}
-	// Each caller receives its own copy of the shared snapshot.
-	site := *value.(*models.Site)
-	return &site, nil
 }
 
 func queryActivePublicSite(siteID string, cacheEnabled bool) (*models.Site, error) {

@@ -53,5 +53,19 @@ authenticator app right away, then create your first site.
   expired token is caught before you fill in anything else. If you open the page
   before creating the token, it waits and continues once the token exists.
 
+## If you cannot sign in
+
+If you lose your password and [email](/docs/self-hosting/email) is not set up,
+someone with access to the server can create a reset link:
+
+```bash
+sudo bash install.sh reset-password you@example.com
+```
+
+Open the printed link and choose a new password. The link works once and expires
+after an hour. Without the install script, run
+`walnutcms user reset-password you@example.com` the way you ran the setup command
+above. If no account uses that address, the command lists the super admins.
+
 After setup, invite the rest of your team from **Users**. See
 [Users and roles](/docs/guides/users-and-roles).

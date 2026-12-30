@@ -469,6 +469,10 @@ func (r Repository) environment() []string {
 		"AWS_ACCESS_KEY_ID=" + r.AccessKey,
 		"AWS_SECRET_ACCESS_KEY=" + r.SecretKey,
 		"RESTIC_PROGRESS_FPS=1",
+		// Restic runs next to the CMS on servers with little memory. Collecting
+		// garbage more often lowers its peak by up to a sixth for about a tenth
+		// more CPU time.
+		"GOGC=20",
 	}
 	if r.Region != "" {
 		env = append(env, "AWS_DEFAULT_REGION="+r.Region)

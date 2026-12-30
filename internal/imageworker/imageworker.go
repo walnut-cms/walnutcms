@@ -17,10 +17,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/walnut-cms/walnutcms/internal/imageprocessing"
+	"github.com/walnut-cms/walnutcms/internal/memlimit"
 	"github.com/walnut-cms/walnutcms/internal/procenv"
 )
 
@@ -33,9 +35,10 @@ const (
 	exitInvalidInput = 2
 
 	// The child is a background renderer: one OS thread and a soft heap cap so
-	// it yields to request handling. A 40 MP image peaks near 600 MiB.
+	// it yields to request handling. At 40 MP, JPEG and PNG peak below
+	// 500 MiB, while WebP and AVIF can need 1 to 2 GiB.
 	childMaxProcs    = "1"
-	childMemoryLimit = "1GiB"
+	childMemoryLimit = 1 << 30
 
 	// DefaultTimeout bounds one render. Slow is acceptable; stuck is not.
 	DefaultTimeout = 5 * time.Minute
@@ -49,6 +52,11 @@ const (
 // ErrInvalidImage wraps failures caused by the image or transform itself.
 // Retrying such a job cannot succeed.
 var ErrInvalidImage = errors.New("image cannot be rendered")
+
+// ErrKilled means the operating system ended the child, in practice because
+// the image needs more memory than this server allows. It rarely succeeds on
+// retry.
+var ErrKilled = errors.New("the image needs more memory than this server allows")
 
 type job struct {
 	MimeType      string                    `json:"mime_type"`
@@ -117,7 +125,7 @@ func Render(ctx context.Context, source io.Reader, mimeType string, spec imagepr
 		childEnv:     "1",
 		jobEnv:       string(encodedJob),
 		"GOMAXPROCS": childMaxProcs,
-		"GOMEMLIMIT": childMemoryLimit,
+		"GOMEMLIMIT": strconv.FormatInt(childMemory(), 10),
 	})
 	cmd.Stdin = source
 	output := &cappedBuffer{limit: maxOutputBytes}
@@ -137,6 +145,9 @@ func Render(ctx context.Context, source io.Reader, mimeType string, spec imagepr
 		if errors.As(runErr, &exitErr) && exitErr.ExitCode() == exitInvalidInput {
 			return nil, fmt.Errorf("%w: %s", ErrInvalidImage, message)
 		}
+		if exitErr != nil && killed(exitErr.ProcessState) {
+			return nil, ErrKilled
+		}
 		if message != "" {
 			return nil, fmt.Errorf("image worker failed: %v: %s", runErr, message)
 		}
@@ -149,6 +160,15 @@ func Render(ctx context.Context, source io.Reader, mimeType string, spec imagepr
 		return nil, fmt.Errorf("image worker produced an unreadable rendition: %w", err)
 	}
 	return &imageprocessing.Result{Bytes: data, MimeType: mimeType, Width: metadata.Width, Height: metadata.Height}, nil
+}
+
+// childMemory leaves a quarter of a limited worker's memory to the worker
+// itself and to what the collector does not count.
+func childMemory() int64 {
+	if limit, ok := memlimit.Limit(); ok {
+		return min(childMemoryLimit, limit/4*3)
+	}
+	return childMemoryLimit
 }
 
 // cappedBuffer stops the child's output copy once limit is reached, so a

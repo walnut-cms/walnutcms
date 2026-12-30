@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -12,6 +13,7 @@ import (
 	"github.com/walnut-cms/walnutcms/internal/handlers/response"
 	"github.com/walnut-cms/walnutcms/internal/middleware"
 	"github.com/walnut-cms/walnutcms/internal/plugins"
+	"github.com/walnut-cms/walnutcms/internal/systemupdate"
 )
 
 // ApproveSidecarRequest repeats the permissions the admin saw. The approval
@@ -99,7 +101,56 @@ func (h *Handler) GetPluginRunnerStatus(w http.ResponseWriter, r *http.Request) 
 		response.InternalError(w, "Failed to load plugin runner status")
 		return
 	}
+	status.Services = pluginServices(r.Context(), status.Online)
+	if status.Services != nil && !status.Services.Enabled {
+		// Expected while the services are off, which the page says itself.
+		status.Warnings = slices.DeleteFunc(status.Warnings, func(notice plugins.IsolationNotice) bool {
+			return notice.Code == plugins.NoticeRunnerOffline
+		})
+	}
 	response.JSON(w, http.StatusOK, status)
+}
+
+// pluginServices reports whether the services that run sidecar plugins are on.
+// Without the updater the CMS sees only whether a runner is connected, and the
+// setting is changed on the server.
+func pluginServices(ctx context.Context, online bool) *plugins.RunnerServices {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	services, err := systemupdate.ApplicationClient().PluginServices(ctx)
+	if err == nil {
+		return &plugins.RunnerServices{Enabled: services.Enabled}
+	}
+	switch systemupdate.InstallationMode() {
+	case "compose", "native":
+		command := "sudo bash install.sh plugins on"
+		if online {
+			command = "sudo bash install.sh plugins off"
+		}
+		return &plugins.RunnerServices{Enabled: online, Command: command}
+	}
+	return nil
+}
+
+// SetPluginServices handles PUT /api/admin/plugins/runner. It starts or stops
+// the services that run sidecar plugins.
+func (h *Handler) SetPluginServices(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !httprequest.DecodeJSON(w, r, &input) {
+		return
+	}
+	if input.Enabled == nil {
+		response.BadRequest(w, "Choose whether plugins are on or off")
+		return
+	}
+	if _, err := systemupdate.ApplicationClient().SetPluginServices(r.Context(), *input.Enabled); err != nil {
+		writeSystemUpdateError(w, err)
+		return
+	}
+	auditLog(r, "update", "plugin_services", "", "", nil, map[string]interface{}{"enabled": *input.Enabled})
+	h.GetPluginRunnerStatus(w, r)
 }
 
 func writeSidecarError(w http.ResponseWriter, err error, fallback string) {

@@ -24,8 +24,10 @@ The script is saved as `install.sh`, so you can read it before running it, and
 use it again for the [commands](#commands) below.
 
 It asks for Compose or native mode, an existing or local PostgreSQL database,
-and the public URL. Secrets are generated independently and stored with
-restrictive permissions. Caddy can be configured automatically.
+and the domain. Answer with the first letter, in upper or lower case, or press
+Enter for the default, which is the capital letter: `[C/n]` means Compose unless
+you type `n`. Secrets are generated independently and stored with restrictive
+permissions. Caddy can be configured automatically.
 
 ### What it installs
 
@@ -41,11 +43,39 @@ the script adds it. On other Linux distributions,
 [install Docker](https://docs.docker.com/engine/install/) first, then choose
 Compose.
 
-### Public URL
+### Swap
 
-Enter `https://` and a domain that already points to the server, with ports 80
-and 443 open, so Caddy can get a certificate. `http://` works only for
-`localhost`.
+If the server has less than 2 GB of memory and no swap, the script offers to add
+a 1 GB swap file at `/swapfile`. Swap is disk space the server uses when memory
+runs out for a moment, so that nothing has to be stopped. The script never
+changes swap that is already there, and continues without it on servers that do
+not allow a swap file.
+
+### Memory limits
+
+The script limits the API to 25% of the server's memory and the worker to 60%, so
+that a large image or backup cannot take the memory the rest of the server needs.
+`sudo bash install.sh status` shows the limits.
+
+- **Compose**: the limits are `WALNUTCMS_API_MEMORY` and
+  `WALNUTCMS_WORKER_MEMORY` in `/opt/walnutcms/.env`. If you later move to a
+  server with more or less memory, change them and run
+  `sudo bash install.sh repair`.
+- **Native**: the limits follow the server's memory. See
+  [Linux](/docs/self-hosting/linux#memory-limits) to change them.
+
+### Sidecar plugins
+
+The services that run [sidecar plugins](/docs/plugins) are off on a new server.
+Turn them on when you need them, in **Plugins → Sidecar** or with
+`sudo bash install.sh plugins on`. Email, AI writing, and backups work without
+them.
+
+### Domain
+
+Enter a domain that already points to the server, such as `cms.example.com`, with
+ports 80 and 443 open, so Caddy can get a certificate. The CMS is then served at
+`https://cms.example.com`. Only `localhost` is served without HTTPS.
 
 Both modes include [updates from the dashboard](/docs/self-hosting/updates). In
 Compose mode this adds a service that
@@ -88,9 +118,11 @@ files.
 | Command | What it does |
 |---|---|
 | `sudo bash install.sh install` | Install, or resume an interrupted install |
-| `sudo bash install.sh status` | Show the install mode, service state, and whether the owner is claimed |
+| `sudo bash install.sh status` | Show the install mode, memory, service state, and whether the owner is claimed |
 | `sudo bash install.sh upgrade` | Move to a newer release |
 | `sudo bash install.sh repair` | Restore runtime files and services |
+| `sudo bash install.sh plugins on` | Start the services that run sidecar plugins. `plugins off` stops them |
+| `sudo bash install.sh reset-password EMAIL` | Print a one-time [password reset link](/docs/self-hosting/first-owner#if-you-cannot-sign-in) for an account |
 | `sudo bash install.sh uninstall` | Remove the services, keeping data and secrets |
 
 The commands work without a downloaded copy too:

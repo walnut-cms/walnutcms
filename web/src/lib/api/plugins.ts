@@ -122,6 +122,12 @@ export interface PluginRunnerStatus {
   online: boolean;
   runners: PluginRunnerSummary[] | null;
   warnings: PluginIsolationNotice[] | null;
+  /** The services that run sidecars, where an admin can turn them on and off. */
+  services?: {
+    enabled: boolean;
+    /** Changes the setting on the server, when the dashboard cannot. */
+    command?: string;
+  };
 }
 
 export interface PluginImportJobSpec {

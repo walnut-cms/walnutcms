@@ -69,8 +69,8 @@ debugging resource usage:
 - `go_sql_*{db_name="main"}`: PostgreSQL connection pool usage (open, in-use,
   and idle connections), plus `go_sql_wait_count_total` and
   `go_sql_wait_duration_seconds_total`. If the wait count keeps climbing,
-  requests are waiting for a free database connection; raise `DB_MAX_OPEN_CONNS`
-  (staying within PostgreSQL's `max_connections`) or add replicas.
+  requests are waiting for a free database connection. If the CPU is not already
+  busy, raise `DB_MAX_OPEN_CONNS` (staying within PostgreSQL's `max_connections`) or add replicas.
 - `go_*`: optional low-level Go runtime metrics (goroutines, heap memory, and
   garbage collection).
 

@@ -26,9 +26,18 @@ readonly INSTALL_PHASE_FILE="${CONFIG_DIR}/install-phase"
 readonly INSTALL_DATABASE_MODE_FILE="${CONFIG_DIR}/install-database-mode"
 readonly UPGRADE_VERSION_FILE="${CONFIG_DIR}/upgrade-version"
 readonly UPGRADE_PHASE_FILE="${CONFIG_DIR}/upgrade-phase"
-# Present once the installer has enabled the sidecar plugin services. From
-# then on their enabled state belongs to the admin.
+# Present when plugins were on at the time of an uninstall, so that a reinstall
+# turns them on again.
 readonly PLUGIN_SERVICES_FILE="${CONFIG_DIR}/plugin-services-enabled"
+readonly NATIVE_PLUGIN_UNITS=(walnutcms-plugin-egress.service walnutcms-plugin-runner.service)
+readonly COMPOSE_PLUGIN_PROFILE='profiles: \["plugins"\]'
+readonly SWAP_FILE="${WALNUTCMS_SWAP_FILE:-/swapfile}"
+readonly FSTAB_PATH="${WALNUTCMS_FSTAB_PATH:-/etc/fstab}"
+readonly SWAP_FILE_MB=1024
+# A little less than 1 GB and 2 GB, because the kernel keeps part of the memory
+# that a provider advertises.
+readonly MINIMUM_MEMORY_MB=900
+readonly ENOUGH_MEMORY_MB=1800
 readonly ENV_FILE="${CONFIG_DIR}/walnutcms.env"
 readonly COMPOSE_WAIT_TIMEOUT_SECONDS=300
 readonly NATIVE_READY_TIMEOUT_SECONDS=300
@@ -61,6 +70,8 @@ trap cleanup EXIT
 usage() {
   cat <<'EOF'
 Usage: install.sh [install|upgrade|repair|status|uninstall]
+       install.sh plugins on|off          Start or stop the services that run sidecar plugins
+       install.sh reset-password EMAIL    Print a one-time link that sets a new password
 
 Environment overrides:
   WALNUTCMS_VERSION       Release to install or upgrade to (defaults to the newest)
@@ -136,14 +147,14 @@ prompt_input() {
 # stops the installer and then resumes only the process it started. A subshell
 # would wait forever.
 prompt() {
-  local message="$1" default_value="${2:-}" input
+  local message="$1" default_value="${2:-}" hint="${3:-${2:-}}" input
   input="$(prompt_input)"
   if [[ -z "$input" ]]; then
     [[ -n "$default_value" ]] || die "interactive input is required for: $message"
     answer="$default_value"
     return
   fi
-  read -r -p "$message${default_value:+ [$default_value]}: " answer < "$input" || answer_unreadable
+  read -r -p "$message${hint:+ [$hint]}: " answer < "$input" || answer_unreadable
   answer="${answer:-$default_value}"
 }
 
@@ -153,7 +164,6 @@ prompt_secret() {
   [[ -n "$input" ]] || die "interactive input is required for: $message"
   read -r -s -p "$message: " answer < "$input" || answer_unreadable
   printf '\n' >&2
-  [[ -n "$answer" ]] || die "$message cannot be empty"
   [[ "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || die "$message contains a newline"
 }
 
@@ -162,9 +172,99 @@ answer_unreadable() {
   die "could not read an answer from the terminal; download the installer and run it again: curl -fsSLO $INSTALLER_URL && sudo bash install.sh"
 }
 
+# Asks until the reply is one of the options, by first letter or whole word, and
+# leaves that option in `answer`. An empty reply selects the default.
+choose() {
+  local message="$1" default_option="$2" option letter hint="" help=""
+  shift 2
+  for option in "$@"; do
+    letter="${option:0:1}"
+    help+="${help:+ or }$letter for $option"
+    [[ "$option" != "$default_option" ]] || letter="${letter^^}"
+    hint+="${hint:+/}$letter"
+  done
+  while true; do
+    prompt "$message" "$default_option" "$hint"
+    for option in "$@"; do
+      if [[ "${answer,,}" == "$option" || "${answer,,}" == "${option:0:1}" ]]; then
+        answer="$option"
+        return
+      fi
+    done
+    warn "enter $help"
+  done
+}
+
 confirm() {
-  prompt "$1" "no"
-  [[ "$answer" == "yes" ]]
+  choose "$1" "${2:-no}" yes no
+  [[ "$answer" == yes ]]
+}
+
+# Reads a value of /proc/meminfo in megabytes.
+meminfo_mb() {
+  awk -v key="$1:" '$1 == key { printf "%d", $2 / 1024 }' /proc/meminfo
+}
+
+# The memory limit of the API or the worker on this server, in megabytes: a
+# share of it, but enough to start.
+process_memory_mb() {
+  local total share minimum
+  case "$1" in
+    api) share=25 minimum=192 ;;
+    worker) share=60 minimum=256 ;;
+  esac
+  total="$(meminfo_mb MemTotal)"
+  [[ "$total" =~ ^[0-9]+$ && "$total" -gt 0 ]] || return 1
+  total=$((total * share / 100))
+  printf '%d' "$((total > minimum ? total : minimum))"
+}
+
+# A server with little memory and no swap has nowhere to go during a peak:
+# Linux ends a process, often the database.
+prepare_server_memory() {
+  local memory free_mb
+  memory="$(meminfo_mb MemTotal)"
+  [[ "$memory" =~ ^[0-9]+$ && "$memory" -gt 0 ]] || return 0
+  if ((memory < MINIMUM_MEMORY_MB)); then
+    warn "this server has $memory MB of memory; WalnutCMS needs at least 1 GB to run reliably"
+  fi
+  ((memory < ENOUGH_MEMORY_MB)) && [[ "$(meminfo_mb SwapTotal)" == 0 ]] || return 0
+  if [[ -e "$SWAP_FILE" ]]; then
+    warn "this server has $memory MB of memory and no active swap; $SWAP_FILE exists and was left alone"
+    return 0
+  fi
+  free_mb="$(df -Pm "$(dirname "$SWAP_FILE")" 2>/dev/null | awk 'NR == 2 { print $4 }')"
+  if [[ ! "$free_mb" =~ ^[0-9]+$ ]] || ((free_mb < SWAP_FILE_MB + 3072)); then
+    warn "this server has $memory MB of memory and no swap, and too little free disk space for a swap file"
+    return 0
+  fi
+  if [[ -z "$(prompt_input)" ]]; then
+    warn "this server has $memory MB of memory and no swap; run this command in a terminal to add a swap file"
+    return 0
+  fi
+  confirm "This server has $memory MB of memory and no swap. Add a 1 GB swap file, so that it survives short peaks" yes \
+    || return 0
+  if create_swap_file; then
+    log "Added a 1 GB swap file at $SWAP_FILE"
+  else
+    warn "this server does not allow a swap file; WalnutCMS continues without one"
+  fi
+}
+
+create_swap_file() {
+  if dd if=/dev/zero of="$SWAP_FILE" bs=1M count="$SWAP_FILE_MB" status=none \
+    && chmod 0600 "$SWAP_FILE" \
+    && mkswap "$SWAP_FILE" >/dev/null \
+    && swapon "$SWAP_FILE" 2>/dev/null; then
+    # The entry of a swap file that was deleted works for the new one.
+    if grep -qs "^${SWAP_FILE}[[:space:]]" "$FSTAB_PATH" \
+      || printf '\n%s none swap sw 0 0\n' "$SWAP_FILE" >> "$FSTAB_PATH"; then
+      return 0
+    fi
+    swapoff "$SWAP_FILE"
+  fi
+  rm -f -- "$SWAP_FILE"
+  return 1
 }
 
 random_hex() {
@@ -303,6 +403,8 @@ release_older_than() {
 # stable one. Only an explicit WALNUTCMS_VERSION can select an older release.
 resolve_compose_version() {
   local requested="${WALNUTCMS_VERSION:-}" installed="${1:-}" channel="${WALNUTCMS_CHANNEL:-}" version
+  channel="${channel,,}"
+  [[ ! "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || requested="v$requested"
   if [[ -z "$channel" ]]; then
     channel=stable
     [[ "$installed" != *-* ]] || channel=beta
@@ -642,7 +744,8 @@ compose_for_version() (
 
 compose_setup_status() {
   if [[ "$(read_compose_env_value COMPOSE_FILE)" == */compose.postgres.yml* ]]; then
-    compose up -d postgres >/dev/null
+    # Status also runs this, and must never restart a running database.
+    compose up -d --no-recreate postgres >/dev/null
   fi
   compose run --rm -T --no-deps api setup status --json 2>/dev/null || return 1
 }
@@ -790,15 +893,47 @@ site_address_for() {
   printf '%s' "${url#https://}"
 }
 
+# Prints the public URL for a typed domain, which needs no scheme. Anything that
+# does not look like a domain is printed as it is, for public_url_is_valid.
+public_url_for() {
+  local url="${1,,}" domain='^[^/?#@:[:space:]]+\.[^/?#@:[:space:]]+(:[0-9]+)?/?$'
+  if public_url_is_valid "http://$url"; then
+    url="http://$url"
+  elif [[ "$url" =~ $domain ]]; then
+    url="https://$url"
+  fi
+  printf '%s' "$url"
+}
+
 # Sets app_url and site_address for the caller.
 configure_public_url() {
   while true; do
-    prompt "Public URL, for example https://cms.example.com"
-    if public_url_is_valid "$answer"; then break; fi
-    warn "enter https:// and a domain that points to this server, without a path; http:// works only for localhost"
+    prompt "Domain for the CMS, for example cms.example.com"
+    app_url="$(public_url_for "$answer")"
+    if public_url_is_valid "$app_url"; then break; fi
+    warn "enter only the domain that points to this server, such as cms.example.com; http:// works only for localhost"
   done
-  app_url="$answer"
   site_address="$(site_address_for "$app_url")"
+}
+
+# Asks for the database: the one that this mode sets up on the given host, or an
+# existing one. Sets database_choice, database_url and postgres_password for the
+# caller.
+configure_database() {
+  local own="$1" host="$2"
+  choose "Database: $own PostgreSQL or existing URL" "$own" "$own" existing
+  database_choice="$answer"
+  if [[ "$database_choice" == "$own" ]]; then
+    postgres_password="$(random_hex)"
+    database_url="postgres://walnutcms:${postgres_password}@${host}:5432/walnutcms?sslmode=disable"
+    return
+  fi
+  while true; do
+    prompt_secret "Existing PostgreSQL DATABASE_URL"
+    if [[ "$answer" == postgres://* || "$answer" == postgresql://* ]]; then break; fi
+    warn "DATABASE_URL must start with postgres:// or postgresql://"
+  done
+  database_url="$answer"
 }
 
 issue_compose_setup_token() {
@@ -872,26 +1007,13 @@ install_compose() {
   local database_choice app_url site_address postgres_password="" database_url target_version
   target_version="$(initial_install_version)"
   install_release_bundle "$target_version"
-  prompt "Database: bundled PostgreSQL or existing URL" "bundled"
-  database_choice="$answer"
-  case "$database_choice" in
-    bundled)
-      postgres_password="$(random_hex)"
-      database_url="postgres://walnutcms:${postgres_password}@postgres:5432/walnutcms?sslmode=disable"
-      ;;
-    existing)
-      prompt_secret "Existing PostgreSQL DATABASE_URL"
-      database_url="$answer"
-      [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
-      ;;
-    *) die "choose bundled or existing" ;;
-  esac
+  configure_database bundled postgres
   configure_public_url
 
   install -d -m 0750 "$INSTALL_DIR"
   install_compose_manifests
 
-  local compose_env_tmp compose_files="$INSTALL_DIR/compose.yml"
+  local memory compose_env_tmp compose_files="$INSTALL_DIR/compose.yml"
   [[ "$database_choice" != bundled ]] || compose_files+=":$INSTALL_DIR/compose.postgres.yml"
   compose_files+=":$INSTALL_DIR/compose.updater.yml"
   compose_env_tmp="$(mktemp "$INSTALL_DIR/.env.tmp.XXXXXXXX")"
@@ -906,6 +1028,9 @@ install_compose() {
 	write_compose_env_value JWT_SECRET "$(random_hex)"
 	write_compose_env_value APP_ENCRYPTION_KEY "$(random_hex)"
 	write_compose_env_value PLUGIN_RUNNER_SECRET "$(random_hex)"
+	write_compose_env_value COMPOSE_PROFILES ""
+	if memory="$(process_memory_mb api)"; then write_compose_env_value WALNUTCMS_API_MEMORY "${memory}m"; fi
+	if memory="$(process_memory_mb worker)"; then write_compose_env_value WALNUTCMS_WORKER_MEMORY "${memory}m"; fi
 	# The updater reads these. Each update first saves an encrypted backup.
 	write_compose_env_value WALNUTCMS_INSTALL_DIR "$INSTALL_DIR"
 	[[ -z "${WALNUTCMS_UPDATE_URL:-}" ]] || write_compose_env_value WALNUTCMS_UPDATE_URL "$UPDATE_URL"
@@ -923,6 +1048,7 @@ install_compose() {
   log "Pulling and starting WalnutCMS"
   resume_compose_install
   log "To update this server later, open Settings > Updates, or run: sudo bash install.sh upgrade"
+  log "Sidecar plugins are off. To use them, turn them on in Plugins, or run: sudo bash install.sh plugins on"
 }
 
 is_debian_family() (
@@ -1202,7 +1328,13 @@ ensure_native_account() {
 }
 
 install_native_app_units() {
+  local memory
   install -m 0644 "$tmp_dir/deploy/walnutcms-api.service" /etc/systemd/system/walnutcms-api.service || return 1
+  # On a very small server, the share that the unit gives the API is too little
+  # to start.
+  if memory="$(process_memory_mb api)" && ((memory * 100 / 25 > $(meminfo_mb MemTotal))); then
+    sed -i "s/^MemoryMax=.*/MemoryMax=${memory}M/" /etc/systemd/system/walnutcms-api.service || return 1
+  fi
   install -m 0644 "$tmp_dir/deploy/walnutcms-worker.service" /etc/systemd/system/walnutcms-worker.service || return 1
   install -m 0644 "$tmp_dir/deploy/walnutcms-migrate.service" /etc/systemd/system/walnutcms-migrate.service || return 1
   install -m 0644 "$tmp_dir/deploy/walnutcms-plugin-runner.service" /etc/systemd/system/walnutcms-plugin-runner.service || return 1
@@ -1302,6 +1434,7 @@ install_compose_app_manifests() {
 }
 
 install_compose_manifests() {
+  keep_compose_plugins_on || return 1
   install_compose_app_manifests || return 1
   install -m 0644 "$tmp_dir/deploy/compose.updater.yml" "$INSTALL_DIR/compose.updater.yml" || return 1
   if [[ -f "$tmp_dir/deploy/update-public-key.pem" && ! -f "$INSTALL_DIR/update-public-key.pem" ]]; then
@@ -1311,7 +1444,26 @@ install_compose_manifests() {
   # not see one that replaces it.
   cat -- "$tmp_dir/deploy/Caddyfile" > "$INSTALL_DIR/Caddyfile" || return 1
   chmod 0644 "$INSTALL_DIR/Caddyfile" || return 1
-  ensure_compose_plugin_runner_secret || return 1
+  # Installations from before the plugin runner have no runner secret. The
+  # secret only authenticates the runner, so generating one never changes
+  # existing data.
+  ensure_compose_env_value PLUGIN_RUNNER_SECRET "$(random_hex)" || return 1
+  local memory
+  if memory="$(process_memory_mb api)"; then ensure_compose_env_value WALNUTCMS_API_MEMORY "${memory}m" || return 1; fi
+  if memory="$(process_memory_mb worker)"; then ensure_compose_env_value WALNUTCMS_WORKER_MEMORY "${memory}m" || return 1; fi
+}
+
+# Up to v1.0.0-beta.1 the plugin services always ran. An upgrade from such a
+# release keeps them running.
+keep_compose_plugins_on() {
+  local profiles
+  [[ -f "$INSTALL_DIR/.env" && -f "$INSTALL_DIR/compose.yml" ]] || return 0
+  grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml" && return 0
+  if ! profiles="$(read_compose_env_value COMPOSE_PROFILES)"; then
+    set_compose_env_value COMPOSE_PROFILES plugins
+  elif [[ -n "$profiles" ]] && ! compose_plugin_profile_active; then
+    set_compose_env_value COMPOSE_PROFILES "$profiles,plugins"
+  fi
 }
 
 # append_env_line prints a file followed by one more line, adding the
@@ -1325,20 +1477,23 @@ append_env_line() {
   printf '%s\n' "$line"
 }
 
-# Installations from before the plugin runner have no runner secret. The
-# secret only authenticates the runner, so generating one never changes
-# existing data.
-ensure_compose_plugin_runner_secret() {
-  local temporary
+# Adds a setting to the Compose environment file unless it names it already.
+ensure_compose_env_value() {
   [[ -f "$INSTALL_DIR/.env" ]] || return 0
-  read_compose_env_value PLUGIN_RUNNER_SECRET >/dev/null && return 0
+  read_compose_env_value "$1" >/dev/null && return 0
+  set_compose_env_value "$1" "$2"
+}
+
+set_compose_env_value() {
+  local key="$1" value="$2" temporary
   temporary="$(mktemp "$INSTALL_DIR/.env.tmp.XXXXXXXX")" || return 1
-  if ! append_env_line "$INSTALL_DIR/.env" "$(write_compose_env_value PLUGIN_RUNNER_SECRET "$(random_hex)")" > "$temporary"; then
+  if ! { awk -v key="$key=" 'index($0, key) != 1' "$INSTALL_DIR/.env" > "$temporary" \
+    && write_compose_env_value "$key" "$value" >> "$temporary" \
+    && chmod 0600 "$temporary" \
+    && mv -f -- "$temporary" "$INSTALL_DIR/.env"; }; then
     rm -f -- "$temporary"
     return 1
   fi
-  chmod 0600 "$temporary" || return 1
-  mv -f -- "$temporary" "$INSTALL_DIR/.env"
 }
 
 # ensure_native_plugin_runner prepares the plugin runner's account and its
@@ -1373,32 +1528,95 @@ ensure_native_plugin_runner() {
 }
 
 # Sidecar plugins are optional: a runner that fails to start leaves the CMS
-# running and shows on the plugins page. The installer enables the services
-# only the first time it sets them up. After that an admin may have disabled
-# them on purpose, so later runs restart only the units that are still
-# enabled and never turn a disabled one back on.
-start_native_plugin_services() {
+# running and shows on the plugins page. An admin turns the services on, so
+# the installer restarts only the ones that are on.
+restart_native_plugin_services() {
   local unit enabled=()
-  if [[ -f "$PLUGIN_SERVICES_FILE" ]]; then
-    for unit in walnutcms-plugin-egress.service walnutcms-plugin-runner.service; do
-      if systemctl is-enabled --quiet "$unit"; then
-        enabled+=("$unit")
-      fi
-    done
-    if (( ${#enabled[@]} > 0 )) && ! systemctl restart "${enabled[@]}"; then
-      warn "the sidecar plugin services did not restart; the CMS runs without them (systemctl status walnutcms-plugin-runner.service)"
+  for unit in "${NATIVE_PLUGIN_UNITS[@]}"; do
+    if systemctl is-enabled --quiet "$unit"; then
+      enabled+=("$unit")
     fi
-    return 0
+  done
+  if (( ${#enabled[@]} > 0 )) && ! systemctl restart "${enabled[@]}"; then
+    warn "the sidecar plugin services did not restart; the CMS runs without them (systemctl status walnutcms-plugin-runner.service)"
   fi
-  if ! {
-    systemctl enable walnutcms-plugin-egress.service walnutcms-plugin-runner.service \
-      && systemctl restart walnutcms-plugin-egress.service walnutcms-plugin-runner.service
-  }; then
-    warn "the sidecar plugin services did not start; the CMS runs without them (systemctl status walnutcms-plugin-runner.service)"
-    return 0
-  fi
-  if ! printf 'yes\n' > "$PLUGIN_SERVICES_FILE"; then
-    warn "could not record that the sidecar plugin services were enabled; the next upgrade enables them again"
+}
+
+# Lists the active profiles, one per line. Compose ignores spaces around them.
+compose_profiles() {
+  { read_compose_env_value COMPOSE_PROFILES || true; } | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d'
+}
+
+compose_plugin_profile_active() {
+  [[ $'\n'"$(compose_profiles)"$'\n' == *$'\nplugins\n'* ]]
+}
+
+compose_profiles_without_plugins() {
+  compose_profiles | awk '$0 != "plugins"' | paste -sd, -
+}
+
+remove_compose_plugins() {
+  COMPOSE_PROFILES=plugins compose rm --stop --force plugin-egress plugin-runner
+}
+
+# The updater does the same for the Plugins page (plugin_services.go).
+plugins_command() {
+  local state="${1,,}" mode profiles previous
+  [[ "$state" == on || "$state" == off ]] || { usage; die "choose plugins on or plugins off"; }
+  mode="$(detect_existing_mode || true)"
+  case "$mode" in
+    compose)
+      grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml" \
+        || die "the installed release always runs its plugin services; upgrade it first"
+      profiles="$(compose_profiles_without_plugins)"
+      previous="$(plugins_state compose)"
+      if [[ "$state" == on ]]; then
+        set_compose_env_value COMPOSE_PROFILES "${profiles:+$profiles,}plugins" || die "could not change $INSTALL_DIR/.env"
+        if ! compose up -d --no-deps plugin-egress plugin-runner; then
+          if [[ "$previous" == off ]]; then
+            # One of the two may be running.
+            remove_compose_plugins || true
+            set_compose_env_value COMPOSE_PROFILES "$profiles" || true
+          fi
+          die "the plugin services did not start"
+        fi
+      else
+        remove_compose_plugins || die "the plugin services did not stop"
+        set_compose_env_value COMPOSE_PROFILES "$profiles" || die "could not change $INSTALL_DIR/.env"
+      fi
+      ;;
+    native)
+      if [[ "$state" == on ]]; then
+        previous="$(plugins_state native)"
+        if ! systemctl enable --now "${NATIVE_PLUGIN_UNITS[@]}"; then
+          # systemd enables units before it starts them, and keeps retrying.
+          [[ "$previous" == on ]] || systemctl disable --now "${NATIVE_PLUGIN_UNITS[@]}" || true
+          die "the plugin services did not start"
+        fi
+      else
+        systemctl disable --now "${NATIVE_PLUGIN_UNITS[@]}" || die "the plugin services did not stop"
+      fi
+      ;;
+    *) die "no WalnutCMS installation was found" ;;
+  esac
+  log "Sidecar plugins are $state"
+}
+
+reset_password_command() {
+  local email="$1" mode version
+  [[ -n "$email" ]] || { usage; die "enter the email address of the account"; }
+  mode="$(detect_existing_mode || true)"
+  case "$mode" in
+    compose) version="$(read_compose_env_value WALNUTCMS_VERSION || true)" ;;
+    native) version="$(installed_native_version)" ;;
+    *) die "no WalnutCMS installation was found" ;;
+  esac
+  # The first release has no such command and would start a server instead.
+  [[ "$version" != v1.0.0-beta.1 ]] || die "$version cannot do this; upgrade it first"
+  if [[ "$mode" == compose ]]; then
+    compose run --rm -T --no-deps api user reset-password "$email"
+  else
+    native_command user reset-password "$email"
   fi
 }
 
@@ -1566,7 +1784,10 @@ resume_native_install() {
       || die "could not start the native services with the preserved release"
     wait_for_native_services_ready \
       || die "the native services did not become ready; the migrated checkpoint was preserved"
-    start_native_plugin_services
+    if [[ -f "$PLUGIN_SERVICES_FILE" ]]; then
+      systemctl enable "${NATIVE_PLUGIN_UNITS[@]}" || warn "could not turn the plugin services on again"
+    fi
+    restart_native_plugin_services
     persist_install_phase services-started
     phase=services-started
   else
@@ -1580,6 +1801,9 @@ resume_native_install() {
   fi
   persist_private_value "$INSTALL_STATE_FILE" awaiting-claim
   start_native_updater || die "could not start the native update service"
+  if ! systemctl is-enabled --quiet walnutcms-plugin-runner.service; then
+    log "Sidecar plugins are off. To use them, turn them on in Plugins, or run: sudo bash install.sh plugins on"
+  fi
 }
 
 install_native() {
@@ -1602,31 +1826,15 @@ install_native() {
   apt_update || die "could not refresh the package lists"
   apt_get install -y bzip2 ca-certificates curl postgresql-client
 
-  local database_choice database_url postgres_password="" proxy_choice app_url site_address bind_address target_version
+  local database_choice database_url postgres_password="" app_url site_address target_version
+  local bind_address=0.0.0.0 proxy_hops=0
   target_version="$(initial_install_version)"
-  prompt "Database: local PostgreSQL or existing URL" "local"
-  database_choice="$answer"
-  case "$database_choice" in
-    local)
-      postgres_password="$(random_hex)"
-      database_url="postgres://walnutcms:${postgres_password}@127.0.0.1:5432/walnutcms?sslmode=disable"
-      ;;
-    existing)
-      prompt_secret "Existing PostgreSQL DATABASE_URL"
-      database_url="$answer"
-      [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
-      ;;
-    *) die "choose local or existing" ;;
-  esac
-  prompt "Configure Caddy reverse proxy and HTTPS" "yes"
-  proxy_choice="$answer"
-  configure_public_url
-  bind_address=0.0.0.0
-  if [[ "$proxy_choice" == yes ]]; then
+  configure_database local 127.0.0.1
+  if confirm "Configure Caddy reverse proxy and HTTPS" yes; then
     bind_address=127.0.0.1
-  elif [[ "$proxy_choice" != no ]]; then
-    die "choose yes or no for Caddy"
+    proxy_hops=1
   fi
+  configure_public_url
 
   install -d -m 0750 "$CONFIG_DIR"
   local native_env_tmp
@@ -1649,7 +1857,7 @@ install_native() {
     write_env_value PLUGIN_DIR "$STATE_DIR/plugins"
     write_env_value LOCAL_STORAGE_DIR "$STATE_DIR/media"
     write_env_value PLUGIN_RUNNER_SECRET "$(random_hex)"
-    write_env_value TRUSTED_PROXY_HOPS "$([[ "$proxy_choice" == yes ]] && printf 1 || printf 0)"
+    write_env_value TRUSTED_PROXY_HOPS "$proxy_hops"
   } > "$native_env_tmp"
   chmod 0600 "$native_env_tmp"
   mv -f -- "$native_env_tmp" "$ENV_FILE"
@@ -1697,9 +1905,10 @@ install_command() {
   if [[ -z "$mode" ]]; then
     command -v docker >/dev/null 2>&1 || is_debian_family \
       || die "this system needs Docker first; install it from $DOCKER_HELP_URL and run the installer again"
-    prompt "Deployment mode: compose or native" "compose"
+    choose "Deployment mode: compose or native" compose compose native
     mode="$answer"
   fi
+  prepare_server_memory
   case "$mode" in
     compose) install_compose ;;
     native) install_native ;;
@@ -1857,7 +2066,7 @@ resume_native_upgrade() {
       || die "could not start upgraded native release $target_version"
     wait_for_native_services_ready \
       || die "upgraded native release $target_version did not become ready; the migrated checkpoint was preserved"
-    start_native_plugin_services
+    restart_native_plugin_services
     persist_upgrade_phase services-started
     phase=services-started
   else
@@ -1898,6 +2107,8 @@ sync_deploy_command() {
     compose:full) install_compose_manifests || die "could not install the Compose manifests" ;;
     compose:application) install_compose_app_manifests || die "could not install the Compose manifests" ;;
     native:full)
+      # The v1.0.0-beta.1 controller installs a binary that only root can run.
+      chmod 0755 "$BIN_PATH" || die "could not make $BIN_PATH executable"
       install_native_units || die "could not install the native systemd units"
       resume_native_proxy || die "could not update the native proxy configuration"
       ;;
@@ -1922,6 +2133,7 @@ upgrade_command() {
   # Validate install completion before selected_upgrade_version can create a
   # target checkpoint or any runtime phase can be skipped.
   require_completed_install_for_upgrade
+  prepare_server_memory
   case "$mode" in
     compose)
 	  resume_compose_upgrade
@@ -1966,11 +2178,37 @@ repair_command() {
   log "Repair complete"
 }
 
+memory_limit() {
+  local mode="$1" role="$2" limit
+  if [[ "$mode" == compose ]]; then
+    limit="$(read_compose_env_value "WALNUTCMS_${role^^}_MEMORY" || true)"
+  else
+    limit="$(systemctl show --property=MemoryMax --value "walnutcms-$role.service" 2>/dev/null || true)"
+    if [[ "$limit" =~ ^[0-9]+$ ]]; then limit="$((limit / 1048576)) MB"; else limit=""; fi
+  fi
+  printf '%s' "${limit:-none}"
+}
+
+plugins_state() {
+  if [[ "$1" == native ]]; then
+    systemctl is-enabled --quiet walnutcms-plugin-runner.service && printf on || printf off
+  elif compose_plugin_profile_active \
+    || ! grep -q "$COMPOSE_PLUGIN_PROFILE" "$INSTALL_DIR/compose.yml"; then
+    printf on
+  else
+    printf off
+  fi
+}
+
 status_command() {
   local mode
   mode="$(detect_existing_mode || true)"
   [[ -n "$mode" ]] || die "no WalnutCMS installation was found"
   printf 'Installation mode: %s\n' "$mode"
+  printf 'Memory: %s MB, %s MB available\n' "$(meminfo_mb MemTotal)" "$(meminfo_mb MemAvailable)"
+  printf 'Swap: %s MB, %s MB free\n' "$(meminfo_mb SwapTotal)" "$(meminfo_mb SwapFree)"
+  printf 'Memory limits: API %s, worker %s\n' "$(memory_limit "$mode" api)" "$(memory_limit "$mode" worker)"
+  printf 'Sidecar plugins: %s\n' "$(plugins_state "$mode")"
   case "$mode" in
     compose)
       compose ps
@@ -1989,7 +2227,7 @@ uninstall_command() {
   local mode
   mode="$(detect_existing_mode || true)"
   [[ -n "$mode" ]] || die "no WalnutCMS installation was found"
-  confirm "Stop and remove WalnutCMS services? Configuration, database, and state data will be preserved. Type yes" || die "uninstall cancelled"
+  confirm "Stop and remove WalnutCMS services? Configuration, database, and state data will be preserved" || die "uninstall cancelled"
   case "$mode" in
     compose)
       persist_install_phase configured
@@ -2003,9 +2241,14 @@ uninstall_command() {
       selected_install_version native >/dev/null
       persist_install_phase database-ready
       persist_private_value "$INSTALL_STATE_FILE" uninstalled
-      systemctl disable --now walnutcms-plugin-runner.service walnutcms-plugin-egress.service 2>/dev/null || true
+      if systemctl is-enabled --quiet walnutcms-plugin-runner.service; then
+        printf 'yes\n' > "$PLUGIN_SERVICES_FILE"
+      else
+        rm -f -- "$PLUGIN_SERVICES_FILE"
+      fi
+      systemctl disable --now "${NATIVE_PLUGIN_UNITS[@]}" 2>/dev/null || true
       systemctl disable --now walnutcms-api.service walnutcms-worker.service walnutcms-updater.socket walnutcms-updater.service 2>/dev/null || true
-      rm -f -- /etc/systemd/system/walnutcms-plugin-runner.service /etc/systemd/system/walnutcms-plugin-egress.service "$PLUGIN_SERVICES_FILE"
+      rm -f -- /etc/systemd/system/walnutcms-plugin-runner.service /etc/systemd/system/walnutcms-plugin-egress.service
       rm -f -- /etc/systemd/system/walnutcms-api.service /etc/systemd/system/walnutcms-worker.service /etc/systemd/system/walnutcms-migrate.service /etc/systemd/system/walnutcms-updater.service /etc/systemd/system/walnutcms-updater.socket "$BIN_PATH" "$CONTROLLER_BIN_PATH" "$UPDATER_INSTALLER_PATH"
       systemctl daemon-reload
       warn "preserved $ENV_FILE, $STATE_DIR, PostgreSQL, and Caddy; rerun install to restore this configuration"
@@ -2018,7 +2261,7 @@ main() {
   [[ "$command" != -h && "$command" != --help ]] || { usage; exit 0; }
   require_root "$command"
   case "$command" in
-    install|upgrade|repair|uninstall|sync-deploy) acquire_install_lock ;;
+    install|upgrade|repair|uninstall|sync-deploy|plugins) acquire_install_lock ;;
   esac
   case "$command" in
     install) install_command ;;
@@ -2027,6 +2270,8 @@ main() {
     status) status_command ;;
     uninstall) uninstall_command ;;
     sync-deploy) sync_deploy_command ;;
+    plugins) plugins_command "${2:-}" ;;
+    reset-password) reset_password_command "${2:-}" ;;
     *) usage; die "unknown command: $command" ;;
   esac
 }

@@ -10,6 +10,11 @@ services:
     # After a rollback the updater stays on the newer release.
     image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_UPDATER_VERSION:-${WALNUTCMS_VERSION:-latest}}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     init: true
     user: "0:0"
     command: ["update-agent"]

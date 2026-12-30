@@ -200,7 +200,7 @@ func (e *TestEnv) ResetDB() error {
 		return err
 	}
 
-	services.ResetSiteLocaleCacheForTests()
+	services.FlushSiteLocaleCache()
 	services.ResetSettingsForTests()
 	if err := services.GetSettings().LoadAll(); err != nil {
 		return err

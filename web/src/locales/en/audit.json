@@ -45,7 +45,10 @@
     "webhook": "Webhook",
     "webhook_delivery": "Webhook delivery",
     "backup": "Backup",
-    "plugin": "Plugin"
+    "plugin": "Plugin",
+    "plugin_services": "Plugin services",
+    "password_reset_link": "Password reset link",
+    "system_update": "System update"
   },
   "entityNouns": {
     "content": "content",
@@ -66,7 +69,10 @@
     "webhook": "webhook",
     "webhook_delivery": "webhook delivery",
     "backup": "backup",
-    "plugin": "plugin"
+    "plugin": "plugin",
+    "plugin_services": "plugin services",
+    "password_reset_link": "password reset link",
+    "system_update": "system update"
   },
   "target": "{{entity}} “{{label}}”",
   "events": {

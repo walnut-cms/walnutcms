@@ -1,7 +1,7 @@
-import { ShieldWarning } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { RunnerWarning } from '@/components/plugins/RunnerWarning';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -13,7 +13,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Notice } from '@/components/ui/notice';
 import { StatusBadge } from '@/components/ui/status-badge';
 import {
   useApproveSidecar,
@@ -191,17 +190,7 @@ export function SidecarPermissionsDialog({
           </p>
 
           {pending && warnings.length > 0 && (
-            <Notice tone="warning">
-              <ShieldWarning />
-              <div className="space-y-1">
-                <p className="font-medium">{t('permissions.serverLimits')}</p>
-                <ul className="space-y-1">
-                  {warnings.map((warning) => (
-                    <li key={warning.code}>{warning.message}</li>
-                  ))}
-                </ul>
-              </div>
-            </Notice>
+            <RunnerWarning warnings={warnings} />
           )}
 
           {pending && (

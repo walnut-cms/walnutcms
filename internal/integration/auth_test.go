@@ -1477,3 +1477,36 @@ func TestRegistrationRequiresAdminApprovalBeforeFirstLogin(t *testing.T) {
 		t.Fatalf("expected approved account login to succeed, got %d: %s", approved.Code, approved.Body.String())
 	}
 }
+
+func TestPasswordResetLinkFromTheServer(t *testing.T) {
+	env, fixtures := setupSeed(t)
+
+	link, expiresAt, err := services.CreatePasswordResetLink(" "+strings.ToUpper(fixtures.SuperAdmin.Email)+" ", "https://cms.example.com/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, found := strings.CutPrefix(link, "https://cms.example.com/reset-password?token=")
+	if !found || !expiresAt.After(time.Now()) {
+		t.Fatalf("link = %q, expires %s", link, expiresAt)
+	}
+	body := map[string]string{"token": token, "password": "replacement-password-123"}
+	if response := env.Request(t, http.MethodPost, "/api/auth/reset-password", body, nil); response.Code != http.StatusOK {
+		t.Fatalf("first use: %d %s", response.Code, response.Body.String())
+	}
+	if response := env.Request(t, http.MethodPost, "/api/auth/reset-password", body, nil); response.Code != http.StatusBadRequest {
+		t.Fatalf("second use: %d %s", response.Code, response.Body.String())
+	}
+
+	if _, _, err := services.CreatePasswordResetLink("nobody@example.com", "https://cms.example.com"); err == nil || !strings.Contains(err.Error(), fixtures.SuperAdmin.Email) {
+		t.Fatalf("an unknown address should name the super admins: %v", err)
+	}
+	if _, _, err := services.CreatePasswordResetLink(fixtures.DisabledUser.Email, "https://cms.example.com"); err == nil || !strings.Contains(err.Error(), "deactivated") {
+		t.Fatalf("a deactivated account: %v", err)
+	}
+	if err := env.DB.Model(&models.User{}).Where("role = ?", models.RoleSuperAdmin).Update("is_active", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := services.CreatePasswordResetLink("nobody@example.com", "https://cms.example.com"); err == nil || !strings.Contains(err.Error(), "no active super admin") {
+		t.Fatalf("an unknown address without a super admin: %v", err)
+	}
+}

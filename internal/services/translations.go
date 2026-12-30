@@ -38,7 +38,7 @@ func (s *TranslationService) requireLocale(siteID string, locale string) error {
 }
 
 func (s *TranslationService) afterChange(siteID string) {
-	invalidatePublicResponseCaches(siteID)
+	InvalidatePublicResponses(siteID)
 }
 
 type TermTranslationInput struct {

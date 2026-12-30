@@ -13,14 +13,30 @@ x-app-environment: &app-environment
   # Assets of sites that use the local storage provider. API and worker share
   # this volume; back it up together with the database.
   LOCAL_STORAGE_DIR: /var/lib/walnutcms/media
-  DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-25}
-  DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-5}
+  # Empty: 4 connections per CPU core, at least 8 and at most 25.
+  DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-}
+  DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-}
   GRAPHQL_RATE_LIMIT_PER_MINUTE: ${GRAPHQL_RATE_LIMIT_PER_MINUTE:-120}
+
+# Docker keeps container logs forever unless they are limited.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# Docker 25 and later check every 5 seconds during the start period, so a long
+# interval does not delay startup.
+x-health-timing: &health-timing
+  interval: 30s
+  start_period: 60s
+  retries: 4
 
 x-app: &app
   image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
   restart: unless-stopped
   stop_grace_period: 45s
+  logging: *logging
   environment: *app-environment
   volumes:
     - plugins:/var/lib/walnutcms/plugins
@@ -37,6 +53,7 @@ services:
   migrate:
     image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
     restart: "no"
+    logging: *logging
     command: ["migrate"]
     environment: *app-environment
     security_opt:
@@ -51,19 +68,20 @@ services:
       <<: *app-environment
       PROCESS_ROLE: api
       INSTANCE_ID: compose-api
+      LOCAL_RESPONSE_CACHE_ENABLED: ${LOCAL_RESPONSE_CACHE_ENABLED:-true}
       # Authenticates the plugin-runner service. Only the API and the runner
       # hold it. Optional: without it the CMS runs normally and sidecar
       # plugins stay off.
       PLUGIN_RUNNER_SECRET: ${PLUGIN_RUNNER_SECRET:-}
+    # The installer sets both limits from the server's memory. 0 is no limit.
+    mem_limit: ${WALNUTCMS_API_MEMORY:-0}
     networks:
       - default
       - plugins
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/readyz"]
-      interval: 10s
+      <<: *health-timing
       timeout: 3s
-      retries: 12
-      start_period: 10s
 
   worker:
     <<: *app
@@ -73,20 +91,23 @@ services:
       PROCESS_ROLE: worker
       INSTANCE_ID: compose-worker
       WORKER_HEALTH_PORT: "8081"
+    mem_limit: ${WALNUTCMS_WORKER_MEMORY:-0}
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8081/readyz"]
-      interval: 10s
+      <<: *health-timing
       timeout: 3s
-      retries: 12
-      start_period: 10s
 
-  # Runs sidecar plugins. It holds no database URL or CMS secret, and sits
+  # Runs sidecar plugins, together with plugin-egress. Both are off unless
+  # COMPOSE_PROFILES in .env contains "plugins", which the Plugins page and
+  # `install.sh plugins on` set. It holds no database URL or CMS secret, and sits
   # only on the internal plugins network, so plugins reach nothing but the
   # CMS API and the egress proxy. Each run is further fenced with Landlock.
   plugin-runner:
+    profiles: ["plugins"]
     image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
     restart: unless-stopped
     stop_grace_period: 20s
+    logging: *logging
     command: ["plugin-runner"]
     environment:
       PLUGIN_RUNNER_CMS_URL: http://api:8080
@@ -124,8 +145,10 @@ services:
   # run token with the CMS and connects to public addresses on ports 80 and
   # 443 only.
   plugin-egress:
+    profiles: ["plugins"]
     image: ${WALNUTCMS_IMAGE:-registry.walnutcms.com/walnutcms}:${WALNUTCMS_VERSION:-latest}
     restart: unless-stopped
+    logging: *logging
     command: ["plugin-egress"]
     environment:
       PLUGIN_EGRESS_CMS_URL: http://api:8080
@@ -148,6 +171,7 @@ services:
   caddy:
     image: caddy:2.10-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?set CADDY_SITE_ADDRESS}
     ports:

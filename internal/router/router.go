@@ -42,10 +42,14 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 	r.Use(chimiddleware.RequestID)
 	trust := clientip.TrustConfig{}
 	graphQLQueryLimit := 120
+	dbConnections := 25
 	if cfg := services.GetConfig(); cfg != nil {
 		trust = cfg.ClientIPTrust()
 		if cfg.GraphQLRateLimitPerMinute > 0 {
 			graphQLQueryLimit = cfg.GraphQLRateLimitPerMinute
+		}
+		if cfg.DBMaxOpenConns > 0 {
+			dbConnections = cfg.DBMaxOpenConns
 		}
 		if cfg.PluginRunnerMode == config.PluginRunnerExternal {
 			runnerSecret = cfg.PluginRunnerSecret
@@ -156,6 +160,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 		r.Head("/media/{site}/*", publicAPI.ServeMedia)
 
 		r.Route("/v1/{site}", func(r chi.Router) {
+			r.Use(middleware.NewPublicAdmission(dbConnections).Handler)
 			// Active-site gate runs before protocol selection, API-key auth,
 			// cache, REST, GraphQL, and form submission.
 			r.Use(middleware.RequireActivePublicSiteWithCache(cacheMiddleware.LocalCacheEnabled()))
@@ -198,6 +203,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 					middleware.LimitRequestBody(middleware.MaxPublicBodyBytes),
 					middleware.RateLimit(20, time.Minute),
 					middleware.RequirePublicAPIProtocol(models.APIModeREST),
+					middleware.TakeTurnAfterBody,
 				).Post("/", publicAPI.SubmitForm)
 			})
 		})
@@ -284,6 +290,7 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 			r.With(middleware.RequireSuperAdmin).Get("/plugins", adminAPI.GetPlugins)
 			r.With(middleware.RequireSuperAdmin, middleware.RequireRecentReauthentication).Post("/plugins/sidecars/install", adminAPI.InstallSidecarPackage)
 			r.With(middleware.RequireSuperAdmin).Get("/plugins/runner", adminAPI.GetPluginRunnerStatus)
+			r.With(middleware.RequireSuperAdmin, middleware.RequireRecentReauthentication).Put("/plugins/runner", adminAPI.SetPluginServices)
 			r.With(middleware.RequireSuperAdmin).Get("/plugins/{id}", adminAPI.GetPlugin)
 			r.With(middleware.RequireSuperAdmin, middleware.RequireRecentReauthentication).Post("/plugins/{id}/approve", adminAPI.ApproveSidecar)
 			r.With(middleware.RequireSuperAdmin, middleware.RequireRecentReauthentication).Post("/plugins/{id}/revoke", adminAPI.RevokeSidecarApproval)
@@ -516,13 +523,13 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 	return r
 }
 
-// isAdminUploadRequest identifies the three multipart admin endpoints that
-// enforce their own larger limits in their handlers.
 // pluginRunRequestsPerMinute bounds one plugin run's API calls per API
 // replica. Importers batch their writes, so this is far above normal use and
 // only stops a runaway plugin from starving the CMS.
 const pluginRunRequestsPerMinute = 600
 
+// isAdminUploadRequest identifies the three multipart admin endpoints that
+// enforce their own larger limits in their handlers.
 func isAdminUploadRequest(r *http.Request) bool {
 	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/admin/"), "/")
 	parts := strings.Split(path, "/")

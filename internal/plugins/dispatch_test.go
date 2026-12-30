@@ -148,7 +148,7 @@ func TestIsolationNoticesExplainGaps(t *testing.T) {
 	for _, notice := range isolationNotices(models.PluginRunner{Mode: models.PluginRunnerModeEmbedded}, weak) {
 		codes[notice.Code] = true
 	}
-	for _, code := range []string{"embedded_runner", "secrets_exposed", "no_filesystem_fence", "no_network_fence", "shared_limits"} {
+	for _, code := range []string{"embedded_runner", "secrets_exposed", "no_filesystem_fence", "no_network_fence"} {
 		if !codes[code] {
 			t.Errorf("missing notice %q", code)
 		}

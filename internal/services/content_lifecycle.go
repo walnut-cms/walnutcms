@@ -514,11 +514,14 @@ func (s *ContentService) PublishScheduledEntries() error {
 				if err := tx.First(&contentType, "id = ?", scheduledEntry.ContentTypeID).Error; err != nil {
 					return err
 				}
-				return s.recordEntryEvents(tx, scheduledEntry, contentType, &version, lifecycleStageScheduled, webhooksvc.EventWorkflowStageChange, webhooksvc.EventContentPublished)
+				if err := s.recordEntryEvents(tx, scheduledEntry, contentType, &version, lifecycleStageScheduled, webhooksvc.EventWorkflowStageChange, webhooksvc.EventContentPublished); err != nil {
+					return err
+				}
+				return announcePublicChange(tx, scheduledEntry.SiteID)
 			}); err != nil {
 				publishErrors = append(publishErrors, fmt.Errorf("publish scheduled entry %s: %w", entryID, err))
 			} else if publishedSiteID != "" {
-				invalidatePublicResponseCaches(publishedSiteID)
+				invalidateLocalPublicResponses(publishedSiteID)
 			}
 		}
 

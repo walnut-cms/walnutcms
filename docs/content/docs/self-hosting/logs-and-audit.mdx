@@ -9,7 +9,9 @@ icon: FileText
 The API and worker processes write structured logs to standard error. Each log
 line includes a level, a message, and named fields such as `plugin_id`,
 `request_id`, and `error`. Every HTTP request is logged with its method, path,
-status, duration, and request ID. Set `LOG_FORMAT=json` if you ship logs to a
+status, duration, and request ID. Successful health checks and plugin runner
+requests arrive every few seconds, so they are logged only at the `debug` level.
+Set `LOG_FORMAT=json` if you ship logs to a
 log collector or search tool.
 
 Log lines meant for monitoring and alerts include a stable `event` field, such

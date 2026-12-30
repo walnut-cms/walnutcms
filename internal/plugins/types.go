@@ -165,6 +165,16 @@ type RunnerStatus struct {
 	Online   bool              `json:"online"`
 	Runners  []RunnerSummary   `json:"runners"`
 	Warnings []IsolationNotice `json:"warnings"`
+	// Services is set where an administrator can turn the plugin services on
+	// and off: installations made with the installer.
+	Services *RunnerServices `json:"services,omitempty"`
+}
+
+type RunnerServices struct {
+	Enabled bool `json:"enabled"`
+	// Command changes the setting on the server. It is empty when the
+	// dashboard can do it.
+	Command string `json:"command,omitempty"`
 }
 
 type RunnerSummary struct {
@@ -181,6 +191,9 @@ type RunnerSummary struct {
 	StartedAt  time.Time             `json:"started_at"`
 	LastSeenAt time.Time             `json:"last_seen_at"`
 }
+
+// NoticeRunnerOffline means no runner is connected.
+const NoticeRunnerOffline = "runner_offline"
 
 type IsolationNotice struct {
 	Code    string `json:"code"`

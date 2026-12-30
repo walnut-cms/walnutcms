@@ -40,9 +40,7 @@ func (h *Handler) UpdateAPIBehavior(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if cache := middleware.GetCache(); cache != nil {
-		cache.Flush()
-	}
+	services.FlushPublicResponses()
 
 	response.JSON(w, http.StatusOK, services.APIBehavior{
 		DefaultMode: services.GetDefaultAPIMode(),
@@ -77,8 +75,8 @@ func (h *Handler) UpdateSiteAPIBehavior(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	middleware.InvalidateSiteResponseCache(site.ID)
 	middleware.InvalidatePublicSiteCache(site.ID)
+	middleware.InvalidateSiteResponseCache(site.ID)
 
 	response.JSON(w, http.StatusOK, siteAPIBehaviorResponse(r, site))
 }
@@ -109,7 +107,7 @@ func (h *Handler) CreateAPICachePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	flushCacheForPolicy(policy)
+	flushCacheForPolicies(policy)
 	response.JSON(w, http.StatusCreated, policy)
 }
 
@@ -153,9 +151,7 @@ func (h *Handler) DeleteAPICachePolicy(w http.ResponseWriter, r *http.Request) {
 		response.InternalError(w, "Failed to delete API cache policy")
 		return
 	}
-	if cache := middleware.GetCache(); cache != nil {
-		cache.Flush()
-	}
+	services.FlushPublicResponses()
 	response.NoContent(w)
 }
 
@@ -175,28 +171,11 @@ func siteAPIBehaviorResponse(r *http.Request, site *models.Site) services.SiteAP
 	}
 }
 
-func flushCacheForPolicy(policy *models.APICachePolicy) {
-	cache := middleware.GetCache()
-	if cache == nil {
-		return
-	}
-	if policy.SiteID != nil {
-		middleware.InvalidateSiteResponseCache(*policy.SiteID)
-		return
-	}
-	cache.Flush()
-}
-
 func flushCacheForPolicies(policies ...*models.APICachePolicy) {
-	cache := middleware.GetCache()
-	if cache == nil {
-		return
-	}
-
 	siteIDs := make(map[string]struct{})
 	for _, policy := range policies {
 		if policy == nil || policy.SiteID == nil {
-			cache.Flush()
+			services.FlushPublicResponses()
 			return
 		}
 		siteIDs[*policy.SiteID] = struct{}{}

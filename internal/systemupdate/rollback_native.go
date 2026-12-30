@@ -88,6 +88,11 @@ func atomicInstallBinary(source, destination string) error {
 		return err
 	}
 	defer os.Remove(temporary)
+	// The service account runs this file, and the updater's umask hides new
+	// files from it.
+	if err := os.Chmod(temporary, 0755); err != nil {
+		return err
+	}
 	if err := os.Rename(temporary, destination); err != nil {
 		return err
 	}

@@ -3,8 +3,10 @@ package graphqlapi
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/extension"
 	"github.com/go-chi/chi/v5"
@@ -35,17 +37,29 @@ func publicContentComplexity(childComplexity int, _ string, limit *int, _ *int, 
 	return childComplexity + 1 + items/itemsPerComplexityPoint
 }
 
+// oneRootFieldAtATime keeps a request to one database connection, which is what
+// its turn stands for (middleware.PublicAdmission). The library would otherwise
+// resolve every listing of a query at once and take the whole pool.
+func oneRootFieldAtATime(ctx context.Context, next graphql.RootResolver) graphql.Marshaler {
+	fields := ctx.Value(rootFieldsContextKey).(*sync.Mutex)
+	fields.Lock()
+	defer fields.Unlock()
+	return next(ctx)
+}
+
 func NewHandler(db *gorm.DB) http.Handler {
 	config := generated.Config{Resolvers: &Resolver{db: db}}
 	config.Complexity.Query.PublicContent = publicContentComplexity
 	server := handler.NewDefaultServer(generated.NewExecutableSchema(config))
 	server.Use(extension.FixedComplexityLimit(maxQueryComplexity))
+	server.AroundRootFields(oneRootFieldAtATime)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 		defer cancel()
 		ctx = context.WithValue(ctx, siteIDContextKey, chi.URLParam(r, "site"))
 		ctx = context.WithValue(ctx, requestContextKey, r)
+		ctx = context.WithValue(ctx, rootFieldsContextKey, new(sync.Mutex))
 		server.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

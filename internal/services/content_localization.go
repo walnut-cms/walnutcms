@@ -193,7 +193,7 @@ func (s *ContentService) UpdateContentTypeSettings(siteID string, typeKey string
 	if err != nil {
 		return nil, err
 	}
-	invalidatePublicResponseCaches(siteID)
+	InvalidatePublicResponses(siteID)
 	return s.GetContentType(siteID, typeKey)
 }
 

@@ -591,8 +591,8 @@ func (h *Handler) DeleteSite(w http.ResponseWriter, r *http.Request) {
 
 	middleware.MarkMutationAuditRecorded(r.Context())
 	middleware.InvalidatePublicSiteCache(siteID)
-	middleware.InvalidateSiteResponseCache(siteID)
 	services.InvalidateSiteLocaleCache(siteID)
+	middleware.InvalidateSiteResponseCache(siteID)
 	response.NoContent(w)
 }
 

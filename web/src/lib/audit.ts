@@ -49,6 +49,9 @@ export const AUDIT_ENTITY_TYPES = [
   'webhook_delivery',
   'backup',
   'plugin',
+  'plugin_services',
+  'password_reset_link',
+  'system_update',
 ] as const;
 
 /**

@@ -23,5 +23,8 @@ run `walnutcms migrate` first.
 Worker-only processes serve `/livez` and `/readyz` on `WORKER_HEALTH_PORT`
 (`8081` by default). They do not serve `/health`.
 
+The Compose setup checks each service every 30 seconds, and more often while it
+starts. Successful checks are logged only at the `debug` level.
+
 A failing plugin never makes the CMS unready. For metrics and alerts, see
 [Monitoring](/docs/self-hosting/monitoring).

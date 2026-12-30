@@ -53,6 +53,9 @@ func handleCommand(args []string) bool {
 	case "setup":
 		runSetupCommand(args[1:])
 		return true
+	case "user":
+		runUserCommand(args[1:])
+		return true
 	case "backup":
 		runBackupCommand(args[1:])
 		return true
@@ -204,6 +207,22 @@ func runSetupCommand(args []string) {
 	default:
 		logging.Fatal("usage: walnutcms setup status | walnutcms setup token create")
 	}
+}
+
+func runUserCommand(args []string) {
+	if len(args) != 2 || args[0] != "reset-password" {
+		logging.Fatal("usage: walnutcms user reset-password EMAIL")
+	}
+	runDatabaseCommand(func(cfg *config.Config) error {
+		link, expiresAt, err := services.CreatePasswordResetLink(args[1], cfg.AppURL)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Password reset link: %s\n", link)
+		fmt.Printf("Expires: %s\n", expiresAt.UTC().Format(time.RFC3339))
+		fmt.Println("The link works once. Anyone who has it can set this account's password.")
+		return nil
+	})
 }
 
 func runDatabaseCommand(command func(*config.Config) error) {
