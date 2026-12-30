@@ -19,8 +19,10 @@ Updating from the dashboard needs the
 and Docker Compose. Helm needs it set up separately. You can also upgrade from
 the command line with `sudo bash install.sh upgrade` or `helm upgrade`.
 
-The controller checks for a new version once a day. **Check for updates** looks
-right away.
+The controller checks for a new version every hour, and right after an update,
+rollback, or restore. **Check for updates** looks right away. When a newer
+release is out, super admins see it on the dashboard and a red dot on
+**Settings**.
 
 ## Stable and beta releases
 

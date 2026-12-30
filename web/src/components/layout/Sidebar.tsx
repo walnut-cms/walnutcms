@@ -43,8 +43,10 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useCompactLayout } from '@/hooks/useCompactLayout';
 import { useFlagPreference } from '@/hooks/usePreference';
 import { useSelectedSite, useSetSiteStore } from '@/hooks/useSites';
+import { useAvailableUpdate } from '@/hooks/useSystemUpdate';
 import { sentenceCase } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { NavDot } from './NavDot';
 import { navGroupLabelClassName, navItemClassName } from './navItem';
 import { type NavigationItem, useNavigation } from './navigation';
 import { QuickSearch } from './QuickSearch';
@@ -108,6 +110,7 @@ export function Sidebar({
     sites,
   } = useSelectedSite();
   const setSiteId = useSetSiteStore();
+  const availableUpdate = useAvailableUpdate();
   const {
     workspace,
     content,
@@ -179,11 +182,19 @@ export function Sidebar({
 
     const renderNavigationItem = (item: NavigationItem) => {
       const isActive = activePage?.href === item.href;
+      const notice =
+        item.href === '/settings' && availableUpdate
+          ? t('nav.updateAvailable')
+          : undefined;
 
       const link = (
         <Link
           to={item.href}
-          aria-label={isCollapsed ? item.name : undefined}
+          aria-label={
+            isCollapsed
+              ? [item.name, notice].filter(Boolean).join(' ')
+              : undefined
+          }
           aria-current={isActive ? 'page' : undefined}
           onClick={closeMobile}
           className={cn(
@@ -193,6 +204,13 @@ export function Sidebar({
         >
           <item.icon className="size-[18px] shrink-0" />
           {!isCollapsed && <span className="truncate">{item.name}</span>}
+          {notice && (
+            <NavDot
+              tone="danger"
+              label={notice}
+              className={isCollapsed ? 'absolute right-1.5 top-1.5' : undefined}
+            />
+          )}
         </Link>
       );
 

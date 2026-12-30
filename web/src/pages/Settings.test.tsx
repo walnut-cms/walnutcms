@@ -842,4 +842,52 @@ describe('Settings page', () => {
       }
     },
   );
+
+  it.each([
+    ['upgrade', false, 'Updated', 'Latest version'],
+    ['rollback', true, 'Rolled back', 'Latest version'],
+  ])(
+    'fills in the release check after a finished %s',
+    async (action, update_available, badge, label) => {
+      const finished = {
+        supported: true,
+        current_version: 'v1.2.0',
+        action,
+        phase: 'complete',
+        operation_id: 'operation-1',
+        update_available: false,
+      };
+      let requests = 0;
+      server.use(
+        http.get('/api/admin/system/update', () => {
+          requests += 1;
+          return HttpResponse.json({
+            data:
+              requests === 1
+                ? finished
+                : {
+                    ...finished,
+                    update_available,
+                    latest_version: 'v1.3.0',
+                    checked_at: '2026-01-01T00:00:00Z',
+                  },
+          });
+        }),
+      );
+      renderSettings('updates');
+      expect(await screen.findByText('Unknown')).toBeInTheDocument();
+      expect(
+        await screen.findByText('v1.3.0', undefined, { timeout: 8000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(
+        screen.getByText(badge, { selector: '[data-slot="status-badge"]' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('operation-1')).toBeInTheDocument();
+      expect(
+        screen.queryAllByRole('link', { name: /Updates.*update available/ }),
+      ).toHaveLength(update_available ? 1 : 0);
+    },
+    12_000,
+  );
 });

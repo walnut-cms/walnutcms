@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { useSystemUpdate } from '@/hooks/useSystemUpdate';
 import { i18n } from '@/i18n';
 import {
   api,
@@ -38,6 +39,7 @@ import {
   type SystemUpdateStatus,
 } from '@/lib/api';
 import { formatBytes, formatDateTime, formatLongDate } from '@/lib/format';
+import { queryKeys } from '@/lib/queryKeys';
 import { errorMessage } from '@/lib/utils';
 import { SettingRow, SettingsCard, SettingsCardFooter } from './SettingsCard';
 
@@ -92,6 +94,7 @@ function phaseLabel(status: SystemUpdateStatus) {
 function phaseTone(status: SystemUpdateStatus) {
   if (!status.supported || status.phase === 'failed') return 'danger' as const;
   if (activePhases.has(status.phase)) return 'info' as const;
+  if (status.phase === 'complete') return 'success' as const;
   if (status.update_available) return 'warning' as const;
   if (!status.checked_at && !status.latest_version) return 'neutral' as const;
   return 'success' as const;
@@ -103,15 +106,15 @@ export function SystemUpdateSettings() {
   const [reviewPlan, setReviewPlan] = useState<RollbackPlan | null>(null);
   const [requestedVersion, setRequestedVersion] = useState('');
   const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
-  const { data: status, isLoading } = useQuery({
-    queryKey: ['system-update'],
-    queryFn: () => api.get<SystemUpdateStatus>('/admin/system/update'),
+  const { data: status, isLoading } = useSystemUpdate({
     refetchInterval: (query) => {
       const current = query.state.data;
-      return current && activePhases.has(current.phase) ? 2000 : false;
+      // The controller is briefly away while it replaces itself.
+      if (!current) return 5000;
+      if (activePhases.has(current.phase)) return 2000;
+      // The controller looks for a newer release once an operation finishes.
+      return current.phase === 'complete' && !current.checked_at ? 5000 : false;
     },
-    retry: (failureCount) => failureCount < 120,
-    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10000),
   });
 
   const { data: rollbackTargets, isError: rollbackTargetsFailed } = useQuery({
@@ -156,7 +159,7 @@ export function SystemUpdateSettings() {
       api.post<SystemUpdateStatus>('/admin/system/release/resume', {
         operation_id: status?.operation_id,
       }),
-    onSuccess: (next) => queryClient.setQueryData(['system-update'], next),
+    onSuccess: (next) => queryClient.setQueryData(queryKeys.systemUpdate, next),
     onError: (error: Error) => toast.error(errorMessage(error)),
   });
 
@@ -167,7 +170,7 @@ export function SystemUpdateSettings() {
       }),
     onSuccess: (next) => {
       setConfirmRestoreOpen(false);
-      queryClient.setQueryData(['system-update'], next);
+      queryClient.setQueryData(queryKeys.systemUpdate, next);
     },
     onError: (error: Error) => toast.error(errorMessage(error)),
   });
@@ -180,7 +183,7 @@ export function SystemUpdateSettings() {
       }),
     onSuccess: (next) => {
       setConfirmRestoreOpen(false);
-      queryClient.setQueryData(['system-update'], next);
+      queryClient.setQueryData(queryKeys.systemUpdate, next);
     },
     onError: (error: Error) => toast.error(errorMessage(error)),
   });
@@ -193,7 +196,7 @@ export function SystemUpdateSettings() {
       }),
     onSuccess: (next) => {
       setReviewPlan(null);
-      queryClient.setQueryData(['system-update'], next);
+      queryClient.setQueryData(queryKeys.systemUpdate, next);
       toast.success(t('release.started'));
     },
     onError: (error: Error) => {
@@ -207,7 +210,7 @@ export function SystemUpdateSettings() {
     mutationFn: () =>
       api.post<SystemUpdateStatus>('/admin/system/update/check'),
     onSuccess: (next) => {
-      queryClient.setQueryData(['system-update'], next);
+      queryClient.setQueryData(queryKeys.systemUpdate, next);
       toast.success(
         next.update_available
           ? t('release.versionAvailable', { version: next.latest_version })
@@ -215,7 +218,7 @@ export function SystemUpdateSettings() {
       );
     },
     onError: (error: Error) => {
-      queryClient.invalidateQueries({ queryKey: ['system-update'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.systemUpdate });
       toast.error(errorMessage(error));
     },
   });
@@ -306,7 +309,7 @@ export function SystemUpdateSettings() {
         <div className="flex items-center gap-3 px-5 py-4 sm:px-6">
           {status.phase === 'failed' || !status.supported ? (
             <WarningCircle className="size-5 shrink-0 text-destructive" />
-          ) : status.update_available ? (
+          ) : status.update_available && status.phase !== 'complete' ? (
             <DownloadSimple className="size-5 shrink-0 text-warning" />
           ) : (
             <CheckCircle className="size-5 shrink-0 text-success" />
@@ -332,7 +335,7 @@ export function SystemUpdateSettings() {
             <dl className="grid gap-x-8 gap-y-3 px-5 py-4 text-sm sm:grid-cols-2 sm:px-6">
               <div>
                 <dt className="text-muted-foreground">
-                  {status.action === 'rollback'
+                  {status.action === 'rollback' && status.phase !== 'complete'
                     ? t('release.rollbackTarget')
                     : t('release.latestVersion')}
                 </dt>

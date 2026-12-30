@@ -56,6 +56,7 @@ type Agent struct {
 	manifest          *Manifest
 	restart           chan struct{}
 	restartOnce       sync.Once
+	checkRequested    chan struct{}
 	// controllerReplaced records that a release installed a new controller
 	// binary on disk while this process keeps running the previous one.
 	controllerReplaced atomic.Bool
@@ -112,8 +113,9 @@ func NewAgent(config AgentConfig) (*Agent, error) {
 			BaseURL: config.UpdateURL, PublicKey: config.PublicKey,
 			HTTPClient: config.HTTPClient, AllowInsecure: config.AllowInsecure,
 		},
-		status:  Status{CurrentVersion: config.CurrentVersion, Phase: PhaseIdle},
-		restart: make(chan struct{}),
+		status:         Status{CurrentVersion: config.CurrentVersion, Phase: PhaseIdle},
+		restart:        make(chan struct{}),
+		checkRequested: make(chan struct{}, 1),
 	}
 	if agent.deploymentMode() != "native" {
 		// Controller and CMS releases evolve independently. Discover the actual
@@ -276,7 +278,7 @@ func (a *Agent) Serve(listener net.Listener) error {
 	defer close(serveDone)
 	background, stopBackground := context.WithCancel(context.Background())
 	defer stopBackground()
-	go a.checkForUpdatesDaily(background)
+	go a.checkForUpdatesHourly(background)
 	go func() {
 		select {
 		case <-a.restart:

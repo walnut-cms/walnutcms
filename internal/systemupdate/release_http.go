@@ -93,7 +93,7 @@ func (a *Agent) handleResume(w http.ResponseWriter, r *http.Request) {
 		writeAgentError(w, 500, "operation_unavailable", err.Error())
 		return
 	}
-	a.status = Status{Supported: true, InstallationMode: a.deploymentMode(), CurrentVersion: a.config.CurrentVersion, Action: record.Plan.Action, JobID: jobID,
+	a.status = Status{Supported: true, InstallationMode: a.deploymentMode(), CurrentVersion: a.config.CurrentVersion, LatestVersion: record.Plan.TargetVersion, Action: record.Plan.Action, JobID: jobID,
 		OperationID: record.Plan.ID, Phase: PhaseStaging, ProgressURL: progressURL, Message: "Resuming the reviewed operation"}
 	err = a.persistLocked()
 	status := a.status

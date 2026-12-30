@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { NavDot } from '@/components/layout/NavDot';
 import {
   navGroupLabelClassName,
   navItemClassName,
@@ -46,18 +47,6 @@ export function groupSections<T extends { group: string }>(
   return groups;
 }
 
-function UnsavedDot() {
-  return (
-    <>
-      <span
-        aria-hidden="true"
-        className="ml-auto size-1.5 shrink-0 rounded-full bg-warning-solid"
-      />
-      <span className="sr-only">(unsaved changes)</span>
-    </>
-  );
-}
-
 /**
  * A section list: a grouped vertical nav on wide screens and a section
  * picker on narrow ones. Sections with unsaved edits carry a dot. Render it
@@ -68,12 +57,15 @@ export function SectionNav({
   currentId,
   hrefFor,
   label,
+  notices = {},
 }: {
   sections: readonly NavSection[];
   currentId: string;
   hrefFor: (sectionId: string) => string;
   /** What the sections belong to, such as "Settings". */
   label: string;
+  /** Sections that need attention, by ID, with the reason to read out. */
+  notices?: Partial<Record<string, string>>;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -100,6 +92,7 @@ export function SectionNav({
                   <SelectItem key={section.id} value={section.id}>
                     {section.label}
                     {hasUnsaved(section) && ` ${t('unsavedSuffix')}`}
+                    {notices[section.id] && ` ${notices[section.id]}`}
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -119,6 +112,7 @@ export function SectionNav({
               <div className="space-y-0.5">
                 {group.sections.map((section) => {
                   const isActive = section.id === currentId;
+                  const notice = notices[section.id];
                   return (
                     <Link
                       key={section.id}
@@ -128,7 +122,10 @@ export function SectionNav({
                     >
                       <section.icon className="size-4 shrink-0" />
                       <span className="truncate">{section.label}</span>
-                      {hasUnsaved(section) && <UnsavedDot />}
+                      {hasUnsaved(section) && (
+                        <NavDot tone="warning" label={t('unsavedSuffix')} />
+                      )}
+                      {notice && <NavDot tone="danger" label={notice} />}
                     </Link>
                   );
                 })}

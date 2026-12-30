@@ -33,4 +33,5 @@ export const queryKeys = {
   plugin: (id: string | null) => ['plugin', id] as const,
   pluginRuns: (id: string) => ['plugin-runs', id] as const,
   pluginRunner: ['plugin-runner'] as const,
+  systemUpdate: ['system-update'] as const,
 };

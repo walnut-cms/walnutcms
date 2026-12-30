@@ -118,4 +118,51 @@ describe('Dashboard page', () => {
     expect(await screen.findByText('Recent activity')).toBeInTheDocument();
     await waitFor(() => expect(auditRequests).toBe(1));
   });
+
+  it('tells a super admin about an available update', async () => {
+    server.use(
+      http.get('/api/admin/system/update', () =>
+        HttpResponse.json({
+          data: {
+            supported: true,
+            current_version: 'v1.2.0',
+            latest_version: 'v1.3.0',
+            update_available: true,
+            phase: 'available',
+            checked_at: '2026-01-01T00:00:00Z',
+          },
+        }),
+      ),
+    );
+    renderWithProviders(<Dashboard />, { initialSiteId: 'site-1' });
+    expect(
+      await screen.findByText('WalnutCMS v1.3.0 is available.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View update' })).toHaveAttribute(
+      'href',
+      '/settings/updates',
+    );
+  });
+
+  it('does not ask for updates for other users', async () => {
+    let requests = 0;
+    server.use(
+      http.get('/api/auth/me', () =>
+        HttpResponse.json({
+          id: 'user-1',
+          email: 'editor@example.com',
+          name: 'Editor',
+          role: 'admin',
+          is_active: true,
+        }),
+      ),
+      http.get('/api/admin/system/update', () => {
+        requests += 1;
+        return HttpResponse.json({ data: {} });
+      }),
+    );
+    renderWithProviders(<Dashboard />, { initialSiteId: 'site-1' });
+    expect(await screen.findByText(/Welcome back,/)).toBeInTheDocument();
+    expect(requests).toBe(0);
+  });
 });
