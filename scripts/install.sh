@@ -147,14 +147,14 @@ prompt_input() {
 # stops the installer and then resumes only the process it started. A subshell
 # would wait forever.
 prompt() {
-  local message="$1" default_value="${2:-}" input
+  local message="$1" default_value="${2:-}" hint="${3:-${2:-}}" input
   input="$(prompt_input)"
   if [[ -z "$input" ]]; then
     [[ -n "$default_value" ]] || die "interactive input is required for: $message"
     answer="$default_value"
     return
   fi
-  read -r -p "$message${default_value:+ [$default_value]}: " answer < "$input" || answer_unreadable
+  read -r -p "$message${hint:+ [$hint]}: " answer < "$input" || answer_unreadable
   answer="${answer:-$default_value}"
 }
 
@@ -164,7 +164,6 @@ prompt_secret() {
   [[ -n "$input" ]] || die "interactive input is required for: $message"
   read -r -s -p "$message: " answer < "$input" || answer_unreadable
   printf '\n' >&2
-  [[ -n "$answer" ]] || die "$message cannot be empty"
   [[ "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || die "$message contains a newline"
 }
 
@@ -173,9 +172,32 @@ answer_unreadable() {
   die "could not read an answer from the terminal; download the installer and run it again: curl -fsSLO $INSTALLER_URL && sudo bash install.sh"
 }
 
+# Asks until the reply is one of the options, by first letter or whole word, and
+# leaves that option in `answer`. An empty reply selects the default.
+choose() {
+  local message="$1" default_option="$2" option letter hint="" help=""
+  shift 2
+  for option in "$@"; do
+    letter="${option:0:1}"
+    help+="${help:+ or }$letter for $option"
+    [[ "$option" != "$default_option" ]] || letter="${letter^^}"
+    hint+="${hint:+/}$letter"
+  done
+  while true; do
+    prompt "$message" "$default_option" "$hint"
+    for option in "$@"; do
+      if [[ "${answer,,}" == "$option" || "${answer,,}" == "${option:0:1}" ]]; then
+        answer="$option"
+        return
+      fi
+    done
+    warn "enter $help"
+  done
+}
+
 confirm() {
-  prompt "$1" "no"
-  [[ "$answer" == "yes" ]]
+  choose "$1" "${2:-no}" yes no
+  [[ "$answer" == yes ]]
 }
 
 # Reads a value of /proc/meminfo in megabytes.
@@ -220,8 +242,8 @@ prepare_server_memory() {
     warn "this server has $memory MB of memory and no swap; run this command in a terminal to add a swap file"
     return 0
   fi
-  prompt "This server has $memory MB of memory and no swap. Add a 1 GB swap file, so that it survives short peaks" "yes"
-  [[ "${answer,,}" == yes || "${answer,,}" == y ]] || return 0
+  confirm "This server has $memory MB of memory and no swap. Add a 1 GB swap file, so that it survives short peaks" yes \
+    || return 0
   if create_swap_file; then
     log "Added a 1 GB swap file at $SWAP_FILE"
   else
@@ -381,6 +403,8 @@ release_older_than() {
 # stable one. Only an explicit WALNUTCMS_VERSION can select an older release.
 resolve_compose_version() {
   local requested="${WALNUTCMS_VERSION:-}" installed="${1:-}" channel="${WALNUTCMS_CHANNEL:-}" version
+  channel="${channel,,}"
+  [[ ! "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || requested="v$requested"
   if [[ -z "$channel" ]]; then
     channel=stable
     [[ "$installed" != *-* ]] || channel=beta
@@ -869,15 +893,47 @@ site_address_for() {
   printf '%s' "${url#https://}"
 }
 
+# Prints the public URL for a typed domain, which needs no scheme. Anything that
+# does not look like a domain is printed as it is, for public_url_is_valid.
+public_url_for() {
+  local url="${1,,}" domain='^[^/?#@:[:space:]]+\.[^/?#@:[:space:]]+(:[0-9]+)?/?$'
+  if public_url_is_valid "http://$url"; then
+    url="http://$url"
+  elif [[ "$url" =~ $domain ]]; then
+    url="https://$url"
+  fi
+  printf '%s' "$url"
+}
+
 # Sets app_url and site_address for the caller.
 configure_public_url() {
   while true; do
-    prompt "Public URL, for example https://cms.example.com"
-    if public_url_is_valid "$answer"; then break; fi
-    warn "enter https:// and a domain that points to this server, without a path; http:// works only for localhost"
+    prompt "Domain for the CMS, for example cms.example.com"
+    app_url="$(public_url_for "$answer")"
+    if public_url_is_valid "$app_url"; then break; fi
+    warn "enter only the domain that points to this server, such as cms.example.com; http:// works only for localhost"
   done
-  app_url="$answer"
   site_address="$(site_address_for "$app_url")"
+}
+
+# Asks for the database: the one that this mode sets up on the given host, or an
+# existing one. Sets database_choice, database_url and postgres_password for the
+# caller.
+configure_database() {
+  local own="$1" host="$2"
+  choose "Database: $own PostgreSQL or existing URL" "$own" "$own" existing
+  database_choice="$answer"
+  if [[ "$database_choice" == "$own" ]]; then
+    postgres_password="$(random_hex)"
+    database_url="postgres://walnutcms:${postgres_password}@${host}:5432/walnutcms?sslmode=disable"
+    return
+  fi
+  while true; do
+    prompt_secret "Existing PostgreSQL DATABASE_URL"
+    if [[ "$answer" == postgres://* || "$answer" == postgresql://* ]]; then break; fi
+    warn "DATABASE_URL must start with postgres:// or postgresql://"
+  done
+  database_url="$answer"
 }
 
 issue_compose_setup_token() {
@@ -951,20 +1007,7 @@ install_compose() {
   local database_choice app_url site_address postgres_password="" database_url target_version
   target_version="$(initial_install_version)"
   install_release_bundle "$target_version"
-  prompt "Database: bundled PostgreSQL or existing URL" "bundled"
-  database_choice="$answer"
-  case "$database_choice" in
-    bundled)
-      postgres_password="$(random_hex)"
-      database_url="postgres://walnutcms:${postgres_password}@postgres:5432/walnutcms?sslmode=disable"
-      ;;
-    existing)
-      prompt_secret "Existing PostgreSQL DATABASE_URL"
-      database_url="$answer"
-      [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
-      ;;
-    *) die "choose bundled or existing" ;;
-  esac
+  configure_database bundled postgres
   configure_public_url
 
   install -d -m 0750 "$INSTALL_DIR"
@@ -1518,7 +1561,7 @@ remove_compose_plugins() {
 
 # The updater does the same for the Plugins page (plugin_services.go).
 plugins_command() {
-  local state="$1" mode profiles previous
+  local state="${1,,}" mode profiles previous
   [[ "$state" == on || "$state" == off ]] || { usage; die "choose plugins on or plugins off"; }
   mode="$(detect_existing_mode || true)"
   case "$mode" in
@@ -1778,31 +1821,15 @@ install_native() {
   apt_update || die "could not refresh the package lists"
   apt_get install -y bzip2 ca-certificates curl postgresql-client
 
-  local database_choice database_url postgres_password="" proxy_choice app_url site_address bind_address target_version
+  local database_choice database_url postgres_password="" app_url site_address target_version
+  local bind_address=0.0.0.0 proxy_hops=0
   target_version="$(initial_install_version)"
-  prompt "Database: local PostgreSQL or existing URL" "local"
-  database_choice="$answer"
-  case "$database_choice" in
-    local)
-      postgres_password="$(random_hex)"
-      database_url="postgres://walnutcms:${postgres_password}@127.0.0.1:5432/walnutcms?sslmode=disable"
-      ;;
-    existing)
-      prompt_secret "Existing PostgreSQL DATABASE_URL"
-      database_url="$answer"
-      [[ "$database_url" == postgres://* || "$database_url" == postgresql://* ]] || die "DATABASE_URL must use postgres:// or postgresql://"
-      ;;
-    *) die "choose local or existing" ;;
-  esac
-  prompt "Configure Caddy reverse proxy and HTTPS" "yes"
-  proxy_choice="$answer"
-  configure_public_url
-  bind_address=0.0.0.0
-  if [[ "$proxy_choice" == yes ]]; then
+  configure_database local 127.0.0.1
+  if confirm "Configure Caddy reverse proxy and HTTPS" yes; then
     bind_address=127.0.0.1
-  elif [[ "$proxy_choice" != no ]]; then
-    die "choose yes or no for Caddy"
+    proxy_hops=1
   fi
+  configure_public_url
 
   install -d -m 0750 "$CONFIG_DIR"
   local native_env_tmp
@@ -1825,7 +1852,7 @@ install_native() {
     write_env_value PLUGIN_DIR "$STATE_DIR/plugins"
     write_env_value LOCAL_STORAGE_DIR "$STATE_DIR/media"
     write_env_value PLUGIN_RUNNER_SECRET "$(random_hex)"
-    write_env_value TRUSTED_PROXY_HOPS "$([[ "$proxy_choice" == yes ]] && printf 1 || printf 0)"
+    write_env_value TRUSTED_PROXY_HOPS "$proxy_hops"
   } > "$native_env_tmp"
   chmod 0600 "$native_env_tmp"
   mv -f -- "$native_env_tmp" "$ENV_FILE"
@@ -1873,7 +1900,7 @@ install_command() {
   if [[ -z "$mode" ]]; then
     command -v docker >/dev/null 2>&1 || is_debian_family \
       || die "this system needs Docker first; install it from $DOCKER_HELP_URL and run the installer again"
-    prompt "Deployment mode: compose or native" "compose"
+    choose "Deployment mode: compose or native" compose compose native
     mode="$answer"
   fi
   prepare_server_memory
@@ -2195,7 +2222,7 @@ uninstall_command() {
   local mode
   mode="$(detect_existing_mode || true)"
   [[ -n "$mode" ]] || die "no WalnutCMS installation was found"
-  confirm "Stop and remove WalnutCMS services? Configuration, database, and state data will be preserved. Type yes" || die "uninstall cancelled"
+  confirm "Stop and remove WalnutCMS services? Configuration, database, and state data will be preserved" || die "uninstall cancelled"
   case "$mode" in
     compose)
       persist_install_phase configured

@@ -24,8 +24,10 @@ The script is saved as `install.sh`, so you can read it before running it, and
 use it again for the [commands](#commands) below.
 
 It asks for Compose or native mode, an existing or local PostgreSQL database,
-and the public URL. Secrets are generated independently and stored with
-restrictive permissions. Caddy can be configured automatically.
+and the domain. Answer with the first letter, in upper or lower case, or press
+Enter for the default, which is the capital letter: `[C/n]` means Compose unless
+you type `n`. Secrets are generated independently and stored with restrictive
+permissions. Caddy can be configured automatically.
 
 ### What it installs
 
@@ -69,11 +71,11 @@ Turn them on when you need them, in **Plugins → Sidecar** or with
 `sudo bash install.sh plugins on`. Email, AI writing, and backups work without
 them.
 
-### Public URL
+### Domain
 
-Enter `https://` and a domain that already points to the server, with ports 80
-and 443 open, so Caddy can get a certificate. `http://` works only for
-`localhost`.
+Enter a domain that already points to the server, such as `cms.example.com`, with
+ports 80 and 443 open, so Caddy can get a certificate. The CMS is then served at
+`https://cms.example.com`. Only `localhost` is served without HTTPS.
 
 Both modes include [updates from the dashboard](/docs/self-hosting/updates). In
 Compose mode this adds a service that

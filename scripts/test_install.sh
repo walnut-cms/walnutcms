@@ -132,7 +132,7 @@ offer_swap() {
     prepare_server_memory
   ) > "$test_root/swap-output" 2>&1 || die "preparing the server's memory failed"
 }
-for reply in yes Yes y Y; do
+for reply in yes Y; do
   offer_swap 983 0 20000 /dev/tty "$reply"
   grep -q '^created$' "$swap_calls" || die "a swap file accepted with $reply was not created"
 done
@@ -295,6 +295,8 @@ env -u WALNUTCMS_VERSION bash -c 'source "$1"' _ "$script_dir/install.sh" \
 
 [[ "$(resolve_compose_version)" == "v9.8.7" ]] \
   || die "explicit Compose version was not resolved"
+[[ "$(WALNUTCMS_VERSION=9.8.7-beta.1 resolve_compose_version)" == "v9.8.7-beta.1" ]] \
+  || die "a version without its v was not resolved"
 select_release_base "v9.8.7"
 active_release_base="${active_release_base:-}"
 [[ "$active_release_base" == "https://updates.walnutcms.com/releases/v9.8.7" ]] \
@@ -339,6 +341,8 @@ done
   || die "upgrading a beta installation selected an older stable release"
 [[ "$(resolve_from_service "" v2.0.0 'stable=200:{"version":"v2.0.1"}' 'beta=200:{"version":"v2.1.0-beta.2"}')" == v2.0.1 ]] \
   || die "upgrading a stable installation selected a beta"
+[[ "$(resolve_from_service Beta "" 'beta=200:{"version":"v2.1.0-beta.2"}')" == v2.1.0-beta.2 ]] \
+  || die "a capitalized release channel was refused"
 for refused in "v1.0.0|stable=404:missing" 'v1.0.0|stable=200:{"version":"v2.0.0-beta.1"}' \
   'v1.0.10|stable=200:{"version":"v1.0.9"}'; do
   if resolve_from_service "" "${refused%%|*}" "${refused#*|}" 'beta=200:{"version":"v2.0.0-beta.1"}' >/dev/null; then
@@ -411,16 +415,82 @@ prompt "First" "one"
 first="\$answer"
 prompt_secret "Secret"
 secret="\$answer"
+choose "Mode" compose compose native
+mode="\$answer"
 configure_public_url
-if confirm "Sure"; then printf 'answers=%s,%s,%s,%s\n' "\$first" "\$secret" "\$app_url" "\$site_address"; fi
+if confirm "Sure"; then printf 'answers=%s,%s,%s,%s,%s\n' "\$first" "\$secret" "\$mode" "\$app_url" "\$site_address"; fi
 EOF
 answers="$(python3 "$test_root/terminal.py" "$test_root/questions.sh" 'First [one]: =' 'Secret: =hidden' \
-  'example.com: =http://203.0.113.9' 'example.com: =https://cms.test/' 'Sure [no]: =yes')" \
+  'Mode [C/n]: =x' 'Mode [C/n]: =N' 'example.com: =http://203.0.113.9' 'example.com: =cms.test' 'Sure [y/N]: =Y')" \
   || die "a piped installer did not receive the answers typed into the terminal"
-grep -q '^answers=one,hidden,https://cms.test/,cms.test$' <<<"$answers" \
+grep -q '^answers=one,hidden,native,https://cms.test,cms.test$' <<<"$answers" \
   || die "the piped installer read the wrong answers: $answers"
 grep -q 'http:// works only for localhost' <<<"$answers" \
   || die "an unusable public URL was not explained"
+grep -q 'enter c for compose or n for native' <<<"$answers" \
+  || die "an unknown answer was not explained"
+
+# Runs a command that asks questions, answers them with the given replies, and
+# prints the variable named first.
+answer_with() (
+  local result="$1" command="$2"
+  shift 2
+  replies=("$@")
+  # shellcheck disable=SC2034,SC2317,SC2329
+  prompt() {
+    ((${#replies[@]} > 0)) || die "asked again: $1"
+    answer="${replies[0]:-${2:-}}"
+    replies=("${replies[@]:1}")
+  }
+  # shellcheck disable=SC2317,SC2329
+  prompt_secret() { prompt "$1"; }
+  # shellcheck disable=SC2317,SC2329
+  random_hex() { printf random; }
+  $command 2>/dev/null || true
+  printf '%s' "${!result}"
+)
+for reply in '=compose' 'c=compose' 'C=compose' 'Compose=compose' 'n=native' 'N=native' 'NATIVE=native'; do
+  [[ "$(answer_with answer 'choose Mode compose compose native' "${reply%%=*}")" == "${reply#*=}" ]] \
+    || die "the deployment mode was misread: $reply"
+done
+[[ "$(answer_with answer 'choose Mode compose compose native' x no native)" == native ]] \
+  || die "an unknown deployment mode was not asked again"
+for reply in y=yes Y=yes yes=yes Yes=yes =no n=no N=no No=no; do
+  [[ "$(answer_with answer 'confirm Sure' "${reply%%=*}")" == "${reply#*=}" ]] \
+    || die "a confirmation was misread: $reply"
+done
+[[ "$(answer_with database_url 'configure_database bundled postgres' '')" \
+  == 'postgres://walnutcms:random@postgres:5432/walnutcms?sslmode=disable' ]] \
+  || die "the bundled database was not selected"
+[[ "$(answer_with database_url 'configure_database local 127.0.0.1' L)" \
+  == 'postgres://walnutcms:random@127.0.0.1:5432/walnutcms?sslmode=disable' ]] \
+  || die "the local database was not selected"
+[[ "$(answer_with database_url 'configure_database bundled postgres' E '' db.example.com postgresql://db.example.com/cms)" \
+  == postgresql://db.example.com/cms ]] || die "an unusable database URL was not asked again"
+[[ "$(answer_with app_url configure_public_url '' y https://cms.example.com/path cms.example.com)" == https://cms.example.com ]] \
+  || die "an unusable domain was not asked again"
+
+while read -r typed expected; do
+  [[ "$(public_url_for "$typed")" == "$expected" ]] || die "wrong public URL for $typed: $(public_url_for "$typed")"
+  public_url_is_valid "$expected" || die "the public URL for $typed is not usable"
+done <<'EOF'
+cms.example.com https://cms.example.com
+CMS.Example.com/ https://cms.example.com/
+cms.example.com:8443 https://cms.example.com:8443
+203.0.113.9 https://203.0.113.9
+https://cms.example.com https://cms.example.com
+HTTPS://CMS.example.com https://cms.example.com
+localhost http://localhost
+localhost:8080 http://localhost:8080
+https://localhost https://localhost
+http://127.0.0.1 http://127.0.0.1
+EOF
+for typed in '' y cms https:cms.example.com https//cms.example.com cms.example.com/path user@cms.example.com \
+  http://cms.example.com ftp://cms.example.com 'cms example.com'; do
+  if public_url_is_valid "$(public_url_for "$typed")"; then
+    die "an unusable domain was accepted: $typed"
+  fi
+done
 
 for url in https://cms.example.com https://cms.example.com/ https://cms.example.com:8443 https://203.0.113.9 \
   http://localhost http://localhost:8080/ http://127.0.0.1 'http://[::1]:8080'; do
