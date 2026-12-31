@@ -213,6 +213,31 @@ func TestOldSlugStillFindsTheEntry(t *testing.T) {
 	}
 }
 
+func TestUpdateWithoutASlugKeepsTheCurrentOne(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	user := &fixtures.Editor
+	entry := createEntry(t, env, user, "article", map[string]any{"slug": "v2-launch", "document": articleBody("Version 2")})
+	path := "/api/admin/site-1/content/article/" + entry.Entry.ID.String()
+
+	for _, step := range []struct {
+		name string
+		body map[string]any
+		want string
+	}{
+		{"left out", map[string]any{}, "v2-launch"},
+		{"set", map[string]any{"slug": "launch"}, "launch"},
+		{"left out again", map[string]any{}, "launch"},
+		{"empty", map[string]any{"slug": ""}, "we-are-launching"},
+	} {
+		step.body["document"] = articleBody("We are launching")
+		step.body["base_version_id"] = entry.DraftVersion.ID
+		entry = entryDetail(t, env.Request(t, http.MethodPut, path, step.body, user), http.StatusOK)
+		if entry.Entry.Slug != step.want {
+			t.Fatalf("slug %s: got %q, want %q", step.name, entry.Entry.Slug, step.want)
+		}
+	}
+}
+
 func TestSingleTypeHoldsOneEntry(t *testing.T) {
 	env, fixtures := setupSeed(t)
 	created := env.Request(t, http.MethodPost, "/api/admin/site-1/content-types", map[string]any{

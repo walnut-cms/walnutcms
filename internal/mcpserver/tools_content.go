@@ -16,6 +16,7 @@ import (
 	"github.com/walnut-cms/walnutcms/internal/middleware"
 	"github.com/walnut-cms/walnutcms/internal/models"
 	"github.com/walnut-cms/walnutcms/internal/services"
+	"github.com/walnut-cms/walnutcms/internal/valueconv"
 )
 
 const (
@@ -656,7 +657,7 @@ func (s *Server) createDraft(ctx context.Context, req *mcp.CallToolRequest, inpu
 			return entryOutput{}, err
 		}
 		detail, err := content.CreateContentEntry(c.site.ID, input.Type, c.principal.User.ID, services.ContentEntryInput{
-			Slug:            input.Slug,
+			Slug:            valueconv.OptionalString(input.Slug),
 			Document:        document,
 			TaxonomyTermIDs: input.TaxonomyTermIDs,
 			Locale:          strings.TrimSpace(input.Locale),
@@ -737,7 +738,7 @@ func (s *Server) createTranslation(ctx context.Context, req *mcp.CallToolRequest
 			slug = seed.Slug
 		}
 		detail, err := content.CreateContentEntry(c.site.ID, input.Type, c.principal.User.ID, services.ContentEntryInput{
-			Slug:            slug,
+			Slug:            &slug,
 			Document:        seed.Document,
 			TaxonomyTermIDs: seed.TaxonomyTermIDs,
 			Locale:          strings.TrimSpace(input.Locale),
@@ -812,12 +813,8 @@ func (s *Server) updateDraft(ctx context.Context, req *mcp.CallToolRequest, inpu
 	for key, ids := range input.TaxonomyTermIDs {
 		terms[key] = ids
 	}
-	slug := input.Slug
-	if slug == "" {
-		slug = current.Entry.Slug
-	}
 	detail, err := content.UpdateContentEntry(c.site.ID, input.Type, input.EntryID, c.principal.User.ID, services.ContentEntryInput{
-		Slug:            slug,
+		Slug:            valueconv.OptionalString(input.Slug),
 		Document:        document,
 		TaxonomyTermIDs: terms,
 		BaseVersionID:   input.BaseVersionID,

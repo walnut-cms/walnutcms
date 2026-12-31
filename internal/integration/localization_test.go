@@ -332,7 +332,7 @@ func TestContentPreviewRequiresAPIKeyAndToken(t *testing.T) {
 	}
 
 	draft, err := services.NewContentService(env.DB).CreateContentEntry("site-1", "article", fixtures.Author.ID, services.ContentEntryInput{
-		Slug: "coming-soon",
+		Slug: new("coming-soon"),
 		Document: models.JSONMap{
 			"title":   "Coming soon",
 			"content": models.JSONMap{"type": "doc", "content": []interface{}{models.JSONMap{"type": "paragraph"}}},

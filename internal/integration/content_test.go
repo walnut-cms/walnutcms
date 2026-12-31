@@ -815,7 +815,7 @@ func TestAdminEntrySortAndAuthorAcrossPages(t *testing.T) {
 	env, f := setupSeed(t)
 	service := services.NewContentService(env.DB)
 	_, err := service.CreateContentEntry(f.Site.ID, "article", f.Editor.ID, services.ContentEntryInput{
-		Slug: "another",
+		Slug: new("another"),
 		Document: models.JSONMap{
 			"title":   "Another",
 			"content": models.JSONMap{"type": "doc", "content": []interface{}{models.JSONMap{"type": "paragraph"}}},

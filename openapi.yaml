@@ -8608,6 +8608,7 @@ components:
           description: UUID of the draft version the client loaded. Must match entry.draft_version_id.
         slug:
           type: string
+          description: URL slug. Empty generates one from the content type's slug field. Left out, an update keeps the current slug and a new entry gets a generated one.
         document:
           type: object
           description: Document fields validated against the content type schema.
@@ -12945,6 +12946,7 @@ components:
           description: Entry ID this new entry translates; it joins that entry's translation group.
         slug:
           type: string
+          description: URL slug. Empty generates one from the content type's slug field. Left out, an update keeps the current slug and a new entry gets a generated one.
         document:
           type: object
           description: Document fields validated against the content type schema.

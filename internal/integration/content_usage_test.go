@@ -108,7 +108,7 @@ func createList(t *testing.T, env *testsupport.TestEnv, fixtures testsupport.Fix
 func TestAPublishedTranslationIsUsedThroughItsSiblings(t *testing.T) {
 	env, fixtures, content := setupEvents(t)
 	user := fixtures.Editor.ID
-	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: "about", Document: models.JSONMap{"title": "About"}}))
+	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: new("about"), Document: models.JSONMap{"title": "About"}}))
 	french, err := content.CreateTranslation("site-1", "event", english.Entry.ID.String(), user, "fr")
 	if err != nil {
 		t.Fatal(err)

@@ -455,7 +455,7 @@ func (s *ContentService) CreateTranslation(siteID string, typeKey string, source
 		return nil, err
 	}
 	return s.CreateContentEntry(siteID, typeKey, userID, ContentEntryInput{
-		Slug:            seed.Slug,
+		Slug:            &seed.Slug,
 		Document:        seed.Document,
 		TaxonomyTermIDs: seed.TaxonomyTermIDs,
 		Locale:          locale,

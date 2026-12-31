@@ -224,6 +224,13 @@ func TestAgentWritesWithoutReadReturnReceipts(t *testing.T) {
 	if strings.Contains(string(updated.StructuredContent), "Secret body") || !strings.Contains(string(updated.StructuredContent), `"content_hidden":true`) {
 		t.Fatalf("update_draft disclosed untouched fields: %s", updated.StructuredContent)
 	}
+	var stored models.ContentEntry
+	if err := env.DB.First(&stored, "id = ?", receipt.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.DisplayTitle != "Renamed" || stored.Slug != "private-draft" {
+		t.Fatalf("update_draft without a slug: got title %q, slug %q", stored.DisplayTitle, stored.Slug)
+	}
 }
 
 func TestAgentReadsTheAuthorOfTheRequestedVersion(t *testing.T) {
