@@ -1,6 +1,7 @@
 package services
 
 import (
+	"maps"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ type ContentEntryInput struct {
 	Slug     *string        `json:"slug,omitempty"`
 	Document models.JSONMap `json:"document"`
 	// TaxonomyTermIDs holds term ids by taxonomy key. An update keeps the terms
-	// of a taxonomy that is left out; an empty list removes them.
+	// of a taxonomy that is left out or null; an empty list removes them.
 	TaxonomyTermIDs map[string][]string `json:"taxonomy_term_ids"`
 	// BaseVersionID is required on updates: the draft version the client loaded.
 	BaseVersionID string `json:"base_version_id,omitempty"`
@@ -351,13 +352,14 @@ func (s *ContentService) saveContentEntry(siteID string, typeKey string, entryID
 		return nil, err
 	}
 
-	requestedTerms := input.TaxonomyTermIDs
+	requestedTerms := maps.Clone(input.TaxonomyTermIDs)
+	maps.DeleteFunc(requestedTerms, func(_ string, ids []string) bool { return ids == nil })
+	bindings := contentType.Taxonomies
+	var unsent []models.ContentTypeTaxonomy
 	if strings.TrimSpace(entryID) != "" {
-		if requestedTerms, err = s.withUnsentTerms(contentType.Taxonomies, requestedTerms, input.BaseVersionID); err != nil {
-			return nil, err
-		}
+		bindings, unsent = splitSentTaxonomies(bindings, requestedTerms)
 	}
-	assignments, err := s.normalizeTaxonomyAssignments(siteID, contentType.Taxonomies, requestedTerms)
+	assignments, err := s.normalizeTaxonomyAssignments(siteID, bindings, requestedTerms)
 	if err != nil {
 		return nil, err
 	}
@@ -470,6 +472,9 @@ func (s *ContentService) saveContentEntry(siteID string, typeKey string, entryID
 			details.AuthorID = entry.AuthorID
 			if entry.DraftVersionID != nil {
 				if details, err = loadVersionDetails(tx, *entry.DraftVersionID); err != nil {
+					return err
+				}
+				if err := keepUnsentTerms(tx, siteID, *entry.DraftVersionID, unsent, assignments); err != nil {
 					return err
 				}
 			}

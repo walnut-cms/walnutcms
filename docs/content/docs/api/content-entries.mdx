@@ -78,8 +78,11 @@ type's `slug_field`, and an update keeps the current slug. Send an empty string
 on an update to generate it again.
 
 An update also keeps the terms of every taxonomy that `taxonomy_term_ids` leaves
-out. Send an empty list for a taxonomy to remove its terms, such as
-`{"tags": []}`.
+out, so an empty object changes nothing. Send an empty list for a taxonomy to
+remove its terms, such as `{"tags": []}`.
+
+`null` counts as left out for `slug`, for `taxonomy_term_ids`, and for a single
+taxonomy in it.
 
 Creating and updating also accept:
 
