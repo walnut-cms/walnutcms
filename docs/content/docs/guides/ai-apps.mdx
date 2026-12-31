@@ -114,9 +114,11 @@ Turning the site setting off stops publishing immediately, including for connect
 | `search_assets` | Search the media library. |
 | `upload_asset` | Add a file from a public URL or base64 data. |
 
-Rich text fields are read and written as Markdown, converted to and from the editor's format. Underlined text appears as `<u>…</u>`, the only HTML the Markdown form keeps. Apps can send HTML instead with `rich_text_format: "html"`.
+Rich text fields, including those inside **Blocks** fields, are read and written as Markdown, converted to and from the editor's format. Underlined text appears as `<u>…</u>`, the only HTML the Markdown form keeps. Apps can send HTML instead with `rich_text_format: "html"`.
 
 When `update_draft` changes a rich text field, every block of it the app sent back as it read it keeps its stored form. Details Markdown cannot express, such as table column widths, survive an edit elsewhere in the field; only the blocks the app changed are rebuilt from its Markdown.
+
+A **Blocks** field is updated as a whole: the app sends every item of the list, and the text it did not change stays exactly as stored. Items should keep the `id` the app read, so they are still recognized after being reordered.
 
 ### Translations
 
