@@ -469,6 +469,116 @@ func TestAgentSchemaFollowsDefinitionPermissions(t *testing.T) {
 	}
 }
 
+// The schema must ask for the version up front: an app that leaves it out
+// only learns from an error that nearly every transition needs it.
+func TestAgentTransitionAsksForTheReviewedVersion(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	testsupport.SetSetting(t, services.SettingAgentAccessEnabled, true)
+	if err := env.DB.Model(&models.Site{}).Where("id = ?", fixtures.Site.ID).Update("agent_publish_enabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	tokens := connectAgent(t, env, &fixtures.Editor, []string{fixtures.Site.ID}, []string{
+		agentauth.ScopeContentRead, agentauth.ScopeContentWrite, agentauth.ScopeContentTransition, agentauth.ScopeContentPublish,
+	})
+
+	var listed struct {
+		Result struct {
+			Tools []struct {
+				Name        string `json:"name"`
+				InputSchema struct {
+					Required []string `json:"required"`
+				} `json:"inputSchema"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	testsupport.DecodeJSON(t, mcpRequest(t, env, tokens.AccessToken, "tools/list", map[string]interface{}{}), &listed)
+	found := false
+	for _, tool := range listed.Result.Tools {
+		if tool.Name == "transition_entry" {
+			found = true
+			if !slices.Contains(tool.InputSchema.Required, "base_version_id") {
+				t.Errorf("transition_entry does not require base_version_id: %v", tool.InputSchema.Required)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("transition_entry is not listed")
+	}
+
+	type entryState struct {
+		ID             string `json:"id"`
+		Stage          string `json:"stage"`
+		DraftVersionID string `json:"draft_version_id"`
+	}
+	read := func(result mcpToolResult) entryState {
+		t.Helper()
+		if result.IsError {
+			t.Fatalf("tool failed: %s", result.text())
+		}
+		var state entryState
+		if err := json.Unmarshal(result.StructuredContent, &state); err != nil {
+			t.Fatal(err)
+		}
+		return state
+	}
+	draft := read(callTool(t, env, tokens.AccessToken, "create_draft", map[string]interface{}{
+		"site": fixtures.Site.ID, "type": "article", "fields": map[string]interface{}{"title": "Round trip", "content": "Body"},
+	}))
+	arguments := map[string]interface{}{"site": fixtures.Site.ID, "type": "article", "entry_id": draft.ID, "transition": "publish_from_draft"}
+	missing := callTool(t, env, tokens.AccessToken, "transition_entry", arguments)
+	if !missing.IsError || !strings.Contains(missing.text(), "base_version_id") {
+		t.Fatalf("transition without a version: error=%v %s", missing.IsError, missing.text())
+	}
+
+	arguments["base_version_id"] = draft.DraftVersionID
+	if published := read(callTool(t, env, tokens.AccessToken, "transition_entry", arguments)); published.Stage != "published" {
+		t.Fatalf("stage after publishing: %q", published.Stage)
+	}
+	// A published entry still has a draft version ID to pass on.
+	live := read(callTool(t, env, tokens.AccessToken, "get_entry", map[string]interface{}{
+		"site": fixtures.Site.ID, "type": "article", "entry_id": draft.ID,
+	}))
+	if live.DraftVersionID == "" {
+		t.Fatal("published entry has no draft_version_id")
+	}
+	arguments["transition"], arguments["base_version_id"] = "start_revision", live.DraftVersionID
+	if revised := read(callTool(t, env, tokens.AccessToken, "transition_entry", arguments)); revised.Stage != "draft" {
+		t.Fatalf("stage after start_revision: %q", revised.Stage)
+	}
+}
+
+type namedAgentClient string
+
+func (name namedAgentClient) Fetch(_ context.Context, clientID string) (*agentauth.ClientMetadata, error) {
+	return &agentauth.ClientMetadata{ClientID: clientID, ClientName: string(name), RedirectURIs: []string{agentTestRedirect}}, nil
+}
+
+func TestAgentAuthorizationAcceptsAnyAppName(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	testsupport.SetSetting(t, services.SettingAgentAccessEnabled, true)
+	for name, want := range map[string]string{
+		strings.Repeat("a", 119) + "é and more": strings.Repeat("a", 119),
+		"Exam\x00ple":                           "Example",
+	} {
+		authorization, err := agentauth.NewService(env.DB, namedAgentClient(name), agentaccess.AccountCheck(env.DB), agentauth.NewEndpoints(services.GetConfig().AppURL)).
+			StartAuthorization(context.Background(), agentauth.AuthorizeRequest{
+				ResponseType: "code", ClientID: agentTestClientID, RedirectURI: agentTestRedirect,
+				CodeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", CodeChallengeMethod: "S256",
+			})
+		if err != nil {
+			t.Errorf("app name %q: %v", name, err)
+			continue
+		}
+		var consent struct {
+			ClientName string `json:"client_name"`
+		}
+		testsupport.DecodeJSON(t, env.Request(t, http.MethodGet, "/api/admin/agents/authorizations/"+authorization.ID, nil, &fixtures.Editor), &consent)
+		if consent.ClientName != want {
+			t.Errorf("app name %q shown as %q, want %q", name, consent.ClientName, want)
+		}
+	}
+}
+
 func startAgentAuthorization(t *testing.T, env *testsupport.TestEnv) string {
 	t.Helper()
 	authorization, err := agentauth.NewService(env.DB, agentTestClients{}, agentaccess.AccountCheck(env.DB), agentauth.NewEndpoints(services.GetConfig().AppURL)).

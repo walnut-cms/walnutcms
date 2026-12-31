@@ -396,7 +396,7 @@ type entryOutput struct {
 	Archived             bool                      `json:"archived"`
 	Version              string                    `json:"version" jsonschema:"which version the fields come from"`
 	VersionNumber        int                       `json:"version_number,omitempty"`
-	DraftVersionID       string                    `json:"draft_version_id,omitempty" jsonschema:"pass as base_version_id when updating"`
+	DraftVersionID       string                    `json:"draft_version_id,omitempty" jsonschema:"pass as base_version_id when updating or running a transition"`
 	PublishedVersionID   string                    `json:"published_version_id,omitempty"`
 	ScheduledVersionID   string                    `json:"scheduled_version_id,omitempty"`
 	Author               string                    `json:"author,omitempty" jsonschema:"who this version is by"`
@@ -845,7 +845,7 @@ type transitionEntryInput struct {
 	Type          string `json:"type" jsonschema:"content type key"`
 	EntryID       string `json:"entry_id"`
 	Transition    string `json:"transition" jsonschema:"transition key from get_entry available_transitions"`
-	BaseVersionID string `json:"base_version_id,omitempty" jsonschema:"draft_version_id from get_entry, to make sure you act on the version you reviewed"`
+	BaseVersionID string `json:"base_version_id" jsonschema:"draft_version_id from get_entry, to make sure you act on the version you reviewed"`
 	ScheduledAt   string `json:"scheduled_at,omitempty" jsonschema:"RFC 3339 time, for transitions that schedule"`
 }
 

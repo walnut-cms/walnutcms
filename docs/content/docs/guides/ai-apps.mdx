@@ -108,7 +108,7 @@ Turning the site setting off stops publishing immediately, including for connect
 | `create_draft` | Create an entry as a draft. |
 | `create_translation` | Add a language to an entry of a translatable type, as a draft. |
 | `update_draft` | Change some fields of a draft. |
-| `transition_entry` | Run a workflow transition. |
+| `transition_entry` | Run a workflow transition on the draft version the app read. Refused if someone saved a newer one. |
 | `list_taxonomy_terms` | The terms of a taxonomy. |
 | `create_taxonomy_term` | Add a term to a taxonomy. |
 | `search_assets` | Search the media library. |
