@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -59,6 +60,7 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 			storedByID[id] = item
 		}
 	}
+	var shown []interface{} // the stored items as the agent reads them, without ids
 	result := slices.Clone(items)
 	for index, raw := range items {
 		item, _ := raw.(map[string]interface{})
@@ -69,8 +71,20 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 		}
 		id, _ := item["id"].(string)
 		storedItem, found := storedByID[id]
-		if !found && index < len(storedItems) {
-			storedItem, _ = storedItems[index].(map[string]interface{})
+		if !found && len(storedItems) > 0 {
+			if shown == nil {
+				rendered, err := convertBlockRichText(field, stored, nil, path, renderRichText)
+				if err != nil {
+					return nil, err
+				}
+				shown, _ = rendered.([]interface{})
+				for i, raw := range shown {
+					shown[i] = withoutID(raw)
+				}
+			}
+			if match := matchWithoutID(withoutID(item), shown, index); match >= 0 {
+				storedItem, _ = storedItems[match].(map[string]interface{})
+			}
 		}
 		converted, err := convertRichText(field.Blocks[position].Fields, item, storedItem, path, convert)
 		if err != nil {
@@ -81,15 +95,41 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 	return result, nil
 }
 
+// matchWithoutID finds the stored item a sent one stands for when no id says
+// so: the one it repeats unchanged, trying the same position first, else the
+// one it takes the place of. It returns -1 when there is neither.
+func matchWithoutID(sent interface{}, shown []interface{}, position int) int {
+	repeats := func(item interface{}) bool { return reflect.DeepEqual(item, sent) }
+	if position < len(shown) && repeats(shown[position]) {
+		return position
+	}
+	if match := slices.IndexFunc(shown, repeats); match >= 0 || position >= len(shown) {
+		return match
+	}
+	return position
+}
+
+func withoutID(raw interface{}) interface{} {
+	item, ok := raw.(map[string]interface{})
+	if !ok {
+		return raw
+	}
+	item = maps.Clone(item)
+	delete(item, "id")
+	return item
+}
+
+func renderRichText(_ string, value, _ interface{}) (interface{}, error) {
+	return htmltiptap.ToMarkdown(value), nil
+}
+
 // documentForAgent renders the rich text of a stored document as Markdown.
 func documentForAgent(contentType *models.ContentType, document models.JSONMap) (map[string]interface{}, error) {
 	schema, err := contentType.DecodeSchema()
 	if err != nil {
 		return nil, toolError(err, "content type")
 	}
-	return convertRichText(schema.Fields, document, nil, "", func(_ string, value, _ interface{}) (interface{}, error) {
-		return htmltiptap.ToMarkdown(value), nil
-	})
+	return convertRichText(schema.Fields, document, nil, "", renderRichText)
 }
 
 // documentFromAgent converts rich text strings to TipTap documents. format

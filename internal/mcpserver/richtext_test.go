@@ -177,6 +177,59 @@ func TestUnchangedTextInsideBlockListsKeepsItsStoredForm(t *testing.T) {
 			t.Errorf("block without an id = %#v", written[0])
 		}
 	})
+	t.Run("ids left out after a removed block", func(t *testing.T) {
+		items := read()
+		delete(items[1], "id")
+		if written := write(items[1]); !reflect.DeepEqual(written[0]["text"], original[1]["text"]) {
+			t.Errorf("moved block without an id = %#v", written[0])
+		}
+	})
+}
+
+// The dashboard gives an id only to the blocks it adds, so one an app created
+// without an id has none, however much an editor has formatted it since.
+func TestBlocksStoredWithoutIDsKeepTheirFormWhenMoved(t *testing.T) {
+	block := func(text string, width float64) map[string]interface{} {
+		item := quote("", richDoc(paragraph(text), wideTable("Cell", width)))
+		delete(item, "id")
+		return item
+	}
+	stored := roundTrip(t, map[string]interface{}{"sections": []interface{}{
+		block("First", 100), block("Same", 200), block("Same", 300), block("Last", 400),
+	}})
+	original := sectionsOf(t, stored)
+	for _, tc := range []struct {
+		name string
+		sent []int
+	}{
+		{"unmoved", []int{0, 1, 2, 3}},
+		{"first removed", []int{1, 3}},
+		{"reordered", []int{3, 0}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			shown, err := documentForAgent(landingType(), stored)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := sectionsOf(t, roundTrip(t, shown))
+			var sent []interface{}
+			for _, index := range tc.sent {
+				sent = append(sent, read[index])
+			}
+			// A new block at the end must not disturb the ones before it.
+			sent = append(sent, map[string]interface{}{"_blockType": "quote", "text": "New"})
+			changed, err := documentFromAgent(landingType(), map[string]interface{}{"sections": sent}, "", stored)
+			if err != nil {
+				t.Fatal(err)
+			}
+			written := sectionsOf(t, changed)
+			for position, index := range tc.sent {
+				if !reflect.DeepEqual(written[position], original[index]) {
+					t.Errorf("block %d = %#v, want %#v", index, written[position], original[index])
+				}
+			}
+		})
+	}
 }
 
 // Older versions stored nested rich text as the raw string the app sent, which

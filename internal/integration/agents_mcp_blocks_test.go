@@ -121,4 +121,28 @@ func TestAgentWritesRichTextInsideBlockLists(t *testing.T) {
 	if compared.Base.Fields.Sections[1]["text"] != "Second" || compared.Target.Fields.Sections[1]["text"] != "Second, edited" {
 		t.Errorf("compared versions = %#v", compared)
 	}
+
+	// Blocks an app creates without ids never get one, so formatting an editor
+	// adds must survive the app removing the block before it.
+	plain := call("create_draft", map[string]any{"fields": map[string]any{
+		"title":    "Blocks without ids",
+		"sections": []any{map[string]any{"_blockType": "quote", "text": "Remove me"}, map[string]any{"_blockType": "quote", "text": "Keep me"}},
+	}})
+	formatted := stored(plain.ID)
+	formatted[1].(map[string]any)["text"].(map[string]any)["content"].([]any)[0].(map[string]any)["attrs"] = map[string]any{"textAlign": "center"}
+	saved := env.Request(t, http.MethodPut, "/api/admin/"+site+"/content/landing/"+plain.ID, map[string]any{
+		"base_version_id": plain.DraftVersionID,
+		"document":        map[string]any{"title": "Blocks without ids", "sections": formatted},
+	}, &fixtures.Editor)
+	if saved.Code != http.StatusOK {
+		t.Fatalf("format a block: %d %s", saved.Code, saved.Body.String())
+	}
+	read = call("get_entry", map[string]any{"entry_id": plain.ID})
+	call("update_draft", map[string]any{
+		"entry_id": plain.ID, "base_version_id": read.DraftVersionID,
+		"fields": map[string]any{"sections": read.Fields.Sections[1:]},
+	})
+	if left := stored(plain.ID); len(left) != 1 || !reflect.DeepEqual(left[0], formatted[1]) {
+		t.Errorf("block after the removed one = %#v, want %#v", left, formatted[1])
+	}
 }
