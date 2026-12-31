@@ -233,20 +233,14 @@ func (c *Coordinator) processDelivery(ctx context.Context, delivery *models.Webh
 
 	now := time.Now().UTC()
 	bodyHash := sha256.Sum256(result.RequestBody)
-	requestPreview := result.RequestBody
-	requestTruncated := false
-	if len(requestPreview) > maxRequestPreview {
-		requestPreview = requestPreview[:maxRequestPreview]
-		requestTruncated = true
-	}
 	attempt := models.WebhookAttempt{
 		WebhookDeliveryID: delivery.ID, AttemptNumber: attemptNumber, TargetURL: delivery.TargetURL,
 		StartedAt: now.Add(-result.Duration), FinishedAt: now, HTTPStatus: result.HTTPStatus,
 		DurationMS: result.Duration.Milliseconds(), ErrorCode: result.ErrorCode,
 		ErrorMessage: truncate(result.ErrorMessage, 2000), RequestHeaders: result.RequestHeaders,
-		RequestBodyPreview: string(requestPreview), RequestBodySHA256: hex.EncodeToString(bodyHash[:]),
-		RequestBodyTruncated: requestTruncated, ResponseHeaders: result.ResponseHeaders,
-		ResponseBodyPreview: string(result.ResponseBody), ResponseBodyTruncated: result.ResponseBodyTruncated,
+		RequestBodyPreview: truncate(string(result.RequestBody), maxRequestPreview), RequestBodySHA256: hex.EncodeToString(bodyHash[:]),
+		RequestBodyTruncated: len(result.RequestBody) > maxRequestPreview, ResponseHeaders: result.ResponseHeaders,
+		ResponseBodyPreview: result.ResponseBody, ResponseBodyTruncated: result.ResponseBodyTruncated,
 	}
 	success := result.HTTPStatus != nil && *result.HTTPStatus >= 200 && *result.HTTPStatus < 300 && result.ErrorCode == ""
 	retryable := shouldRetry(result)
