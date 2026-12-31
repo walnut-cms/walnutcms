@@ -479,7 +479,7 @@ func (e *TestEnv) SeedFixtures() (Fixtures, error) {
 	fixtures.TagTerm = *tagTerm
 
 	articleDetail, err := contentService.CreateContentEntry(fixtures.Site.ID, "article", fixtures.Author.ID, services.ContentEntryInput{
-		Slug: "hello-world",
+		Slug: new("hello-world"),
 		Document: models.JSONMap{
 			"title":            "Hello World",
 			"excerpt":          "First article",
@@ -513,7 +513,7 @@ func (e *TestEnv) SeedFixtures() (Fixtures, error) {
 	fixtures.ArticleEntry = publishedDetail.Entry
 
 	archivedDetail, err := contentService.CreateContentEntry(fixtures.Site.ID, "article", fixtures.Author.ID, services.ContentEntryInput{
-		Slug: "old-story",
+		Slug: new("old-story"),
 		Document: models.JSONMap{
 			"title":   "Old Story",
 			"content": models.JSONMap{"type": "doc", "content": []interface{}{models.JSONMap{"type": "paragraph"}}},

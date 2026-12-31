@@ -212,6 +212,51 @@ func (s *ContentService) DeleteTerm(siteID string, taxonomyKey string, termID st
 	return s.db.Where("id = ? AND taxonomy_definition_id = ?", termUUID, taxonomy.ID).Delete(&models.TaxonomyTerm{}).Error
 }
 
+// splitSentTaxonomies separates the taxonomies an update sends terms for, an
+// empty list included, from the ones it leaves out.
+func splitSentTaxonomies(bindings []models.ContentTypeTaxonomy, requested map[string][]string) (sent, unsent []models.ContentTypeTaxonomy) {
+	for _, binding := range bindings {
+		if _, ok := requested[binding.TaxonomyDefinition.Key]; ok {
+			sent = append(sent, binding)
+		} else {
+			unsent = append(unsent, binding)
+		}
+	}
+	return sent, unsent
+}
+
+// keepUnsentTerms copies the draft's terms of each unsent taxonomy into
+// assignments. The taxonomy may have become single-choice since, and saving
+// other changes must not force a new choice, so several terms are kept.
+func keepUnsentTerms(tx *gorm.DB, siteID string, draftVersionID uuid.UUID, unsent []models.ContentTypeTaxonomy, assignments map[string][]string) error {
+	if len(unsent) == 0 {
+		return nil
+	}
+	var draft models.ContentVersion
+	if err := tx.Select("id", "taxonomy_snapshot").First(&draft, "id = ?", draftVersionID).Error; err != nil {
+		return err
+	}
+	current, err := stringSliceAssignments(draft.TaxonomySnapshot)
+	if err != nil {
+		return err
+	}
+	if current, err = liveTaxonomyAssignments(tx, siteID, current); err != nil {
+		return err
+	}
+	for _, binding := range unsent {
+		key := binding.TaxonomyDefinition.Key
+		if binding.IsRequired && len(current[key]) == 0 {
+			return requiredTaxonomyError(key)
+		}
+		assignments[key] = current[key]
+	}
+	return nil
+}
+
+func requiredTaxonomyError(taxonomyKey string) error {
+	return apperror.Invalidf("taxonomy %s requires at least one term", taxonomyKey)
+}
+
 func (s *ContentService) normalizeTaxonomyAssignments(siteID string, bindings []models.ContentTypeTaxonomy, requested map[string][]string) (map[string][]string, error) {
 	normalized := make(map[string][]string, len(bindings))
 	bindingByKey := make(map[string]models.ContentTypeTaxonomy, len(bindings))
@@ -245,7 +290,7 @@ func (s *ContentService) normalizeTaxonomyAssignments(siteID string, bindings []
 		}
 
 		if binding.IsRequired && len(filtered) == 0 {
-			return nil, apperror.Invalidf("taxonomy %s requires at least one term", taxonomyKey)
+			return nil, requiredTaxonomyError(taxonomyKey)
 		}
 		if !binding.IsMultiple && len(filtered) > 1 {
 			return nil, apperror.Invalidf("taxonomy %s only accepts one term", taxonomyKey)

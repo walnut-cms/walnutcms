@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -210,6 +211,125 @@ func TestOldSlugStillFindsTheEntry(t *testing.T) {
 	archiveEntry(t, env, &fixtures.Editor, "article", id)
 	if rr := publicGet(t, env, "/api/v1/site-1/content/article/second", fixtures.APIKeySecret, ""); rr.Code != http.StatusNotFound {
 		t.Fatalf("old slug of an archived entry: %d", rr.Code)
+	}
+}
+
+func TestUpdateWithoutASlugKeepsTheCurrentOne(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	user := &fixtures.Editor
+	entry := createEntry(t, env, user, "article", map[string]any{"slug": "v2-launch", "document": articleBody("Version 2")})
+	path := "/api/admin/site-1/content/article/" + entry.Entry.ID.String()
+
+	for _, step := range []struct {
+		name string
+		body map[string]any
+		want string
+	}{
+		{"left out", map[string]any{}, "v2-launch"},
+		{"set", map[string]any{"slug": "launch"}, "launch"},
+		{"left out again", map[string]any{}, "launch"},
+		{"null", map[string]any{"slug": nil}, "launch"},
+		{"empty", map[string]any{"slug": ""}, "we-are-launching"},
+	} {
+		step.body["document"] = articleBody("We are launching")
+		step.body["base_version_id"] = entry.DraftVersion.ID
+		entry = entryDetail(t, env.Request(t, http.MethodPut, path, step.body, user), http.StatusOK)
+		if entry.Entry.Slug != step.want {
+			t.Fatalf("slug %s: got %q, want %q", step.name, entry.Entry.Slug, step.want)
+		}
+	}
+}
+
+func TestUpdateWithoutATaxonomyKeepsItsTerms(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	user := &fixtures.Editor
+	category, secondary, tag := fixtures.CategoryTerm.ID.String(), fixtures.SecondaryTerm.ID.String(), fixtures.TagTerm.ID.String()
+	entry := createEntry(t, env, user, "article", map[string]any{
+		"document": articleBody("Launch"), "taxonomy_term_ids": map[string]any{"categories": []string{category}, "tags": []string{tag}},
+	})
+	path := "/api/admin/site-1/content/article/" + entry.Entry.ID.String()
+
+	for _, step := range []struct {
+		name       string
+		body       map[string]any
+		categories []string
+		tags       []string
+	}{
+		{"all left out", map[string]any{}, []string{category}, []string{tag}},
+		{"null", map[string]any{"taxonomy_term_ids": nil}, []string{category}, []string{tag}},
+		{"tags null", map[string]any{"taxonomy_term_ids": map[string]any{"tags": nil}}, []string{category}, []string{tag}},
+		{"empty object", map[string]any{"taxonomy_term_ids": map[string]any{}}, []string{category}, []string{tag}},
+		{"tags left out", map[string]any{"taxonomy_term_ids": map[string]any{"categories": []string{secondary}}}, []string{secondary}, []string{tag}},
+		{"tags empty", map[string]any{"taxonomy_term_ids": map[string]any{"tags": []string{}}}, []string{secondary}, nil},
+	} {
+		step.body["document"] = articleBody("Launch")
+		step.body["base_version_id"] = entry.DraftVersion.ID
+		entry = entryDetail(t, env.Request(t, http.MethodPut, path, step.body, user), http.StatusOK)
+		for key, want := range map[string][]string{"categories": step.categories, "tags": step.tags} {
+			var got []string
+			for _, term := range entry.DraftTaxonomies[key] {
+				got = append(got, term.ID.String())
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %s = %v, want %v", step.name, key, got, want)
+			}
+		}
+	}
+}
+
+func TestKeptTermsAfterTheTaxonomyRulesChange(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	user := &fixtures.Editor
+	terms := []string{fixtures.SecondaryTerm.ID.String(), fixtures.CategoryTerm.ID.String()}
+	save := func(entry, base services.ContentEntryDetail, changes map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		body := map[string]any{"document": articleBody("Launch"), "base_version_id": base.DraftVersion.ID}
+		for key, value := range changes {
+			body[key] = value
+		}
+		return env.Request(t, http.MethodPut, "/api/admin/site-1/content/article/"+entry.Entry.ID.String(), body, user)
+	}
+	wantError := func(name string, rr *httptest.ResponseRecorder, status int, text string) {
+		t.Helper()
+		if rr.Code != status || !strings.Contains(rr.Body.String(), text) {
+			t.Errorf("%s: got %d %s, want %d with %q", name, rr.Code, rr.Body.String(), status, text)
+		}
+	}
+	setRule := func(column string, value bool) {
+		t.Helper()
+		if err := env.DB.Model(&models.ContentTypeTaxonomy{}).
+			Where("content_type_id = ? AND taxonomy_definition_id = ?", fixtures.ArticleEntry.ContentTypeID, fixtures.CategoryTerm.TaxonomyDefinitionID).
+			Update(column, value).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The last two saves leave each entry with an outdated first version.
+	taggedFirst := createEntry(t, env, user, "article", map[string]any{
+		"document": articleBody("Launch"), "taxonomy_term_ids": map[string]any{"categories": terms},
+	})
+	bareFirst := createEntry(t, env, user, "article", map[string]any{"document": articleBody("Bare")})
+	tagged := entryDetail(t, save(taggedFirst, taggedFirst, nil), http.StatusOK)
+	bare := entryDetail(t, save(bareFirst, bareFirst, nil), http.StatusOK)
+
+	setRule("is_multiple", false)
+	wantError("stale save, now single-choice", save(tagged, taggedFirst, nil), http.StatusConflict, "content_version_conflict")
+	wantError("sending two terms", save(tagged, tagged, map[string]any{"taxonomy_term_ids": map[string]any{"categories": terms}}), http.StatusBadRequest, "only accepts one term")
+	if rr := save(tagged, tagged, nil); rr.Code != http.StatusOK {
+		t.Errorf("save that leaves out the single-choice taxonomy: %d %s", rr.Code, rr.Body.String())
+	} else {
+		tagged = entryDetail(t, rr, http.StatusOK)
+	}
+	if got := fmt.Sprint(tagged.DraftVersion.TaxonomySnapshot["categories"]); got != fmt.Sprint(terms) {
+		t.Errorf("kept categories = %s, want %v in the same order", got, terms)
+	}
+
+	setRule("is_required", true)
+	wantError("stale save, now required", save(bare, bareFirst, nil), http.StatusConflict, "content_version_conflict")
+	wantError("nothing to keep for a required taxonomy", save(bare, bare, nil), http.StatusBadRequest, "requires at least one term")
+	wantError("clearing a required taxonomy", save(tagged, tagged, map[string]any{"taxonomy_term_ids": map[string]any{"categories": []string{}}}), http.StatusBadRequest, "requires at least one term")
+	if rr := save(tagged, tagged, nil); rr.Code != http.StatusOK {
+		t.Errorf("save that keeps the required terms: %d %s", rr.Code, rr.Body.String())
 	}
 }
 

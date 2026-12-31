@@ -65,7 +65,7 @@ func newEvent(t *testing.T, content *services.ContentService, userID string, inp
 
 func saveEvent(content *services.ContentService, userID string, detail *services.ContentEntryDetail, document models.JSONMap) (*services.ContentEntryDetail, error) {
 	return content.UpdateContentEntry("site-1", "event", detail.Entry.ID.String(), userID, services.ContentEntryInput{
-		Slug: detail.Entry.Slug, Document: document, BaseVersionID: detail.DraftVersion.ID.String(),
+		Slug: &detail.Entry.Slug, Document: document, BaseVersionID: detail.DraftVersion.ID.String(),
 	})
 }
 
@@ -274,7 +274,7 @@ func TestDeletingAnEntryNeverTakesANewTranslationWithIt(t *testing.T) {
 func TestUnrelatedEntriesNeverShareASlug(t *testing.T) {
 	env, fixtures, content := setupEvents(t)
 	user := fixtures.Editor.ID
-	english := newEvent(t, content, user, services.ContentEntryInput{Slug: "about", Document: models.JSONMap{"title": "About"}})
+	english := newEvent(t, content, user, services.ContentEntryInput{Slug: new("about"), Document: models.JSONMap{"title": "About"}})
 	translation, err := content.CreateTranslation("site-1", "event", english.Entry.ID.String(), user, "fr")
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestUnrelatedEntriesNeverShareASlug(t *testing.T) {
 	if translation.Entry.Slug != "about" {
 		t.Fatalf("a translation may share its source's slug, got %s", translation.Entry.Slug)
 	}
-	unrelated := newEvent(t, content, user, services.ContentEntryInput{Slug: "about", Locale: "fr-CA", Document: models.JSONMap{"title": "Autre"}})
+	unrelated := newEvent(t, content, user, services.ContentEntryInput{Slug: new("about"), Locale: "fr-CA", Document: models.JSONMap{"title": "Autre"}})
 	if unrelated.Entry.Slug == "about" {
 		t.Fatal("an unrelated entry in another language took the same slug")
 	}
@@ -298,7 +298,7 @@ func TestUnrelatedEntriesNeverShareASlug(t *testing.T) {
 		}
 	}
 	saveEventTypeNamed(false)
-	page := services.ContentEntryInput{Slug: "contact", Document: models.JSONMap{"title": "Contact"}}
+	page := services.ContentEntryInput{Slug: new("contact"), Document: models.JSONMap{"title": "Contact"}}
 	if _, err := content.CreateContentEntry("site-1", "page", user, page); err != nil {
 		t.Fatal(err)
 	}
@@ -317,9 +317,9 @@ func TestUnrelatedEntriesNeverShareASlug(t *testing.T) {
 func TestSlugLookupServesTheTranslationAListWould(t *testing.T) {
 	env, fixtures, content := setupEvents(t)
 	user := fixtures.Editor.ID
-	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: "hello-world", Document: models.JSONMap{"title": "Hello"}}))
+	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: new("hello-world"), Document: models.JSONMap{"title": "Hello"}}))
 	french := newEvent(t, content, user, services.ContentEntryInput{
-		Slug: "bonjour-le-monde", Document: models.JSONMap{"title": "Bonjour"}, Locale: "fr", TranslationOf: english.Entry.ID.String(),
+		Slug: new("bonjour-le-monde"), Document: models.JSONMap{"title": "Bonjour"}, Locale: "fr", TranslationOf: english.Entry.ID.String(),
 	})
 	publishEvent(t, content, user, french)
 
@@ -359,7 +359,7 @@ func TestPartialTranslationsKeepTheFallbackText(t *testing.T) {
 		t.Fatalf("a term under another taxonomy's path: %v", err)
 	}
 	publishEvent(t, content, fixtures.Editor.ID, newEvent(t, content, fixtures.Editor.ID, services.ContentEntryInput{
-		Slug: "launch", Document: models.JSONMap{"title": "Launch"}, TaxonomyTermIDs: map[string][]string{"topic": {term.ID.String()}},
+		Slug: new("launch"), Document: models.JSONMap{"title": "Launch"}, TaxonomyTermIDs: map[string][]string{"topic": {term.ID.String()}},
 	}))
 	var item struct {
 		Taxonomies map[string][]models.TaxonomyTerm `json:"taxonomies"`
@@ -437,7 +437,7 @@ func TestPreviewFollowsTheRequestedLocale(t *testing.T) {
 	user := fixtures.Editor.ID
 	allowPreview(t, env, content)
 	// Both languages use the slug "about"; only French is published.
-	english := newEvent(t, content, user, services.ContentEntryInput{Slug: "about", Document: models.JSONMap{"title": "About"}})
+	english := newEvent(t, content, user, services.ContentEntryInput{Slug: new("about"), Document: models.JSONMap{"title": "About"}})
 	french, err := content.CreateTranslation("site-1", "event", english.Entry.ID.String(), user, "fr")
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestPreviewShowsTheDraftsDate(t *testing.T) {
 	env, fixtures, content := setupEvents(t)
 	user := fixtures.Editor.ID
 	allowPreview(t, env, content)
-	event := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: "about", Document: models.JSONMap{"title": "About"}}))
+	event := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: new("about"), Document: models.JSONMap{"title": "About"}}))
 	id := event.Entry.ID.String()
 	previewed := func() *time.Time {
 		t.Helper()
@@ -505,7 +505,7 @@ func TestPreviewShowsTheDraftsDate(t *testing.T) {
 func TestPreviewEndsWithItsEditorsAccess(t *testing.T) {
 	env, fixtures, content := setupEvents(t)
 	allowPreview(t, env, content)
-	draft := newEvent(t, content, fixtures.Editor.ID, services.ContentEntryInput{Slug: "soon", Document: models.JSONMap{"title": "Soon"}})
+	draft := newEvent(t, content, fixtures.Editor.ID, services.ContentEntryInput{Slug: new("soon"), Document: models.JSONMap{"title": "Soon"}})
 	token := previewToken(t, content, draft.Entry.ID.String(), fixtures.Editor.ID)
 	status := func() int {
 		t.Helper()
@@ -539,11 +539,11 @@ func TestGraphQLReadsLocalesAndPreviews(t *testing.T) {
 	if rr := env.Request(t, http.MethodPut, "/api/admin/sites-management/site-1/api-behavior", map[string]any{"api_mode_override": "both"}, &fixtures.SuperAdmin); rr.Code != http.StatusOK {
 		t.Fatalf("enable GraphQL: %d %s", rr.Code, rr.Body.String())
 	}
-	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: "hello", Document: models.JSONMap{"title": "Hello"}}))
+	english := publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{Slug: new("hello"), Document: models.JSONMap{"title": "Hello"}}))
 	publishEvent(t, content, user, newEvent(t, content, user, services.ContentEntryInput{
-		Slug: "bonjour", Document: models.JSONMap{"title": "Bonjour"}, Locale: "fr", TranslationOf: english.Entry.ID.String(),
+		Slug: new("bonjour"), Document: models.JSONMap{"title": "Bonjour"}, Locale: "fr", TranslationOf: english.Entry.ID.String(),
 	}))
-	draft := newEvent(t, content, user, services.ContentEntryInput{Slug: "soon", Document: models.JSONMap{"title": "Soon"}})
+	draft := newEvent(t, content, user, services.ContentEntryInput{Slug: new("soon"), Document: models.JSONMap{"title": "Soon"}})
 
 	query := func(body string, token string) string {
 		t.Helper()

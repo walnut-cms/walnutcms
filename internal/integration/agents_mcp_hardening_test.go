@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,6 +196,7 @@ func TestAgentWritesWithoutReadReturnReceipts(t *testing.T) {
 
 	created := callTool(t, env, tokens.AccessToken, "create_draft", map[string]interface{}{
 		"site": fixtures.Site.ID, "type": "article", "fields": map[string]interface{}{"title": "Private draft", "content": "Secret body"},
+		"taxonomy_term_ids": map[string]interface{}{"tags": []string{fixtures.TagTerm.ID.String()}},
 	})
 	if created.IsError {
 		t.Fatalf("create_draft: %s", created.text())
@@ -216,13 +218,28 @@ func TestAgentWritesWithoutReadReturnReceipts(t *testing.T) {
 
 	updated := callTool(t, env, tokens.AccessToken, "update_draft", map[string]interface{}{
 		"site": fixtures.Site.ID, "type": "article", "entry_id": receipt.ID, "base_version_id": receipt.DraftVersionID,
-		"fields": map[string]interface{}{"title": "Renamed"},
+		"fields":            map[string]interface{}{"title": "Renamed"},
+		"taxonomy_term_ids": map[string]interface{}{"categories": []string{fixtures.CategoryTerm.ID.String()}},
 	})
 	if updated.IsError {
 		t.Fatalf("update_draft: %s", updated.text())
 	}
 	if strings.Contains(string(updated.StructuredContent), "Secret body") || !strings.Contains(string(updated.StructuredContent), `"content_hidden":true`) {
 		t.Fatalf("update_draft disclosed untouched fields: %s", updated.StructuredContent)
+	}
+	var stored models.ContentEntry
+	if err := env.DB.First(&stored, "id = ?", receipt.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if stored.DisplayTitle != "Renamed" || stored.Slug != "private-draft" {
+		t.Fatalf("update_draft without a slug: got title %q, slug %q", stored.DisplayTitle, stored.Slug)
+	}
+	var termIDs []uuid.UUID
+	if err := env.DB.Model(&models.ContentVersionTerm{}).Where("content_version_id = ?", stored.DraftVersionID).Pluck("taxonomy_term_id", &termIDs).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(termIDs) != 2 || !slices.Contains(termIDs, fixtures.TagTerm.ID) || !slices.Contains(termIDs, fixtures.CategoryTerm.ID) {
+		t.Fatalf("update_draft with only categories: got terms %v", termIDs)
 	}
 }
 

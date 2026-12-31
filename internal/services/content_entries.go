@@ -1,6 +1,7 @@
 package services
 
 import (
+	"maps"
 	"strings"
 	"time"
 
@@ -17,8 +18,12 @@ import (
 )
 
 type ContentEntryInput struct {
-	Slug            string              `json:"slug"`
-	Document        models.JSONMap      `json:"document"`
+	// Slug is generated from the document when it is empty. Left out, an update
+	// keeps the current one.
+	Slug     *string        `json:"slug,omitempty"`
+	Document models.JSONMap `json:"document"`
+	// TaxonomyTermIDs holds term ids by taxonomy key. An update keeps the terms
+	// of a taxonomy that is left out or null; an empty list removes them.
 	TaxonomyTermIDs map[string][]string `json:"taxonomy_term_ids"`
 	// BaseVersionID is required on updates: the draft version the client loaded.
 	BaseVersionID string `json:"base_version_id,omitempty"`
@@ -347,7 +352,14 @@ func (s *ContentService) saveContentEntry(siteID string, typeKey string, entryID
 		return nil, err
 	}
 
-	assignments, err := s.normalizeTaxonomyAssignments(siteID, contentType.Taxonomies, input.TaxonomyTermIDs)
+	requestedTerms := maps.Clone(input.TaxonomyTermIDs)
+	maps.DeleteFunc(requestedTerms, func(_ string, ids []string) bool { return ids == nil })
+	bindings := contentType.Taxonomies
+	var unsent []models.ContentTypeTaxonomy
+	if strings.TrimSpace(entryID) != "" {
+		bindings, unsent = splitSentTaxonomies(bindings, requestedTerms)
+	}
+	assignments, err := s.normalizeTaxonomyAssignments(siteID, bindings, requestedTerms)
 	if err != nil {
 		return nil, err
 	}
@@ -462,6 +474,9 @@ func (s *ContentService) saveContentEntry(siteID string, typeKey string, entryID
 				if details, err = loadVersionDetails(tx, *entry.DraftVersionID); err != nil {
 					return err
 				}
+				if err := keepUnsentTerms(tx, siteID, *entry.DraftVersionID, unsent, assignments); err != nil {
+					return err
+				}
 			}
 			if details, err = applyInputDetails(tx, siteID, details, input); err != nil {
 				return err
@@ -530,7 +545,35 @@ func contentEntryConflict(err error, locale string) error {
 }
 
 func (s *ContentService) resolveEntrySlug(siteID string, contentType models.ContentType, locale string, entryID string, input ContentEntryInput) (string, error) {
-	slug := SanitizeSlug(strings.TrimSpace(input.Slug))
+	scope := contentSlugScope{SiteID: siteID, ContentTypeID: contentType.ID, LocaleCode: locale}
+	switch {
+	case strings.TrimSpace(entryID) != "":
+		entryUUID, err := parseResourceID(entryID, "entry")
+		if err != nil {
+			return "", err
+		}
+		var entry models.ContentEntry
+		if err := s.db.Select("id", "site_id", "content_type_id", "locale_code", "translation_group_id", "slug").
+			Where("id = ? AND site_id = ? AND content_type_id = ?", entryUUID, siteID, contentType.ID).
+			First(&entry).Error; err != nil {
+			return "", err
+		}
+		if input.Slug == nil {
+			return entry.Slug, nil
+		}
+		scope = slugScopeOf(entry)
+	case strings.TrimSpace(input.TranslationOf) != "":
+		source, err := findTranslationSource(s.db, siteID, contentType.ID, input.TranslationOf)
+		if err != nil {
+			return "", err
+		}
+		scope.TranslationGroupID = source.TranslationGroupID
+	}
+
+	slug := ""
+	if input.Slug != nil {
+		slug = SanitizeSlug(strings.TrimSpace(*input.Slug))
+	}
 	if slug == "" {
 		rawValue, ok := input.Document[contentType.SlugField]
 		if !ok {
@@ -541,31 +584,8 @@ func (s *ContentService) resolveEntrySlug(siteID string, contentType models.Cont
 			slug = SanitizeSlug(rawString)
 		}
 	}
-
 	if slug == "" {
 		slug = SanitizeSlug(contentType.Name)
-	}
-
-	scope := contentSlugScope{SiteID: siteID, ContentTypeID: contentType.ID, LocaleCode: locale}
-	switch {
-	case strings.TrimSpace(entryID) != "":
-		entryUUID, err := parseResourceID(entryID, "entry")
-		if err != nil {
-			return "", err
-		}
-		var entry models.ContentEntry
-		if err := s.db.Select("id", "site_id", "content_type_id", "locale_code", "translation_group_id").
-			Where("id = ? AND site_id = ? AND content_type_id = ?", entryUUID, siteID, contentType.ID).
-			First(&entry).Error; err != nil {
-			return "", err
-		}
-		scope = slugScopeOf(entry)
-	case strings.TrimSpace(input.TranslationOf) != "":
-		source, err := findTranslationSource(s.db, siteID, contentType.ID, input.TranslationOf)
-		if err != nil {
-			return "", err
-		}
-		scope.TranslationGroupID = source.TranslationGroupID
 	}
 	return generateUniqueContentEntrySlug(s.db, slug, scope)
 }

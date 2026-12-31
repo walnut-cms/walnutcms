@@ -73,6 +73,17 @@ POST /api/admin/{site}/content/{typeKey}
 
 The `document` fields must match the content type's schema. Taxonomy bindings are keyed by taxonomy key and contain term UUID strings.
 
+`slug` is optional. When it is left out, a new entry gets one generated from the
+type's `slug_field`, and an update keeps the current slug. Send an empty string
+on an update to generate it again.
+
+An update also keeps the terms of every taxonomy that `taxonomy_term_ids` leaves
+out, so an empty object changes nothing. Send an empty list for a taxonomy to
+remove its terms, such as `{"tags": []}`.
+
+`null` counts as left out for `slug`, for `taxonomy_term_ids`, and for a single
+taxonomy in it.
+
 Creating and updating also accept:
 
 | Field | Description |
