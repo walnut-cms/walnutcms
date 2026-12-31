@@ -106,8 +106,9 @@ func New(db *gorm.DB, cacheMiddleware *middleware.CacheMiddleware) *chi.Mux {
 		r.With(middleware.RateLimit(60, time.Minute), middleware.LimitRequestBody(middleware.MaxJSONBodyBytes)).Post("/oauth/token", oauthAPI.Token)
 		r.With(middleware.RateLimit(60, time.Minute), middleware.LimitRequestBody(middleware.MaxJSONBodyBytes)).Post("/oauth/revoke", oauthAPI.Revoke)
 	})
-	// Stateless MCP uses POST only; chi answers other methods with 405.
-	r.Post("/mcp", mcpserver.NewHandler(db, agentAuth).ServeHTTP)
+	// Every method, because the dashboard's catch-all route would otherwise
+	// answer the ones MCP does not use.
+	r.Handle("/mcp", mcpserver.NewHandler(db, agentAuth))
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/settings/public", adminAPI.GetPublicSettings)

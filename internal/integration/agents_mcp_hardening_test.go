@@ -20,6 +20,7 @@ import (
 	"github.com/walnut-cms/walnutcms/internal/mcpserver"
 	"github.com/walnut-cms/walnutcms/internal/middleware"
 	"github.com/walnut-cms/walnutcms/internal/models"
+	"github.com/walnut-cms/walnutcms/internal/router"
 	"github.com/walnut-cms/walnutcms/internal/services"
 	webhooksvc "github.com/walnut-cms/walnutcms/internal/services/webhooks"
 	"github.com/walnut-cms/walnutcms/internal/testsupport"
@@ -57,6 +58,120 @@ func TestMCPBehindLoopbackProxy(t *testing.T) {
 	}
 	if rr := send("rebind.attacker.example"); rr.Code != http.StatusForbidden {
 		t.Fatalf("foreign host on a loopback connection answered %d", rr.Code)
+	}
+}
+
+// The server mounts the dashboard as a catch-all route behind the API. It must
+// not answer the methods MCP does not use: clients on older protocol revisions
+// ask for a GET stream again and again until they get a 405.
+func TestMCPRefusesOtherMethods(t *testing.T) {
+	env, _ := setupSeed(t)
+	// NewCacheMiddleware would replace the cache the shared test router uses.
+	mux := router.New(env.DB, &middleware.CacheMiddleware{})
+	mux.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("dashboard")) }))
+	send := func(method string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, httptest.NewRequest(method, "/mcp", nil))
+		return rr
+	}
+
+	methods := []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions}
+	for _, method := range methods {
+		if rr := send(method); rr.Code != http.StatusNotFound {
+			t.Errorf("%s answered %d while agent access is off", method, rr.Code)
+		}
+	}
+	testsupport.SetSetting(t, services.SettingAgentAccessEnabled, true)
+	for _, method := range methods {
+		if rr := send(method); rr.Code != http.StatusMethodNotAllowed || rr.Header().Get("Allow") != http.MethodPost {
+			t.Errorf("%s answered %d with Allow %q", method, rr.Code, rr.Header().Get("Allow"))
+		}
+	}
+	if rr := send(http.MethodPost); rr.Code != http.StatusUnauthorized {
+		t.Errorf("POST without a token answered %d", rr.Code)
+	}
+}
+
+// A browser-based MCP client on an allowed origin sends the protocol's own
+// headers and reads the challenge that names the OAuth server.
+func TestMCPWorksFromAnAllowedBrowserOrigin(t *testing.T) {
+	env, _ := setupSeed(t)
+	testsupport.SetSetting(t, services.SettingAgentAccessEnabled, true)
+	testsupport.SetSetting(t, "allowed_origins", []string{"https://inspector.example.com"})
+	send := func(method, path, origin string, headers map[string]string) http.Header {
+		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+		req.Header.Set("Origin", origin)
+		for name, value := range headers {
+			req.Header.Set(name, value)
+		}
+		rr := httptest.NewRecorder()
+		env.Router.ServeHTTP(rr, req)
+		return rr.Header()
+	}
+
+	for _, path := range []string{"/mcp", "/.well-known/oauth-protected-resource/mcp"} {
+		preflight := map[string]string{
+			"Access-Control-Request-Method":  http.MethodPost,
+			"Access-Control-Request-Headers": "authorization,content-type,mcp-method,mcp-name,mcp-protocol-version",
+		}
+		allowed := send(http.MethodOptions, path, "https://inspector.example.com", preflight)
+		if got := strings.ToLower(allowed.Get("Access-Control-Allow-Headers")); !strings.Contains(got, "mcp-method, mcp-name, mcp-protocol-version") {
+			t.Errorf("%s: preflight allows headers %q", path, got)
+		}
+		if got := send(http.MethodOptions, path, "https://other.example.com", preflight).Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("%s: preflight allows another origin: %q", path, got)
+		}
+	}
+	challenge := send(http.MethodPost, "/mcp", "https://inspector.example.com", nil)
+	if challenge.Get("WWW-Authenticate") == "" || !strings.Contains(strings.ToLower(challenge.Get("Access-Control-Expose-Headers")), "www-authenticate") {
+		t.Errorf("the browser cannot read the challenge: %v", challenge)
+	}
+}
+
+// Protocol revisions before 2025-06-18 allow several messages in one request.
+// Each counts against the call limit, or one request could run any number.
+func TestMCPBatchCountsEveryCall(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	testsupport.SetSetting(t, services.SettingAgentAccessEnabled, true)
+	connect := func() string {
+		return connectAgent(t, env, &fixtures.Editor, []string{fixtures.Site.ID}, []string{agentauth.ScopeContentRead}).AccessToken
+	}
+	first, second := connect(), connect()
+	middleware.SetRateLimitingForTests(true)
+	defer middleware.SetRateLimitingForTests(false)
+
+	send := func(token string, calls int) (*httptest.ResponseRecorder, int) {
+		t.Helper()
+		messages := make([]map[string]any, calls)
+		for index := range messages {
+			messages[index] = map[string]any{"jsonrpc": "2.0", "id": index, "method": "tools/call", "params": map[string]any{"name": "list_sites", "arguments": map[string]any{}}}
+		}
+		body, err := json.Marshal(messages)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(append([]byte(" \n"), body...)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rr := httptest.NewRecorder()
+		env.Router.ServeHTTP(rr, req)
+		var answers []json.RawMessage
+		_ = json.Unmarshal(rr.Body.Bytes(), &answers)
+		return rr, len(answers)
+	}
+
+	if rr, answered := send(first, 119); rr.Code != http.StatusOK || answered != 119 {
+		t.Fatalf("batch within the limit: %d with %d answers", rr.Code, answered)
+	}
+	if rr := mcpRequest(t, env, first, "ping", map[string]any{}); rr.Code != http.StatusOK {
+		t.Fatalf("call 120: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := mcpRequest(t, env, first, "ping", map[string]any{}); rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("call 121: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr, _ := send(second, 121); rr.Code != http.StatusTooManyRequests || rr.Header().Get("Retry-After") == "" {
+		t.Fatalf("batch over the limit: %d %s", rr.Code, rr.Body.String())
 	}
 }
 

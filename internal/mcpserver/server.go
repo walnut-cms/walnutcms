@@ -7,9 +7,13 @@
 package mcpserver
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -58,9 +62,11 @@ type Server struct {
 }
 
 // NewHandler builds the /mcp handler. It answers 404 while agent access is
-// off for the instance. Tool handlers run on the SDK's own goroutines, where
-// addTool contains their panics; the recover here covers the request path
-// itself: authentication, limits, and transport.
+// off for the instance, and 405 to anything but POST: clients on protocol
+// revisions with an optional GET stream stop asking for it only after a 405.
+// Tool handlers run on the SDK's own goroutines, where addTool contains their
+// panics; the recover here covers the request path itself: authentication,
+// limits, and transport.
 func NewHandler(db *gorm.DB, authService *agentauth.Service) http.Handler {
 	server := &Server{
 		db:           db,
@@ -92,6 +98,11 @@ func NewHandler(db *gorm.DB, authService *agentauth.Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !services.GetSettings().AgentAccessEnabled() {
 			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		defer func() {
@@ -228,6 +239,8 @@ func (s *Server) verify(ctx context.Context, token string, r *http.Request) (*au
 	}, nil
 }
 
+// limitCalls charges every message of a request to its connection, so a batch
+// costs as much as the same calls sent one by one.
 func (s *Server) limitCalls(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info := auth.TokenInfoFromContext(r.Context())
@@ -236,12 +249,73 @@ func (s *Server) limitCalls(next http.Handler) http.Handler {
 			response.Unauthorized(w, "Authentication required")
 			return
 		}
-		if result := s.callLimiter.Allow(principal.Grant.ID); !result.Allowed {
+		result := s.callLimiter.Allow(principal.Grant.ID)
+		if result.Allowed {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+			messages, err := countMessages(r)
+			if err != nil {
+				status := http.StatusBadRequest
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					status = http.StatusRequestEntityTooLarge
+				}
+				http.Error(w, "The request body could not be read: "+err.Error(), status)
+				return
+			}
+			for ; messages > 1 && result.Allowed; messages-- {
+				result = s.callLimiter.Allow(principal.Grant.ID)
+			}
+		}
+		if !result.Allowed {
 			writeRateLimited(w, result.RetryAfter, "Too many requests from this connection. Please slow down.")
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// countMessages returns how many JSON-RPC messages a request carries and
+// leaves its body readable. Protocol revisions before 2025-06-18 allow an
+// array of them. Only a body that starts as an object is taken as one message
+// unread; any other must parse as an array, so none that the SDK accepts goes
+// uncounted. Counting stops once the array is over the limit.
+func countMessages(r *http.Request) (int, error) {
+	reader := bufio.NewReader(r.Body)
+	r.Body = readCloser{reader, r.Body}
+	for {
+		next, err := reader.Peek(1)
+		if err != nil || next[0] == '{' {
+			return 1, nil // The SDK reports an empty or unreadable body.
+		}
+		if !strings.ContainsRune(" \t\r\n", rune(next[0])) {
+			break
+		}
+		_, _ = reader.Discard(1)
+	}
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return 0, err
+	}
+	r.Body = readCloser{bytes.NewReader(body), r.Body}
+
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('[') {
+		return 0, errors.New("it is not a JSON-RPC message")
+	}
+	count := 0
+	for count <= callsPerMinute && decoder.More() {
+		var message json.RawMessage
+		if err := decoder.Decode(&message); err != nil {
+			return 0, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+type readCloser struct {
+	io.Reader
+	io.Closer
 }
 
 func principalFrom(info *auth.TokenInfo) *Principal {
