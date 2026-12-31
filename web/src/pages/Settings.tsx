@@ -9,13 +9,15 @@ import { visibleSettingsSections } from '@/components/settings/settingsSections'
 import { Notice } from '@/components/ui/notice';
 import { Page, PageHeader, PageHeading, PageTitle } from '@/components/ui/page';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAvailableUpdate } from '@/hooks/useSystemUpdate';
 import { errorMessage } from '@/lib/utils';
 
 export function Settings() {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'common']);
   const { section: sectionId } = useParams();
   const { user, isLoading } = useAuth();
   const settingsQuery = useSettingsQuery();
+  const availableUpdate = useAvailableUpdate();
 
   // Section visibility depends on the role, so wait for it before deciding
   // that a section in the URL does not exist.
@@ -69,6 +71,11 @@ export function Settings() {
               currentId={current.id}
               hrefFor={(id) => `/settings/${id}`}
               label={t('page.title')}
+              notices={
+                availableUpdate
+                  ? { updates: t('common:nav.updateAvailable') }
+                  : undefined
+              }
             />
           }
           title={current.label}

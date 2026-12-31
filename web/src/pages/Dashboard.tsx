@@ -3,6 +3,7 @@ import {
   ArrowCounterClockwise,
   CaretRight,
   CheckCircle,
+  DownloadSimple,
   NotePencil as FilePenLine,
   FileText,
   Globe,
@@ -44,6 +45,7 @@ import {
   EmptyStateIcon,
   EmptyStateTitle,
 } from '@/components/ui/empty-state';
+import { Notice } from '@/components/ui/notice';
 import {
   Page,
   PageActions,
@@ -60,6 +62,7 @@ import { useAssets } from '@/hooks/useAssets';
 import { useAuditLogs } from '@/hooks/useAuditLogs';
 import { useContentTypes } from '@/hooks/useContent';
 import { useSelectedSite } from '@/hooks/useSites';
+import { useAvailableUpdate } from '@/hooks/useSystemUpdate';
 import {
   type AuditLog,
   adminUrl,
@@ -296,6 +299,21 @@ function StageBreakdown({
   );
 }
 
+function UpdateNotice() {
+  const { t } = useTranslation('dashboard');
+  const version = useAvailableUpdate();
+  if (!version) return null;
+  return (
+    <Notice tone="info" className="items-center [&>svg]:mt-0">
+      <DownloadSimple />
+      <p className="min-w-0 flex-1">{t('update.available', { version })}</p>
+      <Button asChild size="sm" variant="outline">
+        <Link to="/settings/updates">{t('update.view')}</Link>
+      </Button>
+    </Notice>
+  );
+}
+
 export function Dashboard() {
   // The activity list reads its events from the audit catalog.
   const { t } = useTranslation(['dashboard', 'audit']);
@@ -434,6 +452,8 @@ export function Dashboard() {
           </Button>
         </PageActions>
       </PageHeader>
+
+      <UpdateNotice />
 
       <div className="grid grid-cols-2 gap-3 max-lg:[&>:last-child]:col-span-2 lg:grid-cols-5">
         <StatCard

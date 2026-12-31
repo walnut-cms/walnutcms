@@ -13,6 +13,10 @@
   "welcome": "Welcome back",
   "welcomeNamed": "Welcome back, {{name}}",
   "intro": "Pick up where you left off, or start something new.",
+  "update": {
+    "available": "WalnutCMS {{version}} is available.",
+    "view": "View update"
+  },
   "newArticle": "New article",
   "createType": "Create type",
   "stats": {

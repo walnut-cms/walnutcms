@@ -265,4 +265,26 @@ describe('Sidebar', () => {
       expect(screen.getAllByText('Studio Atlas')).toHaveLength(2),
     );
   });
+
+  it('marks Settings when an update is available', async () => {
+    resetBrowserStorage();
+    server.use(
+      http.get('/api/admin/system/update', () =>
+        HttpResponse.json({
+          data: {
+            supported: true,
+            current_version: 'v1.2.0',
+            latest_version: 'v1.3.0',
+            update_available: true,
+            phase: 'available',
+            checked_at: '2026-01-01T00:00:00Z',
+          },
+        }),
+      ),
+    );
+    renderSidebar();
+    expect(
+      await screen.findByRole('link', { name: /Settings.*update available/ }),
+    ).toHaveAttribute('href', '/settings');
+  });
 });

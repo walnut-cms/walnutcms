@@ -56,7 +56,7 @@ func (a *Agent) ResumeOperation(ctx context.Context, id string) error {
 		a.mu.Unlock()
 		return errors.New("a controller operation is already running")
 	}
-	a.status = Status{Supported: true, InstallationMode: a.deploymentMode(), CurrentVersion: record.Plan.SourceVersion, Action: record.Plan.Action,
+	a.status = Status{Supported: true, InstallationMode: a.deploymentMode(), CurrentVersion: record.Plan.SourceVersion, LatestVersion: record.Plan.TargetVersion, Action: record.Plan.Action,
 		OperationID: id, JobID: jobID, Phase: PhaseStaging, Message: "Resuming the preserved operation"}
 	err = a.persistLocked()
 	a.mu.Unlock()
@@ -496,6 +496,7 @@ func (a *Agent) completeTransition(record TransitionRecord, jobID string) error 
 	a.status = Status{Supported: true, InstallationMode: a.deploymentMode(), CurrentVersion: record.Plan.TargetVersion, Action: record.Plan.Action,
 		JobID: jobID, OperationID: record.Plan.ID, Phase: PhaseComplete, Message: "Release transition verified; user data preserved", CompletedAt: &now,
 		RecoveryPointPath: filepath.Join(a.config.StateDir, "recovery", record.RecoveryPointID)}
+	a.requestAutomaticCheck()
 	return a.persistLocked()
 }
 

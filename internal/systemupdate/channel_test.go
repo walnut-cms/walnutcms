@@ -212,22 +212,22 @@ func TestAutomaticCheckReportsUpdatesWithoutDisturbingOperations(t *testing.T) {
 		t.Fatalf("automatic check did not report the update: %+v", status)
 	}
 
-	recent, old := now.Add(-time.Hour), now.Add(-25*time.Hour)
+	recent := now.Add(-time.Hour)
 	for name, test := range map[string]struct {
-		status Status
-		due    bool
+		status  Status
+		allowed bool
 	}{
-		"checked today":       {Status{Supported: true, Phase: PhaseIdle, CheckedAt: &recent}, false},
-		"checked yesterday":   {Status{Supported: true, Phase: PhaseAvailable, CheckedAt: &old}, true},
-		"just updated":        {Status{Supported: true, Phase: PhaseComplete, CompletedAt: &recent}, false},
+		"checked an hour ago": {Status{Supported: true, Phase: PhaseIdle, CheckedAt: &recent}, true},
+		"update available":    {Status{Supported: true, Phase: PhaseAvailable, CheckedAt: &recent}, true},
+		"just updated":        {Status{Supported: true, Phase: PhaseComplete, OperationID: "operation", CompletedAt: &recent}, true},
 		"running operation":   {Status{Supported: true, Phase: PhaseStaging}, false},
 		"restore review":      {Status{Supported: true, Phase: PhaseRestoreReview}, false},
 		"resumable operation": {Status{Supported: true, Phase: PhaseFailed, OperationID: "operation"}, false},
 		"failed check":        {Status{Supported: true, Phase: PhaseFailed}, true},
 		"unsupported":         {Status{Phase: PhaseIdle}, false},
 	} {
-		if due := automaticCheckDue(test.status, now); due != test.due {
-			t.Errorf("%s: due = %t, want %t", name, due, test.due)
+		if allowed := automaticCheckAllowed(test.status); allowed != test.allowed {
+			t.Errorf("%s: allowed = %t, want %t", name, allowed, test.allowed)
 		}
 	}
 
@@ -238,5 +238,69 @@ func TestAutomaticCheckReportsUpdatesWithoutDisturbingOperations(t *testing.T) {
 	offline.checkAutomatically(context.Background(), now)
 	if offline.CurrentStatus() != before {
 		t.Fatalf("failed automatic check changed the status: %+v", offline.CurrentStatus())
+	}
+}
+
+func TestAutomaticCheckKeepsTheFinishedOperation(t *testing.T) {
+	service := newReleaseService(t)
+	service.publish(t, "v1.2.3", nil)
+	service.point(releaseversion.ChannelStable, "v1.2.3")
+	now := time.Now()
+
+	for name, test := range map[string]struct {
+		installed, action string
+		completed         time.Duration
+		phase             Phase
+	}{
+		"upgraded to the newest release": {"v1.2.3", "upgrade", time.Minute, PhaseComplete},
+		"upgraded, newer release out":    {"v1.1.0", "upgrade", time.Minute, PhaseAvailable},
+		"rolled back":                    {"v1.1.0", "rollback", time.Minute, PhaseComplete},
+		"upgraded days ago":              {"v1.2.3", "upgrade", 48 * time.Hour, PhaseIdle},
+		"rolled back days ago":           {"v1.1.0", "rollback", 48 * time.Hour, PhaseAvailable},
+	} {
+		completed := now.Add(-test.completed)
+		agent := service.agent(t, test.installed)
+		agent.status = Status{Supported: true, CurrentVersion: test.installed, Action: test.action, Phase: PhaseComplete,
+			OperationID: "operation", JobID: "job", Message: "verified", RecoveryPointPath: "point", CompletedAt: &completed}
+		before := agent.status
+		agent.checkAutomatically(context.Background(), now)
+		status := agent.CurrentStatus()
+		if status.Phase != test.phase || status.LatestVersion != "v1.2.3" || status.CheckedAt == nil || status.UpdateAvailable != (test.installed != "v1.2.3") {
+			t.Errorf("%s: unexpected status %+v", name, status)
+		}
+		if test.phase == PhaseComplete && status != withOperationResult(status, before) {
+			t.Errorf("%s: the operation result was lost: %+v", name, status)
+		}
+	}
+}
+
+func TestFinishedOperationRequestsAnUpdateCheck(t *testing.T) {
+	service := newReleaseService(t)
+	service.publish(t, "v1.2.3", nil)
+	service.point(releaseversion.ChannelStable, "v1.2.3")
+	agent := service.agent(t, "v1.0.0")
+	agent.checkRequested = make(chan struct{}, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		agent.checkForUpdatesHourly(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-stopped
+	}()
+
+	if err := agent.completeTransition(TransitionRecord{Plan: RollbackPlan{ID: "operation", Action: "upgrade", TargetVersion: "v1.2.3"}}, "job"); err != nil {
+		t.Fatal(err)
+	}
+	// Well before the first scheduled check.
+	for deadline := time.Now().Add(automaticCheckDelay / 2); agent.CurrentStatus().LatestVersion == ""; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the finished operation did not start a check")
+		}
+	}
+	if status := agent.CurrentStatus(); status.Phase != PhaseComplete || status.OperationID != "operation" || status.LatestVersion != "v1.2.3" {
+		t.Fatalf("unexpected status: %+v", status)
 	}
 }

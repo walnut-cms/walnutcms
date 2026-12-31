@@ -334,7 +334,7 @@
     "upToDate": "WalnutCMS is up to date",
     "loading": "Loading update status...",
     "title": "Release",
-    "description": "Install signed WalnutCMS releases. New versions are checked for daily.",
+    "description": "Install signed WalnutCMS releases. New versions are checked for hourly.",
     "lastChecked": "Last checked {{date}}",
     "notes": "View release notes",
     "checking": "Checking...",

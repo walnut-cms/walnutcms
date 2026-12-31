@@ -175,6 +175,13 @@ jobs:
       - name: Build production container
         run: docker build --build-arg VERSION=ci --tag walnutcms:ci .
 
+      # On main only, for the same reason as the dependency scan below.
+      - name: Scan production container
+        if: github.event_name == 'push'
+        uses: ./.github/actions/scan-image
+        with:
+          image-ref: walnutcms:ci
+
   # The race detector more than doubles the test time, so it runs on main only.
   # It is a second job there, not a replacement: the first one also builds the
   # cache that pull requests start from.
