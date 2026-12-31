@@ -19,8 +19,10 @@ import (
 type ContentEntryInput struct {
 	// Slug is generated from the document when it is empty. Left out, an update
 	// keeps the current one.
-	Slug            *string             `json:"slug,omitempty"`
-	Document        models.JSONMap      `json:"document"`
+	Slug     *string        `json:"slug,omitempty"`
+	Document models.JSONMap `json:"document"`
+	// TaxonomyTermIDs holds term ids by taxonomy key. An update keeps the terms
+	// of a taxonomy that is left out; an empty list removes them.
 	TaxonomyTermIDs map[string][]string `json:"taxonomy_term_ids"`
 	// BaseVersionID is required on updates: the draft version the client loaded.
 	BaseVersionID string `json:"base_version_id,omitempty"`
@@ -349,7 +351,13 @@ func (s *ContentService) saveContentEntry(siteID string, typeKey string, entryID
 		return nil, err
 	}
 
-	assignments, err := s.normalizeTaxonomyAssignments(siteID, contentType.Taxonomies, input.TaxonomyTermIDs)
+	requestedTerms := input.TaxonomyTermIDs
+	if strings.TrimSpace(entryID) != "" {
+		if requestedTerms, err = s.withUnsentTerms(contentType.Taxonomies, requestedTerms, input.BaseVersionID); err != nil {
+			return nil, err
+		}
+	}
+	assignments, err := s.normalizeTaxonomyAssignments(siteID, contentType.Taxonomies, requestedTerms)
 	if err != nil {
 		return nil, err
 	}

@@ -8615,6 +8615,7 @@ components:
           additionalProperties: true
         taxonomy_term_ids:
           type: object
+          description: Term IDs keyed by taxonomy key. An update keeps the terms of a taxonomy that is left out; an empty list removes them.
           additionalProperties:
             type: array
             items:
@@ -12955,6 +12956,7 @@ components:
           type:
             - object
             - "null"
+          description: Term IDs keyed by taxonomy key. An update keeps the terms of a taxonomy that is left out; an empty list removes them.
           additionalProperties:
             type: array
             items:

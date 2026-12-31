@@ -77,6 +77,10 @@ The `document` fields must match the content type's schema. Taxonomy bindings ar
 type's `slug_field`, and an update keeps the current slug. Send an empty string
 on an update to generate it again.
 
+An update also keeps the terms of every taxonomy that `taxonomy_term_ids` leaves
+out. Send an empty list for a taxonomy to remove its terms, such as
+`{"tags": []}`.
+
 Creating and updating also accept:
 
 | Field | Description |

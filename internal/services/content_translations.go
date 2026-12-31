@@ -418,15 +418,9 @@ func (s *ContentService) LoadTranslationSeed(siteID string, typeKey string, sour
 	if err := s.db.Select("id", "document").First(&version, "id = ?", *headID).Error; err != nil {
 		return nil, nil, err
 	}
-	terms, err := s.getTaxonomyTermsForVersion(version.ID)
+	termIDs, err := s.getTermIDsForVersion(version.ID)
 	if err != nil {
 		return nil, nil, err
-	}
-	termIDs := make(map[string][]string, len(terms))
-	for key, list := range terms {
-		for _, term := range list {
-			termIDs[key] = append(termIDs[key], term.ID.String())
-		}
 	}
 	document := make(models.JSONMap, len(version.Document))
 	for key, value := range version.Document {

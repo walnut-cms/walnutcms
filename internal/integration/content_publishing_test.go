@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -235,6 +236,54 @@ func TestUpdateWithoutASlugKeepsTheCurrentOne(t *testing.T) {
 		if entry.Entry.Slug != step.want {
 			t.Fatalf("slug %s: got %q, want %q", step.name, entry.Entry.Slug, step.want)
 		}
+	}
+}
+
+func TestUpdateWithoutATaxonomyKeepsItsTerms(t *testing.T) {
+	env, fixtures := setupSeed(t)
+	user := &fixtures.Editor
+	category, secondary, tag := fixtures.CategoryTerm.ID.String(), fixtures.SecondaryTerm.ID.String(), fixtures.TagTerm.ID.String()
+	entry := createEntry(t, env, user, "article", map[string]any{
+		"document": articleBody("Launch"), "taxonomy_term_ids": map[string]any{"categories": []string{category}, "tags": []string{tag}},
+	})
+	path := "/api/admin/site-1/content/article/" + entry.Entry.ID.String()
+
+	for _, step := range []struct {
+		name       string
+		body       map[string]any
+		categories []string
+		tags       []string
+	}{
+		{"all left out", map[string]any{}, []string{category}, []string{tag}},
+		{"null", map[string]any{"taxonomy_term_ids": nil}, []string{category}, []string{tag}},
+		{"tags left out", map[string]any{"taxonomy_term_ids": map[string]any{"categories": []string{secondary}}}, []string{secondary}, []string{tag}},
+		{"tags empty", map[string]any{"taxonomy_term_ids": map[string]any{"tags": []string{}}}, []string{secondary}, nil},
+	} {
+		step.body["document"] = articleBody("Launch")
+		step.body["base_version_id"] = entry.DraftVersion.ID
+		entry = entryDetail(t, env.Request(t, http.MethodPut, path, step.body, user), http.StatusOK)
+		for key, want := range map[string][]string{"categories": step.categories, "tags": step.tags} {
+			var got []string
+			for _, term := range entry.DraftTaxonomies[key] {
+				got = append(got, term.ID.String())
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %s = %v, want %v", step.name, key, got, want)
+			}
+		}
+	}
+
+	if err := env.DB.Model(&models.ContentTypeTaxonomy{}).
+		Where("content_type_id = ? AND taxonomy_definition_id = ?", entry.Entry.ContentTypeID, fixtures.CategoryTerm.TaxonomyDefinitionID).
+		Update("is_required", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{"document": articleBody("Launch"), "base_version_id": entry.DraftVersion.ID}
+	entry = entryDetail(t, env.Request(t, http.MethodPut, path, body, user), http.StatusOK)
+	body["base_version_id"] = entry.DraftVersion.ID
+	body["taxonomy_term_ids"] = map[string]any{"categories": []string{}}
+	if rr := env.Request(t, http.MethodPut, path, body, user); rr.Code != http.StatusBadRequest {
+		t.Fatalf("clearing a required taxonomy: %d %s", rr.Code, rr.Body.String())
 	}
 }
 

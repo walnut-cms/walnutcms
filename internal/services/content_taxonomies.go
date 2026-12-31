@@ -1,6 +1,7 @@
 package services
 
 import (
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -212,6 +213,34 @@ func (s *ContentService) DeleteTerm(siteID string, taxonomyKey string, termID st
 	return s.db.Where("id = ? AND taxonomy_definition_id = ?", termUUID, taxonomy.ID).Delete(&models.TaxonomyTerm{}).Error
 }
 
+// withUnsentTerms adds the terms of the version an update is based on for each
+// taxonomy the update leaves out. The save checks under the entry lock that
+// the version is still the draft, so the terms cannot be stale.
+func (s *ContentService) withUnsentTerms(bindings []models.ContentTypeTaxonomy, requested map[string][]string, baseVersionID string) (map[string][]string, error) {
+	unsent := make([]string, 0, len(bindings))
+	for _, binding := range bindings {
+		if _, sent := requested[binding.TaxonomyDefinition.Key]; !sent {
+			unsent = append(unsent, binding.TaxonomyDefinition.Key)
+		}
+	}
+	versionID, err := uuid.Parse(strings.TrimSpace(baseVersionID))
+	if err != nil || len(unsent) == 0 {
+		// The save itself rejects a missing or malformed base version.
+		return requested, nil
+	}
+
+	current, err := s.getTermIDsForVersion(versionID)
+	if err != nil {
+		return nil, err
+	}
+	merged := make(map[string][]string, len(bindings))
+	maps.Copy(merged, requested)
+	for _, key := range unsent {
+		merged[key] = current[key]
+	}
+	return merged, nil
+}
+
 func (s *ContentService) normalizeTaxonomyAssignments(siteID string, bindings []models.ContentTypeTaxonomy, requested map[string][]string) (map[string][]string, error) {
 	normalized := make(map[string][]string, len(bindings))
 	bindingByKey := make(map[string]models.ContentTypeTaxonomy, len(bindings))
@@ -418,29 +447,18 @@ func assertTermParentKeepsTree(tx *gorm.DB, taxonomyID uuid.UUID, termID uuid.UU
 	return nil
 }
 
-func (s *ContentService) getTaxonomyTermsForVersion(versionID uuid.UUID) (map[string][]models.TaxonomyTerm, error) {
-	var links []models.ContentVersionTerm
-	if err := s.db.
-		Where("content_version_id = ?", versionID).
-		Preload("TaxonomyDefinition").
-		Preload("TaxonomyTerm").
-		Find(&links).Error; err != nil {
+func (s *ContentService) getTermIDsForVersion(versionID uuid.UUID) (map[string][]string, error) {
+	terms, err := s.getTaxonomyTermsForVersions([]uuid.UUID{versionID})
+	if err != nil {
 		return nil, err
 	}
-
-	result := make(map[string][]models.TaxonomyTerm)
-	for _, link := range links {
-		key := link.TaxonomyDefinition.Key
-		result[key] = append(result[key], link.TaxonomyTerm)
+	ids := make(map[string][]string, len(terms[versionID]))
+	for key, list := range terms[versionID] {
+		for _, term := range list {
+			ids[key] = append(ids[key], term.ID.String())
+		}
 	}
-
-	for key := range result {
-		sort.Slice(result[key], func(i, j int) bool {
-			return strings.ToLower(result[key][i].Name) < strings.ToLower(result[key][j].Name)
-		})
-	}
-
-	return result, nil
+	return ids, nil
 }
 
 func (s *ContentService) getTaxonomyTermsForVersions(versionIDs []uuid.UUID) (map[uuid.UUID]map[string][]models.TaxonomyTerm, error) {

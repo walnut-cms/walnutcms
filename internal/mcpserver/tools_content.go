@@ -804,19 +804,10 @@ func (s *Server) updateDraft(ctx context.Context, req *mcp.CallToolRequest, inpu
 	for key, value := range changes {
 		document[key] = value
 	}
-	terms := map[string][]string{}
-	for key, list := range current.DraftTaxonomies {
-		for _, term := range list {
-			terms[key] = append(terms[key], term.ID.String())
-		}
-	}
-	for key, ids := range input.TaxonomyTermIDs {
-		terms[key] = ids
-	}
 	detail, err := content.UpdateContentEntry(c.site.ID, input.Type, input.EntryID, c.principal.User.ID, services.ContentEntryInput{
 		Slug:            valueconv.OptionalString(input.Slug),
 		Document:        document,
-		TaxonomyTermIDs: terms,
+		TaxonomyTermIDs: input.TaxonomyTermIDs,
 		BaseVersionID:   input.BaseVersionID,
 	})
 	if err != nil {
