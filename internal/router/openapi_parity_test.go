@@ -32,6 +32,17 @@ var openAPIRouteAllowlist = map[string]struct{}{
 	"TRACE /api/v1/{site}/graphql":   {},
 	"CONNECT /api/v1/{site}/graphql": {},
 	"QUERY /api/v1/{site}/graphql":   {},
+	// The MCP endpoint answers every method so the dashboard's catch-all route
+	// does not; only POST is contracted, the others get 405.
+	"GET /mcp":     {},
+	"HEAD /mcp":    {},
+	"PUT /mcp":     {},
+	"PATCH /mcp":   {},
+	"DELETE /mcp":  {},
+	"OPTIONS /mcp": {},
+	"TRACE /mcp":   {},
+	"CONNECT /mcp": {},
+	"QUERY /mcp":   {},
 	// Local-storage asset files. This is a file server, not an API operation:
 	// it returns the stored bytes, and OpenAPI path templates cannot express
 	// the multi-segment object key.

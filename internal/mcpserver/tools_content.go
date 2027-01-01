@@ -130,7 +130,7 @@ type contentTypeSummary struct {
 	Description  string            `json:"description,omitempty"`
 	TitleField   string            `json:"title_field"`
 	SlugField    string            `json:"slug_field"`
-	Fields       []any             `json:"fields" jsonschema:"field definitions: key, label, type, required, and type-specific options; rich_text fields are exchanged as Markdown"`
+	Fields       []any             `json:"fields" jsonschema:"field definitions: key, label, type, required, and type-specific options; rich_text fields, including those inside block lists, are exchanged as Markdown; each block_list item names its block in _blockType"`
 	Taxonomies   []taxonomyBinding `json:"taxonomies"`
 	Workflow     string            `json:"workflow,omitempty" jsonschema:"key of the workflow entries of this type follow"`
 	Localized    bool              `json:"localized" jsonschema:"true when entries of this type have one entry per locale, linked as translations"`
@@ -396,7 +396,7 @@ type entryOutput struct {
 	Archived             bool                      `json:"archived"`
 	Version              string                    `json:"version" jsonschema:"which version the fields come from"`
 	VersionNumber        int                       `json:"version_number,omitempty"`
-	DraftVersionID       string                    `json:"draft_version_id,omitempty" jsonschema:"pass as base_version_id when updating"`
+	DraftVersionID       string                    `json:"draft_version_id,omitempty" jsonschema:"pass as base_version_id when updating or running a transition"`
 	PublishedVersionID   string                    `json:"published_version_id,omitempty"`
 	ScheduledVersionID   string                    `json:"scheduled_version_id,omitempty"`
 	Author               string                    `json:"author,omitempty" jsonschema:"who this version is by"`
@@ -481,7 +481,11 @@ func (s *Server) presentEntry(ctx context.Context, c *call, detail *services.Con
 			if version.Author != nil {
 				output.Author = version.Author.Name
 			}
-			output.Fields = documentForAgent(&detail.ContentType, version.Document)
+			fields, err := documentForAgent(&detail.ContentType, version.Document)
+			if err != nil {
+				return entryOutput{}, err
+			}
+			output.Fields = fields
 		}
 		for key, terms := range taxonomies {
 			output.Taxonomies[key] = summarizeTerms(terms)
@@ -609,18 +613,27 @@ func (s *Server) compareVersions(ctx context.Context, req *mcp.CallToolRequest, 
 	if err != nil {
 		return compareVersionsOutput{}, toolError(err, "version")
 	}
-	describe := func(version models.ContentVersion) versionDetail {
+	describe := func(version models.ContentVersion) (versionDetail, error) {
+		fields, err := documentForAgent(contentType, version.Document)
 		return versionDetail{
 			ID:            version.ID.String(),
 			VersionNumber: version.VersionNumber,
 			CreatedVia:    version.CreatedVia,
 			CreatedAt:     formatTime(&version.CreatedAt),
-			Fields:        documentForAgent(contentType, version.Document),
-		}
+			Fields:        fields,
+		}, err
+	}
+	base, err := describe(comparison.BaseVersion)
+	if err != nil {
+		return compareVersionsOutput{}, err
+	}
+	target, err := describe(comparison.TargetVersion)
+	if err != nil {
+		return compareVersionsOutput{}, err
 	}
 	return compareVersionsOutput{
-		Base:                describe(comparison.BaseVersion),
-		Target:              describe(comparison.TargetVersion),
+		Base:                base,
+		Target:              target,
 		ChangedFields:       append([]string{}, comparison.ChangedFieldKeys...),
 		ChangedTaxonomyKeys: append([]string{}, comparison.ChangedTaxonomyKeys...),
 		ChangedSettings:     append([]string{}, comparison.ChangedSettings...),
@@ -768,7 +781,7 @@ type updateDraftInput struct {
 	Type            string              `json:"type" jsonschema:"content type key"`
 	EntryID         string              `json:"entry_id"`
 	BaseVersionID   string              `json:"base_version_id" jsonschema:"draft_version_id from get_entry"`
-	Fields          map[string]any      `json:"fields" jsonschema:"only the fields to change; rich text as Markdown"`
+	Fields          map[string]any      `json:"fields" jsonschema:"only the fields to change; rich text as Markdown. A block_list replaces the whole list, so send every item, each with the id you read"`
 	Slug            string              `json:"slug,omitempty" jsonschema:"new slug, or empty to keep the current one"`
 	TaxonomyTermIDs map[string][]string `json:"taxonomy_term_ids,omitempty" jsonschema:"replacement term ids for the taxonomies you pass; others stay unchanged"`
 	RichTextFormat  string              `json:"rich_text_format,omitempty" jsonschema:"markdown (default) or html"`
@@ -832,7 +845,7 @@ type transitionEntryInput struct {
 	Type          string `json:"type" jsonschema:"content type key"`
 	EntryID       string `json:"entry_id"`
 	Transition    string `json:"transition" jsonschema:"transition key from get_entry available_transitions"`
-	BaseVersionID string `json:"base_version_id,omitempty" jsonschema:"draft_version_id from get_entry, to make sure you act on the version you reviewed"`
+	BaseVersionID string `json:"base_version_id" jsonschema:"draft_version_id from get_entry, to make sure you act on the version you reviewed"`
 	ScheduledAt   string `json:"scheduled_at,omitempty" jsonschema:"RFC 3339 time, for transitions that schedule"`
 }
 

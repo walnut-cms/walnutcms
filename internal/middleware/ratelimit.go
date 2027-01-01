@@ -52,6 +52,11 @@ func newRateLimiter(max int, window time.Duration) *rateLimiter {
 }
 
 func (rl *rateLimiter) allow(key string, now time.Time) LimitResult {
+	return rl.allowN(key, 1, now)
+}
+
+// allowN counts n events for key, or none of them when they do not all fit.
+func (rl *rateLimiter) allowN(key string, n int, now time.Time) LimitResult {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
@@ -71,22 +76,18 @@ func (rl *rateLimiter) allow(key string, now time.Time) LimitResult {
 			result.RetryAfter = rl.window
 			return result
 		}
-		rl.counters[key] = &windowCounter{count: 1, windowStart: now}
-		result.Allowed = true
-		result.Remaining = rl.max - 1
-		result.Reset = now.Add(rl.window)
-		return result
+		counter = &windowCounter{windowStart: now}
+		rl.counters[key] = counter
 	}
 
-	reset := counter.windowStart.Add(rl.window)
-	result.Reset = reset
-	if counter.count >= rl.max {
+	result.Reset = counter.windowStart.Add(rl.window)
+	if counter.count+n > rl.max {
 		result.Allowed = false
-		result.Remaining = 0
-		result.RetryAfter = ceilDuration(reset.Sub(now))
+		result.Remaining = rl.max - counter.count
+		result.RetryAfter = ceilDuration(result.Reset.Sub(now))
 		return result
 	}
-	counter.count++
+	counter.count += n
 	result.Allowed = true
 	result.Remaining = rl.max - counter.count
 	return result
@@ -246,10 +247,15 @@ func NewKeyedLimiter(max int, window time.Duration) *KeyedLimiter {
 }
 
 func (l *KeyedLimiter) Allow(key string) LimitResult {
+	return l.AllowN(key, 1)
+}
+
+// AllowN counts n events for key, or none of them when they do not all fit.
+func (l *KeyedLimiter) AllowN(key string, n int) LimitResult {
 	if rateLimitingDisabled.Load() {
 		return LimitResult{Allowed: true, Limit: l.limiter.max, Remaining: l.limiter.max}
 	}
-	return l.limiter.allow(key, l.limiter.now())
+	return l.limiter.allowN(key, n, l.limiter.now())
 }
 
 // Peek reports whether key still has budget in its current window without

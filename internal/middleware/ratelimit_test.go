@@ -36,6 +36,24 @@ func TestRateLimitAllowsThenBlocks(t *testing.T) {
 	}
 }
 
+func TestRateLimiterCountsSeveralEventsOnlyWhenAllFit(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	limiter := newRateLimiter(5, time.Minute)
+	for _, step := range []struct {
+		events    int
+		allowed   bool
+		remaining int
+	}{{6, false, 5}, {3, true, 2}, {3, false, 2}, {2, true, 0}, {1, false, 0}} {
+		result := limiter.allowN("key", step.events, now)
+		if result.Allowed != step.allowed || result.Remaining != step.remaining {
+			t.Fatalf("%d events: %+v, want allowed %v with %d remaining", step.events, result, step.allowed, step.remaining)
+		}
+		if !result.Allowed && result.RetryAfter != time.Minute {
+			t.Fatalf("%d events: retry after %s", step.events, result.RetryAfter)
+		}
+	}
+}
+
 func TestRateLimiterUsesExactWindowEndAndCeilingSeconds(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	limiter := newRateLimiter(1, 15*time.Minute)

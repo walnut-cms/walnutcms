@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/walnut-cms/walnutcms/internal/netguard"
+	"github.com/walnut-cms/walnutcms/internal/valueconv"
 )
 
 // A Client ID Metadata Document (CIMD) identifies an app by an HTTPS URL that
@@ -42,9 +43,10 @@ type ClientMetadata struct {
 // DisplayName is the name shown to people: the document's client_name, or
 // the client_id host when the document has none.
 func (m *ClientMetadata) DisplayName() string {
-	if name := strings.TrimSpace(m.ClientName); name != "" {
+	if name := strings.TrimSpace(valueconv.StorableText(m.ClientName)); name != "" {
 		if len(name) > maxClientNameLength {
-			name = name[:maxClientNameLength]
+			// Drops the character the limit cuts through.
+			name = strings.ToValidUTF8(name[:maxClientNameLength], "")
 		}
 		return name
 	}

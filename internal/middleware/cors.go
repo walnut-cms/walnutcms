@@ -55,10 +55,12 @@ func configuredOriginAllowed(_ *http.Request, origin string) bool {
 
 func CORS() cors.Options {
 	return cors.Options{
-		AllowOriginFunc:  configuredOriginAllowed,
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-API-Key", "X-CSRF-Token"},
-		ExposedHeaders:   []string{"Link"},
+		AllowOriginFunc: configuredOriginAllowed,
+		AllowedMethods:  []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		// Browser-based MCP clients send the Mcp-* headers and read
+		// WWW-Authenticate to find the OAuth server.
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-API-Key", "X-CSRF-Token", "Mcp-Protocol-Version", "Mcp-Method", "Mcp-Name"},
+		ExposedHeaders:   []string{"Link", "WWW-Authenticate"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}

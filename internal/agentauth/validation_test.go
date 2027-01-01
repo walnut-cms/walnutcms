@@ -102,6 +102,14 @@ func TestParseClientMetadata(t *testing.T) {
 	if len(long.DisplayName()) != maxClientNameLength {
 		t.Errorf("display name not truncated: %d", len(long.DisplayName()))
 	}
+	// 119 bytes, then a two-byte letter across the limit.
+	split := ClientMetadata{ClientID: id, ClientName: strings.Repeat("a", 119) + "é and more"}
+	if got := split.DisplayName(); got != strings.Repeat("a", 119) {
+		t.Errorf("display name cut inside a character: %q", got)
+	}
+	if got := (&ClientMetadata{ClientID: id, ClientName: "Exam\x00ple"}).DisplayName(); got != "Example" {
+		t.Errorf("display name kept a NUL character: %q", got)
+	}
 	unnamed := ClientMetadata{ClientID: id}
 	if unnamed.DisplayName() != "app.example.com" {
 		t.Errorf("unnamed display name %q", unnamed.DisplayName())

@@ -7924,8 +7924,10 @@ paths:
         401 with a WWW-Authenticate header pointing at the resource metadata. Each
         tool call checks the connection's scopes, the user's current role on the
         site, and the site's AI app settings. Answers 404 while AI app connections
-        are off. Calls are limited per connection, and a client address that
-        presents too many invalid tokens gets 429 until its window ends.
+        are off, and 405 to every method but POST. Calls are limited per
+        connection, counting each message of a JSON-RPC batch, and a client
+        address that presents too many invalid tokens gets 429 until its window
+        ends.
       tags:
         - AI Apps
       security:

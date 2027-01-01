@@ -71,7 +71,7 @@ func (s *Server) registerTools() {
 	addTool(s, &mcp.Tool{
 		Name:        "transition_entry",
 		Title:       "Run workflow transition",
-		Description: "Move an entry through its workflow, such as sending it to review. Transitions that publish or schedule need the site's permission for agents to publish, the publish permission on this connection, and a role that can publish.",
+		Description: "Move an entry through its workflow, such as sending it to review. base_version_id must be the draft_version_id from get_entry; if someone saved since, the transition is refused so nothing unreviewed goes out. Transitions that publish or schedule need the site's permission for agents to publish, the publish permission on this connection, and a role that can publish.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: boolPtr(true), OpenWorldHint: boolPtr(false)},
 	}, s.transitionEntry)
 	addTool(s, &mcp.Tool{

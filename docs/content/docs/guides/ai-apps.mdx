@@ -63,7 +63,7 @@ WalnutCMS uses the modern OAuth sign-in standard expected by current MCP apps:
 - Uses OAuth authorization code with PKCE (`S256`) for public clients (client secrets are not accepted).
 - Apps identify themselves using a [Client ID Metadata Document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) (the `client_id` is an HTTPS URL to a JSON document describing the app). Dynamic client registration is not supported.
 - Redirect addresses must use HTTPS (or `http://localhost` / loopback for desktop apps). Custom URL schemes are not supported.
-- Stateless MCP protocol revision `2026-07-28` at `POST /mcp` (older protocol revisions are negotiated automatically).
+- Stateless MCP protocol revision `2026-07-28` at `POST /mcp` (older protocol revisions are negotiated automatically). There is no `GET` stream; other methods answer `405`.
 - Unknown scopes such as `openid` are ignored. If an app requests no specific scopes, all supported permissions are offered on the approval screen.
 - Browser-based MCP tools (such as web inspectors) need their website origin added to **Allowed origins** in settings so the browser permits requests. Desktop and hosted AI apps connect from their own servers and do not need this.
 
@@ -108,15 +108,17 @@ Turning the site setting off stops publishing immediately, including for connect
 | `create_draft` | Create an entry as a draft. |
 | `create_translation` | Add a language to an entry of a translatable type, as a draft. |
 | `update_draft` | Change some fields of a draft. |
-| `transition_entry` | Run a workflow transition. |
+| `transition_entry` | Run a workflow transition on the draft version the app read. Refused if someone saved a newer one. |
 | `list_taxonomy_terms` | The terms of a taxonomy. |
 | `create_taxonomy_term` | Add a term to a taxonomy. |
 | `search_assets` | Search the media library. |
 | `upload_asset` | Add a file from a public URL or base64 data. |
 
-Rich text fields are read and written as Markdown, converted to and from the editor's format. Underlined text appears as `<u>…</u>`, the only HTML the Markdown form keeps. Apps can send HTML instead with `rich_text_format: "html"`.
+Rich text fields, including those inside **Blocks** fields, are read and written as Markdown, converted to and from the editor's format. Underlined text appears as `<u>…</u>`, the only HTML the Markdown form keeps. Apps can send HTML instead with `rich_text_format: "html"`.
 
 When `update_draft` changes a rich text field, every block of it the app sent back as it read it keeps its stored form. Details Markdown cannot express, such as table column widths, survive an edit elsewhere in the field; only the blocks the app changed are rebuilt from its Markdown.
+
+A **Blocks** field is updated as a whole: the app sends every item of the list, and the text it did not change stays exactly as stored. Items should keep the `id` the app read, so they are still recognized after being reordered. An item stored without an `id` is recognized after a move only if the app did not change it.
 
 ### Translations
 
@@ -137,7 +139,7 @@ Publishing a translation follows the same publish rules as any other entry. See
 
 - **No overwritten edits.** Before saving changes to a draft, the app must confirm which version it read. If someone else edited the draft in the meantime, WalnutCMS blocks the update rather than overwriting their work.
 - **No accidental duplicates.** Creating drafts, translations, or media uploads accepts a retry key (`idempotency_key`), kept for 24 hours. If a slow connection causes the AI app to retry the same request, WalnutCMS returns the original result instead of creating a duplicate, even if the two requests overlap. Each key belongs to one request on one site, so using it for anything else is refused. A request with a key runs to the end even if the app disconnects, so a retry after a timeout gets the first result. In the rare case that the change was made but its result could not be saved, the retry says so instead of making the change again.
-- **Rate limits.** Each connection is limited to 120 calls per minute and 200 edits per hour. An IP address that sends 120 invalid tokens within a minute is blocked (`429`) for the rest of that minute. Only failed attempts count toward this limit, but the block covers every request from that address, including valid ones.
+- **Rate limits.** Each connection is limited to 120 calls per minute and 200 edits per hour. Calls sent together in one request count one by one. If they do not all fit, none of them runs and the request counts as one call. An IP address that sends 120 invalid tokens within a minute is blocked (`429`) for the rest of that minute. Only failed attempts count toward this limit, but the block covers every request from that address, including valid ones.
 - **Upload limits.** Uploaded files are capped at 10 MB (or your server's upload limit, whichever is lower). Files fetched from a URL are checked for public addresses, size, and timeouts.
 
 ## How long access lasts
