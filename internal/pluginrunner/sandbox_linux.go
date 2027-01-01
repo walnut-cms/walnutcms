@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -68,11 +69,13 @@ func newSandbox(cfg Config) (*sandbox, error) {
 	if cfg.NetworkFence == NetworkFenceLoopback && abi < 4 {
 		slog.Warn("Landlock network rules need kernel ABI 4; plugins can reach every port on this host", "landlock_abi", abi)
 	}
-	secretsFenced := nonDumpable
+	// A plugin running as root can use services that trust root, such as the
+	// Docker socket, and through them read any secret on the host.
+	secretsFenced := nonDumpable && os.Geteuid() != 0
 	if cfg.Mode == runnerproto.ModeEmbedded {
 		// Embedded plugins share the CMS filesystem (.env, data) and need
 		// Landlock to be kept away from it.
-		secretsFenced = nonDumpable && abi >= 1
+		secretsFenced = secretsFenced && abi >= 1
 	}
 	sb.isolation = runnerproto.Isolation{
 		FilesystemFence: abi >= 1,
@@ -217,6 +220,10 @@ func RunExecShim() int {
 		fmt.Fprintln(os.Stderr, "plugin-exec: enter work directory:", err)
 		return 126
 	}
+	if err := dropCapabilities(); err != nil {
+		fmt.Fprintln(os.Stderr, "plugin-exec: drop capabilities:", err)
+		return 126
+	}
 	argv := append([]string{spec.Entrypoint}, spec.Args...)
 	err = syscall.Exec(spec.Entrypoint, argv, os.Environ())
 	fmt.Fprintln(os.Stderr, "plugin-exec: start plugin:", err)
@@ -253,6 +260,32 @@ func restrictSelf(spec execSpec) error {
 		rules = append(rules, landlock.ConnectTCP(53), landlock.ConnectSendUDP(53), landlock.BindUDP(0))
 	}
 	return landlock.V11.BestEffort().Restrict(rules...)
+}
+
+// dropCapabilities takes away what lets a plugin started as root step around
+// the sandbox, such as raw disk access and reading the runner's environment.
+// It keeps one capability that opens directories of other users, because the
+// runner directory may sit inside one. Landlock still limits the files.
+//
+// Capabilities belong to a thread, so the caller must exec from this goroutine.
+func dropCapabilities() error {
+	runtime.LockOSThread()
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var held [2]unix.CapUserData
+	if err := unix.Capget(&header, &held[0]); err != nil {
+		return err
+	}
+	// Without no_new_privs, exec would give root every capability back.
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return err
+	}
+	keep := held[0].Permitted & (1 << unix.CAP_DAC_READ_SEARCH)
+	if keep == 0 {
+		// Root in a container usually has only this broader one.
+		keep = held[0].Permitted & (1 << unix.CAP_DAC_OVERRIDE)
+	}
+	kept := [2]unix.CapUserData{{Effective: keep, Permitted: keep}}
+	return unix.Capset(&header, &kept[0])
 }
 
 // cgroupParent is a delegated cgroup v2 directory. The runner moves itself

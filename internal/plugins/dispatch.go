@@ -1286,7 +1286,7 @@ func isolationNotices(runner models.PluginRunner, isolation runnerproto.Isolatio
 	if !isolation.SecretsFenced {
 		notices = append(notices, IsolationNotice{
 			Code:    "secrets_exposed",
-			Message: "Plugins may be able to read CMS secrets on this host. Only approve plugins you trust, or run a separate plugin-runner service.",
+			Message: "Plugins may be able to read CMS secrets on this host. Only approve plugins you trust, or run a separate plugin-runner service as a normal user.",
 		})
 	}
 	if !isolation.FilesystemFence {

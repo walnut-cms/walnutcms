@@ -245,6 +245,11 @@ jobs:
       - name: Run Go tests
         run: go test ${{ matrix.mode == 'race' && '-race' || '' }} ./...
 
+      # The sandbox must also hold when WalnutCMS is started as root.
+      - name: Run plugin sandbox tests as root
+        if: matrix.mode == 'plain'
+        run: go test -exec sudo -count=1 ./internal/pluginrunner
+
       - name: Static analysis
         if: matrix.mode == 'plain'
         run: |
