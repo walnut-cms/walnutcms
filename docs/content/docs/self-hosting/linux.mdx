@@ -28,7 +28,8 @@ The systemd services run as the `walnutcms` user and load their configuration
 from `/etc/walnutcms/walnutcms.env` automatically, whereas a command you type
 directly in your shell does not. Using `systemd-run` runs one-off `walnutcms`
 commands as `walnutcms` with that exact environment file, so database settings
-and file permissions stay consistent.
+and file permissions stay consistent. Do not run `sudo walnutcms` instead, because
+WalnutCMS [should not run as root](/docs/self-hosting#do-not-run-walnutcms-as-root).
 
 To run initial migrations and start the services by hand on a new database:
 

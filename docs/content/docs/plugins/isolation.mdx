@@ -22,8 +22,10 @@ a kernel feature that needs no root or extra privileges:
   addresses (internal cloud endpoints that expose instance credentials) are
   always refused, including after redirects and DNS tricks (such as DNS
   rebinding or hostnames that resolve to private IPs).
-- **Other processes.** A plugin cannot signal or inspect the runner or the CMS.
-  Their memory and environment are hidden from it.
+- **Other processes.** A plugin cannot inspect the runner or the CMS. Their memory
+  and environment are hidden from it. On Linux 6.12 or newer it cannot stop them
+  either. On older versions a plugin could stop the runner, but not the CMS in the
+  Docker Compose, systemd, and Helm setups.
 - **Resources.** A plugin declares how much memory it needs. The runner starts a
   run only when it has that much left, gives Go plugins a matching `GOMEMLIMIT`
   soft memory cap, and makes plugins the first thing the kernel stops when
@@ -37,8 +39,8 @@ there, or change the setup:
 
 | Setup | What is missing | How to fix it |
 |---|---|---|
-| The runner is part of the CMS process (`PROCESS_ROLE=all`), as in development | Plugins share the CPU and memory of the CMS and can slow it down. Without Landlock they may also read its secrets | Run a separate [plugin runner](/docs/plugins/runner) |
-| WalnutCMS or the plugin runner was started as root | Plugins lose most root powers, but can still use services on the server that trust root, such as Docker, and through them read its secrets | Start it as a normal user. The Docker Compose, systemd, and Helm setups already do |
+| The runner is part of the CMS process (`PROCESS_ROLE=all`), as in development | Plugins share the CPU and memory of the CMS and can slow it down. On Linux older than 6.12 they can also stop it, and without Landlock they may read its secrets | Run a separate [plugin runner](/docs/plugins/runner) |
+| WalnutCMS or the plugin runner was started as root | A bad plugin could take over the whole server, not only WalnutCMS. It can use services that trust root, such as Docker. On Linux older than 6.12 it can stop other programs that run as root, and without Landlock it can change system files | [Do not run WalnutCMS as root](/docs/self-hosting#do-not-run-walnutcms-as-root). The Docker Compose, systemd, and Helm setups already use a normal user |
 | Windows, macOS, or a Linux kernel without Landlock | Plugins are not limited to their own files, and may open network connections without the egress proxy | Run the plugin runner on a Linux kernel with Landlock |
 | systemd on Linux older than 6.7 | Plugins can open network connections without the egress proxy | Use Linux 6.7 or newer, or Docker Compose |
 | Kubernetes without enforced network policies | Plugins could reach other hosts on the ports of the CMS and the egress proxy | Use a CNI that enforces NetworkPolicies |
@@ -52,8 +54,8 @@ its own, set `PLUGIN_RUNNER_CGROUP_DIR`; see
 [Runner settings](/docs/plugins/runner#runner-settings).
 
 <Callout type="info">
-A crashed, misbehaving, or unapproved plugin never affects the core CMS.
-Plugins run in separate processes, and on the recommended deployments in a
-separate container or service with its own memory and CPU limit.
+On the recommended deployments, a crashed, misbehaving, or unapproved plugin never
+affects the core CMS. Plugins run there in a separate container or service with its
+own memory and CPU limit.
 </Callout>
 
