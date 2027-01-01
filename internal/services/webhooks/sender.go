@@ -13,10 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	appcrypto "github.com/walnut-cms/walnutcms/internal/crypto"
 	"github.com/walnut-cms/walnutcms/internal/models"
 	"github.com/walnut-cms/walnutcms/internal/netguard"
+	"github.com/walnut-cms/walnutcms/internal/valueconv"
 )
 
 const (
@@ -34,7 +36,7 @@ type SendResult struct {
 	RequestHeaders        models.JSONMap
 	RequestBody           []byte
 	ResponseHeaders       models.JSONMap
-	ResponseBody          []byte
+	ResponseBody          string
 	ResponseBodyTruncated bool
 	RetryAfter            time.Duration
 }
@@ -120,11 +122,8 @@ func (s *SecureSender) Send(ctx context.Context, delivery *models.WebhookDeliver
 	result.ResponseHeaders = redactHeaders(response.Header, nil)
 	reader := io.LimitReader(response.Body, maxResponsePreview+1)
 	responseBody, readErr := io.ReadAll(reader)
-	if len(responseBody) > maxResponsePreview {
-		result.ResponseBodyTruncated = true
-		responseBody = responseBody[:maxResponsePreview]
-	}
-	result.ResponseBody = responseBody
+	result.ResponseBodyTruncated = len(responseBody) > maxResponsePreview
+	result.ResponseBody = truncate(string(responseBody), maxResponsePreview)
 	if readErr != nil {
 		result.ErrorCode, result.ErrorMessage = "response_read_failed", truncate(readErr.Error(), 2000)
 		return result
@@ -238,9 +237,16 @@ func classifyTransportError(err error) string {
 	return "network_error"
 }
 
+// truncate shortens value without splitting a character and makes it
+// storable: a delivery whose attempt PostgreSQL refuses is sent again every
+// time its claim expires.
 func truncate(value string, limit int) string {
-	if len(value) <= limit {
-		return value
+	if len(value) > limit {
+		// At most three bytes: text in another encoding may have no boundary.
+		for stop := max(0, limit-utf8.UTFMax+1); limit > stop && !utf8.RuneStart(value[limit]); {
+			limit--
+		}
+		value = value[:limit]
 	}
-	return value[:limit]
+	return valueconv.StorableText(value)
 }
