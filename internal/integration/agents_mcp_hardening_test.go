@@ -173,6 +173,13 @@ func TestMCPBatchCountsEveryCall(t *testing.T) {
 	if rr, _ := send(second, 121); rr.Code != http.StatusTooManyRequests || rr.Header().Get("Retry-After") == "" {
 		t.Fatalf("batch over the limit: %d %s", rr.Code, rr.Body.String())
 	}
+	// The refused batch ran nothing, so it cost one call and 119 are left.
+	if rr, answered := send(second, 119); rr.Code != http.StatusOK || answered != 119 {
+		t.Fatalf("batch after a refused one: %d with %d answers", rr.Code, answered)
+	}
+	if rr := mcpRequest(t, env, second, "ping", map[string]any{}); rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("call after a full minute: %d %s", rr.Code, rr.Body.String())
+	}
 }
 
 // An active webhook subscription records an outbox event in the same

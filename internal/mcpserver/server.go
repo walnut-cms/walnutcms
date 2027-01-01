@@ -240,7 +240,8 @@ func (s *Server) verify(ctx context.Context, token string, r *http.Request) (*au
 }
 
 // limitCalls charges every message of a request to its connection, so a batch
-// costs as much as the same calls sent one by one.
+// costs as much as the same calls sent one by one. One that does not fit runs
+// nothing and costs a single call, charged before its body is read.
 func (s *Server) limitCalls(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		info := auth.TokenInfoFromContext(r.Context())
@@ -262,8 +263,8 @@ func (s *Server) limitCalls(next http.Handler) http.Handler {
 				http.Error(w, "The request body could not be read: "+err.Error(), status)
 				return
 			}
-			for ; messages > 1 && result.Allowed; messages-- {
-				result = s.callLimiter.Allow(principal.Grant.ID)
+			if messages > 1 {
+				result = s.callLimiter.AllowN(principal.Grant.ID, messages-1)
 			}
 		}
 		if !result.Allowed {

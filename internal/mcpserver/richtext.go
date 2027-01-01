@@ -1,9 +1,9 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -53,14 +53,10 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 		return value, nil
 	}
 	storedItems, _ := stored.([]interface{})
-	storedByID := make(map[string]map[string]interface{}, len(storedItems))
-	for _, raw := range storedItems {
-		item, _ := raw.(map[string]interface{})
-		if id, _ := item["id"].(string); id != "" {
-			storedByID[id] = item
-		}
+	matches, err := matchStoredItems(field, items, storedItems, path)
+	if err != nil {
+		return nil, err
 	}
-	var shown []interface{} // the stored items as the agent reads them, without ids
 	result := slices.Clone(items)
 	for index, raw := range items {
 		item, _ := raw.(map[string]interface{})
@@ -69,22 +65,9 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 		if position < 0 {
 			continue
 		}
-		id, _ := item["id"].(string)
-		storedItem, found := storedByID[id]
-		if !found && len(storedItems) > 0 {
-			if shown == nil {
-				rendered, err := convertBlockRichText(field, stored, nil, path, renderRichText)
-				if err != nil {
-					return nil, err
-				}
-				shown, _ = rendered.([]interface{})
-				for i, raw := range shown {
-					shown[i] = withoutID(raw)
-				}
-			}
-			if match := matchWithoutID(withoutID(item), shown, index); match >= 0 {
-				storedItem, _ = storedItems[match].(map[string]interface{})
-			}
+		var storedItem map[string]interface{}
+		if match := matches[index]; match >= 0 {
+			storedItem, _ = storedItems[match].(map[string]interface{})
 		}
 		converted, err := convertRichText(field.Blocks[position].Fields, item, storedItem, path, convert)
 		if err != nil {
@@ -95,18 +78,91 @@ func convertBlockRichText(field models.ContentField, value, stored interface{}, 
 	return result, nil
 }
 
-// matchWithoutID finds the stored item a sent one stands for when no id says
-// so: the one it repeats unchanged, trying the same position first, else the
-// one it takes the place of. It returns -1 when there is neither.
-func matchWithoutID(sent interface{}, shown []interface{}, position int) int {
-	repeats := func(item interface{}) bool { return reflect.DeepEqual(item, sent) }
-	if position < len(shown) && repeats(shown[position]) {
-		return position
+// matchStoredItems returns the index of the stored item each sent one stands
+// for, or -1. An id decides when there is one. Without it, an item stands for
+// the stored one it repeats unchanged, else for the one whose place it takes.
+func matchStoredItems(field models.ContentField, items, stored []interface{}, path string) ([]int, error) {
+	storedByID := make(map[string]int, len(stored))
+	for index, raw := range stored {
+		if id := itemID(raw); id != "" {
+			storedByID[id] = index
+		}
 	}
-	if match := slices.IndexFunc(shown, repeats); match >= 0 || position >= len(shown) {
-		return match
+	matches := make([]int, len(items))
+	taken := make([]bool, len(stored))
+	complete := true
+	for index, raw := range items {
+		match, found := storedByID[itemID(raw)]
+		if !found {
+			matches[index], complete = -1, false
+			continue
+		}
+		matches[index], taken[match] = match, true
 	}
-	return position
+	if complete || len(stored) == 0 {
+		return matches, nil
+	}
+
+	shown, err := convertBlockRichText(field, stored, nil, path, renderRichText)
+	if err != nil {
+		return nil, err
+	}
+	sentContent, storedContent := itemContents(items), itemContents(shown.([]interface{}))
+
+	// Items that read the same can be formatted differently. Pairing from the
+	// end first, then in order, tells them apart on both sides of an edit.
+	for index, match := len(items)-1, len(stored)-1; index >= 0 && match >= 0; index, match = index-1, match-1 {
+		if matches[index] == match {
+			continue
+		}
+		if matches[index] >= 0 || taken[match] || sentContent[index] != storedContent[match] {
+			break
+		}
+		matches[index], taken[match] = match, true
+	}
+	first := make(map[string]int, len(stored))
+	free := make(map[string][]int, len(stored))
+	for index, content := range storedContent {
+		if _, seen := first[content]; !seen {
+			first[content] = index
+		}
+		if !taken[index] {
+			free[content] = append(free[content], index)
+		}
+	}
+	for index, content := range sentContent {
+		if same := free[content]; matches[index] < 0 && len(same) > 0 {
+			matches[index], taken[same[0]] = same[0], true
+			free[content] = same[1:]
+		}
+	}
+	for index, content := range sentContent {
+		if matches[index] >= 0 {
+			continue
+		}
+		if original, found := first[content]; found {
+			matches[index] = original // A further copy keeps the form of the original.
+		} else if index < len(stored) && !taken[index] {
+			matches[index] = index
+		}
+	}
+	return matches, nil
+}
+
+func itemID(raw interface{}) string {
+	item, _ := raw.(map[string]interface{})
+	id, _ := item["id"].(string)
+	return id
+}
+
+// itemContents returns a comparable form of each item, leaving out its id.
+func itemContents(items []interface{}) []string {
+	contents := make([]string, len(items))
+	for index, raw := range items {
+		encoded, _ := json.Marshal(withoutID(raw)) // Decoded JSON always encodes.
+		contents[index] = string(encoded)
+	}
+	return contents
 }
 
 func withoutID(raw interface{}) interface{} {

@@ -203,8 +203,12 @@ func TestBlocksStoredWithoutIDsKeepTheirFormWhenMoved(t *testing.T) {
 		sent []int
 	}{
 		{"unmoved", []int{0, 1, 2, 3}},
-		{"first removed", []int{1, 3}},
-		{"reordered", []int{3, 0}},
+		{"first removed", []int{1, 2, 3}},
+		{"reordered", []int{3, 1, 2, 0}},
+		{"new block first", []int{-1, 0, 1, 2, 3}},
+		{"new block before the twins", []int{0, -1, 1, 2, 3}},
+		{"first twin replaced", []int{0, -1, 2, 3}},
+		{"twin copied", []int{0, 1, 2, 3, 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shown, err := documentForAgent(landingType(), stored)
@@ -214,21 +218,43 @@ func TestBlocksStoredWithoutIDsKeepTheirFormWhenMoved(t *testing.T) {
 			read := sectionsOf(t, roundTrip(t, shown))
 			var sent []interface{}
 			for _, index := range tc.sent {
+				if index < 0 {
+					sent = append(sent, map[string]interface{}{"_blockType": "quote", "text": "New"})
+					continue
+				}
 				sent = append(sent, read[index])
 			}
-			// A new block at the end must not disturb the ones before it.
-			sent = append(sent, map[string]interface{}{"_blockType": "quote", "text": "New"})
 			changed, err := documentFromAgent(landingType(), map[string]interface{}{"sections": sent}, "", stored)
 			if err != nil {
 				t.Fatal(err)
 			}
 			written := sectionsOf(t, changed)
 			for position, index := range tc.sent {
-				if !reflect.DeepEqual(written[position], original[index]) {
+				if index >= 0 && !reflect.DeepEqual(written[position], original[index]) {
 					t.Errorf("block %d = %#v, want %#v", index, written[position], original[index])
 				}
 			}
 		})
+	}
+}
+
+func TestBlockWithoutIDDoesNotTakeTheFormOfOneSentWithItsID(t *testing.T) {
+	stored := roundTrip(t, map[string]interface{}{"sections": []interface{}{
+		quote("a", richDoc(wideTable("Same", 200))), quote("b", richDoc(wideTable("Same", 300))),
+	}})
+	shown, err := documentForAgent(landingType(), stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := sectionsOf(t, roundTrip(t, shown))
+	delete(read[1], "id")
+	changed, err := documentFromAgent(landingType(), map[string]interface{}{"sections": []interface{}{read[1], read[0]}}, "", stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, written := sectionsOf(t, stored), sectionsOf(t, changed)
+	if !reflect.DeepEqual(written[0]["text"], original[1]["text"]) || !reflect.DeepEqual(written[1], original[0]) {
+		t.Errorf("swapped blocks = %#v", written)
 	}
 }
 
