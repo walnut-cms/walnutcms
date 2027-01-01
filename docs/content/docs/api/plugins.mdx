@@ -204,7 +204,7 @@ runner with its capacity and `isolation`, and `warnings` written for admins:
 | `runner_secret_missing` | External mode without `PLUGIN_RUNNER_SECRET` |
 | `runner_offline` | No runner has synced recently |
 | `embedded_runner` | Plugins run inside the CMS process |
-| `secrets_exposed` | The runner process can read CMS secrets |
+| `secrets_exposed` | Plugins may be able to read CMS secrets, because the runner was started as root or the OS cannot hide them |
 | `no_filesystem_fence` | The OS kernel cannot restrict plugin file access |
 | `partial_network_fence` | Linux Landlock sandboxing limits plugins to the CMS and egress proxy ports, but not to specific network addresses |
 | `no_network_fence` | Neither the OS kernel nor the deployment restricts plugin network connections |

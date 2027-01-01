@@ -4,6 +4,7 @@ description: What you need to run WalnutCMS, and which install method to choose.
 icon: Server
 ---
 
+import { Callout } from 'fumadocs-ui/components/callout';
 import { Card, Cards } from 'fumadocs-ui/components/card';
 
 WalnutCMS is a self-hosted CMS that bundles the admin dashboard and content API
@@ -53,6 +54,18 @@ instead of running out of memory.
     Experimental. Separate API, worker, and plugin runner Deployments that scale independently.
   </Card>
 </Cards>
+
+## Do not run WalnutCMS as root
+
+<Callout type="warn">
+Do not start the `walnutcms` server or plugin runner with `sudo`, from a root
+shell, or in a container whose user is set to root. A bad
+[sidecar plugin](/docs/plugins/isolation#when-plugins-are-not-fully-isolated)
+could then take over the whole server, not only WalnutCMS.
+</Callout>
+
+Every install method above already runs them as a normal user. Running
+`sudo bash install.sh` is fine: only the setup and updates use root.
 
 ## After installing
 

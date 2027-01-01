@@ -57,9 +57,15 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	default:
+		if helper := linuxHelperModes[os.Getenv(helperModeEnv)]; helper != nil {
+			os.Exit(helper())
+		}
 		os.Exit(3)
 	}
 }
+
+// linuxHelperModes holds the modes that only compile on Linux.
+var linuxHelperModes = map[string]func() int{}
 
 func checkPluginEnv() int {
 	if os.Getenv(leakEnv) != "" {
@@ -224,8 +230,13 @@ func helperPackage(t *testing.T) ([]byte, string) {
 
 func startRunner(t *testing.T, control *fakeControl) *Runner {
 	t.Helper()
+	return startRunnerIn(t, control, t.TempDir())
+}
+
+func startRunnerIn(t *testing.T, control *fakeControl, dir string) *Runner {
+	t.Helper()
 	runner, err := New(Config{
-		Name: "test", Mode: runnerproto.ModeEmbedded, Version: "test", Dir: t.TempDir(),
+		Name: "test", Mode: runnerproto.ModeEmbedded, Version: "test", Dir: dir,
 		MemoryMB: 256, MaxRuns: 2, DiskMB: runnerproto.MinRunnerDiskMB, PluginCMSURL: "http://127.0.0.1:9",
 		EgressProxyURL: "http://127.0.0.1:3128",
 	}, control)
@@ -317,8 +328,12 @@ func TestSandboxFencesFilesProcessesAndPorts(t *testing.T) {
 	spec.Env["FENCE_ADDR"] = listener.Addr().String()
 	control.queue(spec)
 	runner := startRunner(t, control)
-	if isolation := runner.Isolation(); !isolation.FilesystemFence || isolation.NetworkFence != runnerproto.NetworkFenceLandlock {
+	isolation := runner.Isolation()
+	if !isolation.FilesystemFence || isolation.NetworkFence != runnerproto.NetworkFenceLandlock {
 		t.Skipf("kernel offers no Landlock file and network fence: %+v", isolation)
+	}
+	if asRoot := os.Geteuid() == 0; isolation.SecretsFenced == asRoot {
+		t.Errorf("SecretsFenced = %v when running as root = %v", isolation.SecretsFenced, asRoot)
 	}
 
 	report := waitForExit(t, control, "run-fence", 30*time.Second)
