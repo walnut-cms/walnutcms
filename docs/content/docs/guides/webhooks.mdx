@@ -59,7 +59,7 @@ If a destination times out, disconnects, or replies with a temporary error (`408
 
 - **Test deliveries** send sample data marked `test=true` so you can verify your setup without affecting the endpoint's health stats.
 - **Manual replays** re-send the original event snapshot with the same event ID. If your receiver already processed that ID, it may intentionally skip it.
-- **Delivery history** is kept for 7, 30, or 90 days (chosen per endpoint). Large request and response bodies are trimmed in the log preview (256 KiB for requests, 64 KiB for responses), and bytes that are not UTF-8 text appear as `�`.
+- **Delivery history** is kept for 7, 30, or 90 days (chosen per endpoint). Large request and response bodies are trimmed in the log preview (256 KiB for requests, 64 KiB for responses), bytes that are not UTF-8 text appear as `�`, and NUL characters are removed. If the log of an attempt cannot be saved, the attempt still counts and only its log is missing.
 
 ## Permissions
 

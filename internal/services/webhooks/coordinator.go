@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand"
@@ -19,6 +20,12 @@ import (
 	"github.com/walnut-cms/walnutcms/internal/models"
 	"github.com/walnut-cms/walnutcms/internal/observability"
 )
+
+// logNotSaved replaces the error message of a delivery whose last attempt has
+// no log.
+const logNotSaved = "The log of this attempt could not be saved"
+
+var errLeaseLost = errors.New("webhook delivery lease was lost")
 
 type Coordinator struct {
 	db          *gorm.DB
@@ -250,14 +257,11 @@ func (c *Coordinator) processDelivery(ctx context.Context, delivery *models.Webh
 	} else if retryable && attemptNumber < 5 {
 		outcome = "retry"
 	}
-	err = c.db.WithContext(drainContext).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&attempt).Error; err != nil {
-			return err
-		}
+	finalize := func(tx *gorm.DB, errorMessage string) error {
 		updates := map[string]interface{}{
 			"attempt_count": attemptNumber, "last_http_status": result.HTTPStatus,
 			"last_duration_ms": result.Duration.Milliseconds(), "last_error_code": result.ErrorCode,
-			"last_error_message": truncate(result.ErrorMessage, 2000), "locked_by": "", "locked_until": nil,
+			"last_error_message": errorMessage, "locked_by": "", "locked_until": nil,
 		}
 		endpointUpdates := map[string]interface{}{}
 		if success {
@@ -286,13 +290,26 @@ func (c *Coordinator) processDelivery(ctx context.Context, delivery *models.Webh
 			return update.Error
 		}
 		if update.RowsAffected == 0 {
-			return fmt.Errorf("webhook delivery lease was lost")
+			return errLeaseLost
 		}
 		if len(endpointUpdates) > 0 {
 			return tx.Model(&models.WebhookEndpoint{}).Where("id = ?", delivery.WebhookEndpointID).Updates(endpointUpdates).Error
 		}
 		return nil
+	}
+	err = c.db.WithContext(drainContext).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&attempt).Error; err != nil {
+			return err
+		}
+		return finalize(tx, attempt.ErrorMessage)
 	})
+	if err != nil && !errors.Is(err, errLeaseLost) {
+		// Without an outcome the delivery would be sent again every time its
+		// claim expires, and never reach the attempt limit.
+		observability.Default.WebhookErrors.WithLabelValues("log").Inc()
+		slog.Error("Webhook attempt log could not be saved", "delivery_id", delivery.ID, "attempt", attemptNumber, "error", err)
+		err = c.db.WithContext(drainContext).Transaction(func(tx *gorm.DB) error { return finalize(tx, logNotSaved) })
+	}
 	if err != nil {
 		observability.Default.WebhookErrors.WithLabelValues("finalize").Inc()
 		slog.Error("Webhook delivery finalize failed", "delivery_id", delivery.ID, "error", err)

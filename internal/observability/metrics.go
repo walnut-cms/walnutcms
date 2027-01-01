@@ -77,7 +77,7 @@ func New() *Metrics {
 	m.PluginFailures = vector("plugin_failures_total", "Plugin failure detections in this process.", "operation", "start", "runtime", "exit")
 	m.PluginPanics = counter("plugin_panics_total", "Recovered plugin panics in this process.")
 	m.WebhookDeliveries = vector("webhook_delivery_results_total", "Committed delivery attempt outcomes, excluding test deliveries.", "outcome", "succeeded", "retry", "failed")
-	m.WebhookErrors = vector("webhook_errors_total", "Webhook infrastructure errors.", "operation", "dispatch", "claim", "lease", "finalize", "cleanup")
+	m.WebhookErrors = vector("webhook_errors_total", "Webhook infrastructure errors.", "operation", "dispatch", "claim", "lease", "log", "finalize", "cleanup")
 	m.AuditQueued = counter("audit_queued_total", "Audit events committed to retry storage after database failure.")
 	m.AuditLost = counter("audit_lost_total", "Audit events lost because both database and retry storage failed.")
 	m.AuditReplayed = counter("audit_replayed_total", "Queued audit events successfully replayed and acknowledged.")

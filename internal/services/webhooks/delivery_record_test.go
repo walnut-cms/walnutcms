@@ -55,6 +55,11 @@ func TestDeliveryIsRecordedWhateverTheReceiverReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Stands in for any value the database refuses that nothing cleans yet.
+	if err := db.Exec(`ALTER TABLE webhook_attempts ADD CHECK (response_body_preview <> 'refused')`).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	const ok = "HTTP/1.1 200 OK\r\nConnection: close\r\n"
 	tests := []struct {
 		name, reply     string
@@ -62,6 +67,7 @@ func TestDeliveryIsRecordedWhateverTheReceiverReplies(t *testing.T) {
 		status          string
 		responsePreview string
 		errorMessage    string
+		logRefused      bool
 	}{
 		{name: "plain", reply: ok + "\r\nfine", status: models.WebhookDeliverySucceeded, responsePreview: "fine"},
 		{name: "body in another encoding", reply: ok + "\r\ncaf\xe9", status: models.WebhookDeliverySucceeded, responsePreview: "caf\uFFFD"},
@@ -69,6 +75,15 @@ func TestDeliveryIsRecordedWhateverTheReceiverReplies(t *testing.T) {
 		{
 			name: "body cut inside a character", reply: ok + "\r\n" + strings.Repeat("a", maxResponsePreview-1) + "é and more",
 			status: models.WebhookDeliverySucceeded, responsePreview: strings.Repeat("a", maxResponsePreview-1),
+		},
+		{
+			name: "long body in another encoding", reply: ok + "\r\nfine" + strings.Repeat("\x80", maxResponsePreview),
+			status: models.WebhookDeliverySucceeded, responsePreview: "fine\uFFFD",
+		},
+		{name: "log refused after a success", reply: ok + "\r\nrefused", status: models.WebhookDeliverySucceeded, errorMessage: logNotSaved, logRefused: true},
+		{
+			name: "log refused after a failure", reply: "HTTP/1.1 500 Oops\r\nConnection: close\r\n\r\nrefused",
+			status: models.WebhookDeliveryPending, errorMessage: logNotSaved, logRefused: true,
 		},
 		{name: "header in another encoding", reply: ok + "X-Note: caf\xe9\r\n\r\nfine", status: models.WebhookDeliverySucceeded, responsePreview: "fine"},
 		{
@@ -139,6 +154,15 @@ func TestDeliveryIsRecordedWhateverTheReceiverReplies(t *testing.T) {
 			}
 			if sent != 1 || saved.Status != test.status || saved.AttemptCount != 1 {
 				t.Fatalf("sent %d times: status %q, %d attempts", sent, saved.Status, saved.AttemptCount)
+			}
+			if test.status == models.WebhookDeliveryPending && time.Until(saved.NextAttemptAt) < 50*time.Second {
+				t.Errorf("next attempt in %s, want the usual delay", time.Until(saved.NextAttemptAt))
+			}
+			if test.logRefused {
+				if saved.LastErrorMessage != test.errorMessage {
+					t.Errorf("error message: %q", saved.LastErrorMessage)
+				}
+				return
 			}
 			var attempt models.WebhookAttempt
 			if err := db.First(&attempt, "webhook_delivery_id = ?", delivery.ID).Error; err != nil {

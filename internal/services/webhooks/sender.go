@@ -242,7 +242,8 @@ func classifyTransportError(err error) string {
 // time its claim expires.
 func truncate(value string, limit int) string {
 	if len(value) > limit {
-		for limit > 0 && !utf8.RuneStart(value[limit]) {
+		// At most three bytes: text in another encoding may have no boundary.
+		for stop := max(0, limit-utf8.UTFMax+1); limit > stop && !utf8.RuneStart(value[limit]); {
 			limit--
 		}
 		value = value[:limit]
